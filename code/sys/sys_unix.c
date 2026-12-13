@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <stdio.h>
 #include <dirent.h>
 #include <unistd.h>
+#include <limits.h>
 #include <sys/mman.h>
 #include <sys/time.h>
 #include <pwd.h>
@@ -49,10 +50,10 @@ static const char DEFAULT_XDG_DATA_HOME[] = {'.', 'l', 'o', 'c', 'a', 'l', PATH_
 
 #ifdef STEAM
 // Used to store the Steam RTCW installation path
-static char steamGamePath[ MAX_OSPATH ] = { 0 };
+static char steamPath[ MAX_OSPATH ] = { 0 };
 
-// Used to store the Steam Workshop content path
-static char steamWorkshopPath[ MAX_OSPATH ] = { 0 };
+// Used to store the Steam RTCW installation path
+static char realsteamPath[ MAX_OSPATH ] = { 0 };
 
 #endif
 
@@ -120,133 +121,6 @@ char *Sys_DefaultHomePath(void)
 }
 
 #ifdef STEAM
-
-static qboolean UNIX_PathExists(const char *path, qboolean wantDir)
-{
-	struct stat st;
-
-	if (stat(path, &st) != 0)
-		return qfalse;
-
-	if (wantDir)
-		return S_ISDIR(st.st_mode) ? qtrue : qfalse;
-
-	return qtrue;
-}
-
-static qboolean DirExists(const char *path)
-{
-	return UNIX_PathExists(path, qtrue);
-}
-
-static qboolean FileExists(const char *path)
-{
-	return UNIX_PathExists(path, qfalse);
-}
-
-// Unix counterpart to sys_win32.c's FindSteamPaths()
-static void FindSteamPaths(void)
-{
-	static qboolean done = qfalse;
-	static char *steamapp_game_subdir     = "/steamapps/common/" STEAMPATH_NAME;
-	static char *steamapp_workshop_subdir = "/steamapps/workshop/content/" STEAMPATH_REALAPPID;
-	static char *game_keyfile_path        = "/Main/pak0.pk3";
-#ifdef __APPLE__
-	static char *rootCandidates[] = {
-		"/Library/Application Support/Steam",
-		NULL
-	};
-#else
-	// Native install, Steam's own compat symlinks, and the Flatpak sandbox path
-	static char *rootCandidates[] = {
-		"/.steam/steam",
-		"/.steam/root",
-		"/.local/share/Steam",
-		"/.var/app/com.valvesoftware.Steam/.local/share/Steam",
-		NULL
-	};
-#endif
-	char *home;
-	char steamRoot[ MAX_OSPATH ] = { 0 };
-	char libfile_path[ MAX_OSPATH ];
-	char key[ 100 ];
-	char path[ MAX_OSPATH ];
-	char keyfile_path[ MAX_OSPATH ];
-	FILE *fp;
-	int i;
-
-	if (done)
-		return;
-	done = qtrue;
-
-	home = getenv("HOME");
-	if (!home)
-	{
-		Com_Printf("WARNING: Failed to determine home directory for Steam detection\n");
-		return;
-	}
-
-	for (i = 0; rootCandidates[i]; i++)
-	{
-		Com_sprintf(steamRoot, sizeof(steamRoot), "%s%s", home, rootCandidates[i]);
-		Com_sprintf(libfile_path, sizeof(libfile_path), "%s/steamapps/libraryfolders.vdf", steamRoot);
-
-		if (FileExists(libfile_path))
-			break;
-
-		steamRoot[0] = '\0';
-	}
-
-	if (!*steamRoot)
-	{
-		Com_Printf("WARNING: Failed to find a Steam installation\n");
-		return;
-	}
-
-	fp = fopen(libfile_path, "r");
-	if (!fp)
-	{
-		Com_Printf("Failed to open Steam libraryfolders.vdf - using Steam install location\n");
-
-		Com_sprintf(steamGamePath, sizeof(steamGamePath), "%s%s", steamRoot, steamapp_game_subdir);
-		Com_sprintf(steamWorkshopPath, sizeof(steamWorkshopPath), "%s%s", steamRoot, steamapp_workshop_subdir);
-		return;
-	}
-
-	while (fscanf(fp, "%99s", key) != EOF)
-	{
-		if (strcmp(key, "\"path\"") == 0)
-		{
-			if (fscanf(fp, " \"%255[^\"]\"", path) != 1 || !*path)
-				continue;
-
-			if (!*steamGamePath)
-			{
-				Com_sprintf(steamGamePath, sizeof(steamGamePath), "%s%s", path, steamapp_game_subdir);
-
-				// Ignores stale/empty installations that lack the actual game data
-				Com_sprintf(keyfile_path, sizeof(keyfile_path), "%s%s", steamGamePath, game_keyfile_path);
-
-				if (!FileExists(keyfile_path))
-					steamGamePath[0] = '\0';
-			}
-
-			if (!*steamWorkshopPath)
-			{
-				Com_sprintf(steamWorkshopPath, sizeof(steamWorkshopPath), "%s%s", path, steamapp_workshop_subdir);
-
-				if (!DirExists(steamWorkshopPath))
-					steamWorkshopPath[0] = '\0';
-			}
-
-			if (*steamGamePath && *steamWorkshopPath)
-				break;
-		}
-	}
-
-	fclose(fp);
-}
-
 /*
 ================
 Sys_SteamPath
@@ -254,10 +128,51 @@ Sys_SteamPath
 */
 char *Sys_SteamPath( void )
 {
-	FindSteamPaths();
-	return steamGamePath;
-}
+	if ( !steamPath[0] )
+	{
+		char exePath[MAX_OSPATH];
+		ssize_t len = readlink( "/proc/self/exe", exePath, sizeof( exePath ) - 1 );
+		if ( len > 0 )
+		{
+			exePath[len] = '\0';
+			char *slash = strrchr( exePath, '/' );
+			if ( slash )
+			{
+				*slash = '\0';
+				char candidate[MAX_OSPATH];
+				char resolved[MAX_OSPATH];
+				Com_sprintf( candidate, sizeof( candidate ), "%s/../Return to Castle Wolfenstein", exePath );
+				if ( realpath( candidate, resolved ) && access( resolved, F_OK ) == 0 )
+				{
+					Q_strncpyz( steamPath, resolved, sizeof( steamPath ) );
+					return steamPath;
+				}
+			}
+		}
 
+		const char *home = getenv( "HOME" );
+		if ( home )
+		{
+			const char *suffixes[] = {
+				"/.steam/steam/steamapps/common/Return to Castle Wolfenstein",
+				"/.local/share/Steam/steamapps/common/Return to Castle Wolfenstein",
+			};
+			for ( size_t i = 0; i < sizeof( suffixes ) / sizeof( suffixes[0] ); i++ )
+			{
+				char candidate[MAX_OSPATH];
+				Com_sprintf( candidate, sizeof( candidate ), "%s%s", home, suffixes[i] );
+				if ( access( candidate, F_OK ) == 0 )
+				{
+					Q_strncpyz( steamPath, candidate, sizeof( steamPath ) );
+					return steamPath;
+				}
+			}
+		}
+	}
+
+	return steamPath;
+}
+	
 /*
 ================
 Sys_SteamWorkshopPath
@@ -265,8 +180,56 @@ Sys_SteamWorkshopPath
 */
 char *Sys_SteamWorkshopPath( void )
 {
-	FindSteamPaths();
-	return steamWorkshopPath;
+	if ( !realsteamPath[0] )
+	{
+		const char *envPath = getenv( "REALRTCW_WORKSHOP_PATH" );
+		if ( envPath && envPath[0] && access( envPath, F_OK ) == 0 )
+		{
+			Q_strncpyz( realsteamPath, envPath, sizeof( realsteamPath ) );
+			return realsteamPath;
+		}
+
+		char exePath[MAX_OSPATH];
+		ssize_t len = readlink( "/proc/self/exe", exePath, sizeof( exePath ) - 1 );
+		if ( len > 0 )
+		{
+			exePath[len] = '\0';
+			char *slash = strrchr( exePath, '/' );
+			if ( slash )
+			{
+				*slash = '\0';
+				char candidate[MAX_OSPATH];
+				char resolved[MAX_OSPATH];
+				Com_sprintf( candidate, sizeof( candidate ), "%s/../../workshop/content/1379630", exePath );
+				if ( realpath( candidate, resolved ) && access( resolved, F_OK ) == 0 )
+				{
+					Q_strncpyz( realsteamPath, resolved, sizeof( realsteamPath ) );
+					return realsteamPath;
+				}
+			}
+		}
+
+		const char *home = getenv( "HOME" );
+		if ( home )
+		{
+			const char *suffixes[] = {
+				"/.steam/steam/steamapps/workshop/content/1379630",
+				"/.local/share/Steam/steamapps/workshop/content/1379630",
+			};
+			for ( size_t i = 0; i < sizeof( suffixes ) / sizeof( suffixes[0] ); i++ )
+			{
+				char candidate[MAX_OSPATH];
+				Com_sprintf( candidate, sizeof( candidate ), "%s%s", home, suffixes[i] );
+				if ( access( candidate, F_OK ) == 0 )
+				{
+					Q_strncpyz( realsteamPath, candidate, sizeof( realsteamPath ) );
+					return realsteamPath;
+				}
+			}
+		}
+	}
+
+	return realsteamPath;
 }
 
 #endif

@@ -690,10 +690,6 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	stencilBits = r_stencilbits->value;
 	samples = r_ext_multisample->value;
 
-	if ( r_fbo->integer ) {
-		samples = 0;
-	}
-
 	for (i = 0; i < 16; i++)
 	{
 		int testColorBits, testDepthBits, testStencilBits;
@@ -798,6 +794,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			SDL_GL_SetAttribute( SDL_GL_ACCELERATED_VISUAL, 1 );
 #endif
 
+		flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
 		if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE,
 				glConfig.vidWidth, glConfig.vidHeight, flags ) ) == NULL )
 		{
@@ -940,6 +937,15 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			}
 
 			SDL_SyncWindow(SDL_window);
+		}
+
+		{
+			int pxW = 0, pxH = 0;
+			if (SDL_GetWindowSizeInPixels(SDL_window, &pxW, &pxH) && pxW > 0 && pxH > 0)
+			{
+				glConfig.vidWidth = pxW;
+				glConfig.vidHeight = pxH;
+			}
 		}
 
 		break;
