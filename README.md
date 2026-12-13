@@ -1,54 +1,54 @@
-# RealRTCW
+# RealRTCW — Sofia Edition
 
-**RealRTCW** is a community-driven single-player overhaul for **Return to Castle Wolfenstein**, built on top of the original **iortcw** and **rtcw-sp** source code.
+**RealRTCW — Sofia Edition** is a modular, native-Linux and tactical-AI fork of **RealRTCW**, a community-driven single-player overhaul for **Return to Castle Wolfenstein** built on **iortcw** and **rtcw-sp**.
 
-The project focuses on modernizing the engine, expanding gameplay systems, and improving overall stability and quality of life—while staying true to the original RTCW experience.
+Sofia Edition modernizes the engine core with **Quake3e** improvements, adds an immutable-OS-friendly native Linux toolchain, and overhauls stealth, combat AI, and world-space navigation—while staying true to the classic RTCW experience.
+
+> **Documentation:** See [SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for console commands and [SOFIA_EDITION_PORTING_GUIDE.md](docs/SOFIA_EDITION_PORTING_GUIDE.md) for architecture and porting details.
 
 ---
 
-## Sofia Edition Changes
+## 🚀 Sofia Edition Highlights
 
-> Modular native-Linux & tactical-AI fork of **RealRTCW**. See [SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for console commands and [SOFIA_EDITION_PORTING_GUIDE.md](docs/SOFIA_EDITION_PORTING_GUIDE.md) for architecture & porting details.
+### Engine & Core (`qcommon` & Platform)
+- **Quake3e `qcommon` Port:** Integrates Quake3e's modernized core engine layer—including the reworked Zone memory allocator, upgraded filesystem (`files.c`) with raised `.pk3`/map limits and faster startup, improved console autocompletion, `com_affinityMask`, and core stability/security fixes—while preserving full RTCW savegame, collision, and native module compatibility.
+- **Portable Native Linux Build (`build.sh`):** Immutable-OS-friendly build pipeline (`Bazzite` / `Distrobox`), linking with `mold` and statically linked `mimalloc`, compiled with `-O3 -march=native -flto=auto`, `$ORIGIN/lib` RPATH bundling, and Wayland HiDPI 4K scaling.
+- **Native Steam Workshop & Zero-SDK Steamshim:** Resolves Linux `steamapps/workshop/content/1379630` directly and launches via `./launcher # %command%` for native Steam Achievements and Rich Presence.
+- **Subtick Aim & Off-Thread Discord RPC:** Zero-smoothing attack-edge packet flush (`cl_subtickAim`) and non-blocking background `pthread` Discord Rich Presence (`cl_sofiaDiscordRPC`).
 
-- **Portable Native Linux Build (`build.sh`)**: Immutable-OS-friendly (`Bazzite` / `Distrobox` + `mold` + statically linked `mimalloc` + `-O3 -march=native -flto=auto` + `$ORIGIN/lib` RPATH bundling) + Wayland HiDPI 4K scaling.
-- **Native Steam Workshop & Zero-SDK Steamshim**: Resolves Linux `steamapps/workshop/content/1379630` and launches via `./launcher # %command%` for native Steam Achievements & Rich Presence.
-- **AAA World-Space Overlay**: Subtle pip-by-default, single-focus hover-to-reveal waypoints for Treasures, Secrets, Level Entry/Exit, and Named Objectives.
-- **Stealth**: Gradual suspicion (`-0.04/s` decay, `30s` re-entry), `1.5x` high-alert memory, crouch/speed/muzzle-flash visibility, surface-aware noise, and balanced gunfire investigation (with standalone unit tests).
-- **Combat Intelligence AI**: Suppression & pinning, `2s` radio alert delay, friendly-fire hold, snap retaliation, grenade/melee dodge, reload cover, door sense, inventory-gated flushing grenades, cover-to-cover bounding, dynamic squad slots, and coordinated LKP pack search (Survival & campaign-safe).
-- **Subtick Aim & Off-Thread Discord RPC**: Zero-smoothing attack-edge packet flush (`cl_subtickAim`) and non-blocking background `pthread` Discord Rich Presence (`cl_sofiaDiscordRPC`).
+### Tactical AI & Stealth
+- **Overhauled Stealth System:** Gradual suspicion (`-0.04/s` decay, `30s` re-entry), `1.5x` high-alert memory, crouch/speed/muzzle-flash visibility, surface-aware noise propagation, and balanced gunfire investigation (backed by standalone unit tests).
+- **Combat Intelligence AI:** Suppression and pinning, `2s` radio alert delay, friendly-fire hold, snap retaliation, grenade/melee dodging, reload cover, door sense, inventory-gated flushing grenades, cover-to-cover bounding, dynamic squad slots, and coordinated Last Known Position (LKP) pack searches (Survival & campaign-safe).
 
-## ✨ Features
+### UX & Navigation
+- **AAA World-Space Overlay:** Subtle pip-by-default, single-focus hover-to-reveal waypoints for Treasures, Secrets, Level Entry/Exit, and Named Objectives.
+
+---
+
+## ✨ Upstream RealRTCW Features
 
 ### Engine & Platform
-- Full **iortcw feature set**, including proper widescreen support
-- SDL3 backend
-- **Steam integration** via *Steamshim* (by Ryan C. Gordon)
-- Steam Achievements and Steam Stats support
-- Steam Workshop Integration
-- Steam Rich Presence support
-- **FFmpeg** video playback support  
-- Increased engine limits  
+- Full **iortcw** feature set, including proper widescreen support
+- **SDL3** backend
+- **Steam integration** via *Steamshim* (by Ryan C. Gordon): Achievements, Stats, Workshop, and Rich Presence
+- **FFmpeg** video playback support
+- Increased engine limits
 - Custom **BSPC** and **BSPCUI** tools
-- Foliage rendering system
-- Atmospheric environmental effects
-- Extended scripting functionality
-- Automatic AI attribute system (`.aidefaults`)   
-- Expanded `.weap` file system    
+- Foliage rendering system & atmospheric environmental effects
+- Extended scripting functionality, automatic AI attribute system (`.aidefaults`), and expanded `.weap` file system
 
 ### Gameplay & Content
-- Expanded weapon arsenal  
+- Expanded weapon arsenal
 - Survival game mode
-- Restored console ports content and features
+- Restored console-port content and features
 - Modular HUD system
 
 ### Usability & Quality of Life
-- Subtitles support
-- Weapon wheel
-- Improved localization system  
-- Enhanced controller/gamepad support
-- Aim assist for gamepads
-- `.pk3` gating via CVARs  
-- Numerous bug fixes and general QoL improvements  
+- Subtitles support & weapon wheel
+- Improved localization system
+- Enhanced controller/gamepad support with aim assist
+- `.pk3` gating via CVARs
+- Numerous bug fixes and general QoL improvements
 
 ---
 
@@ -58,23 +58,18 @@ The original id Software README that accompanied the RTCW source release is pres
 
 ---
 
-## 📦 Availability
+## 📦 Upstream Availability
 
-- **ModDB**  
-  https://www.moddb.com/mods/realrtcw-realism-mod
-
-- **Steam**  
-  https://store.steampowered.com/app/1379630/RealRTCW/
-
-- **GOG**  
-  https://www.gog.com/en/game/realrtcw
+- **ModDB:** https://www.moddb.com/mods/realrtcw-realism-mod
+- **Steam:** https://store.steampowered.com/app/1379630/RealRTCW/
+- **GOG:** https://www.gog.com/en/game/realrtcw
 
 ---
 
-## 🐧 Linux Packages
+## 🐧 Linux Packages (Upstream)
 
 - **Arch Linux (AUR)** – maintained by *M0Rf30*  
   https://aur.archlinux.org/packages/realrtcw/
-
 - **openSUSE**  
   https://build.opensuse.org/package/show/games/realrtcw
+  
