@@ -17,6 +17,32 @@ static void SofiaAI_SetMoveIntent( sofiaAIState_t *st, const vec3_t dir, float s
 	st->moveUntil = level.time + durationMs;
 }
 
+static qboolean SofiaAI_IsBossOrSpecial( const gentity_t *ent ) {
+	if ( !ent ) {
+		return qfalse;
+	}
+	switch ( ent->aiCharacter ) {
+		case AICHAR_ZOMBIE:
+		case AICHAR_ZOMBIE_SURV:
+		case AICHAR_ZOMBIE_GHOST:
+		case AICHAR_ZOMBIE_FLAME:
+		case AICHAR_WARZOMBIE:
+		case AICHAR_LOPER:
+		case AICHAR_LOPER_SPECIAL:
+		case AICHAR_PROTOSOLDIER:
+		case AICHAR_SUPERSOLDIER:
+		case AICHAR_SUPERSOLDIER_LAB:
+		case AICHAR_HEINRICH:
+		case AICHAR_HELGA:
+		case AICHAR_DOG:
+		case AICHAR_XSHEPHERD:
+		case AICHAR_FLESH:
+			return qtrue;
+		default:
+			return qfalse;
+	}
+}
+
 static sofiaAIState_t g_sofiaAIState[MAX_GENTITIES];
 static int g_sofiaDoorState[MAX_GENTITIES];
 static sofiaPlaystyle_t g_sofiaPlayerStyle = SOFIA_STYLE_BALANCED;
@@ -78,7 +104,7 @@ void G_SofiaAI_OnBulletTrace( int attackerNum, vec3_t start, vec3_t end ) {
 		if ( !ent->inuse || !ent->client || ent->health <= 0 ) {
 			continue;
 		}
-		if ( ent->aiTeam == g_entities[0].aiTeam ) {
+		if ( ent->aiTeam == g_entities[0].aiTeam || SofiaAI_IsBossOrSpecial( ent ) ) {
 			continue;
 		}
 		d = PointToSegmentDist( ent->r.currentOrigin, start, end );
@@ -105,7 +131,7 @@ float G_SofiaAI_GetSpreadMult( int entNum ) {
 qboolean G_SofiaAI_IsPinned( int entNum ) {
 	G_SofiaAIEnsureCvar();
 	trap_Cvar_Update( &g_sofiaAI );
-	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES ) {
+	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES || SofiaAI_IsBossOrSpecial( &g_entities[entNum] ) ) {
 		return qfalse;
 	}
 	return SofiaAI_IsPinned( g_sofiaAIState[entNum].suppression ) ? qtrue : qfalse;
@@ -220,7 +246,7 @@ void G_SofiaAI_Tick( void ) {
 			AICast_AudibleEvent( i, st->radioPos, 1024.0f );
 		}
 
-		if ( ent->client && pl->inuse && ent->aiTeam != pl->aiTeam ) {
+		if ( ent->client && pl->inuse && ent->aiTeam != pl->aiTeam && !SofiaAI_IsBossOrSpecial( ent ) ) {
 			qboolean dodged = qfalse;
 			for ( g = 0; g < numGrenades; g++ ) {
 				float gd = VectorDistance( ent->r.currentOrigin, grenades[g] );
@@ -349,7 +375,7 @@ void G_SofiaAI_ApplyMoveInput( int entityNum, vec3_t dir, float *speed ) {
 	sofiaAIState_t *st;
 
 	G_SofiaAIEnsureCvar();
-	if ( !g_sofiaAI.integer || entityNum < 0 || entityNum >= MAX_GENTITIES ) {
+	if ( !g_sofiaAI.integer || entityNum < 0 || entityNum >= MAX_GENTITIES || SofiaAI_IsBossOrSpecial( &g_entities[entityNum] ) ) {
 		return;
 	}
 

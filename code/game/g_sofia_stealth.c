@@ -123,6 +123,32 @@ static float G_SofiaStealth_GetPlayerVisibility( gentity_t *pl ) {
 	return SofiaStealth_CalcVisibility( light, crouched, speed );
 }
 
+static qboolean SofiaStealth_IsBossOrSpecial( const gentity_t *ent ) {
+	if ( !ent ) {
+		return qfalse;
+	}
+	switch ( ent->aiCharacter ) {
+		case AICHAR_ZOMBIE:
+		case AICHAR_ZOMBIE_SURV:
+		case AICHAR_ZOMBIE_GHOST:
+		case AICHAR_ZOMBIE_FLAME:
+		case AICHAR_WARZOMBIE:
+		case AICHAR_LOPER:
+		case AICHAR_LOPER_SPECIAL:
+		case AICHAR_PROTOSOLDIER:
+		case AICHAR_SUPERSOLDIER:
+		case AICHAR_SUPERSOLDIER_LAB:
+		case AICHAR_HEINRICH:
+		case AICHAR_HELGA:
+		case AICHAR_DOG:
+		case AICHAR_XSHEPHERD:
+		case AICHAR_FLESH:
+			return qtrue;
+		default:
+			return qfalse;
+	}
+}
+
 qboolean G_SofiaStealth_FilterSight( gentity_t *srcent, gentity_t *destent, qboolean rawVisible ) {
 	int idx;
 	sofiaStealthState_t *st;
@@ -133,7 +159,7 @@ qboolean G_SofiaStealth_FilterSight( gentity_t *srcent, gentity_t *destent, qboo
 	if ( !g_sofiaStealth.integer ) {
 		return rawVisible;
 	}
-	if ( !srcent || !destent || destent->s.number != 0 ) {
+	if ( !srcent || !destent || destent->s.number != 0 || SofiaStealth_IsBossOrSpecial( srcent ) ) {
 		return rawVisible;
 	}
 	idx = srcent->s.number;
