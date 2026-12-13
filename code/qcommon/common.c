@@ -28,6 +28,13 @@ If you have questions concerning this license or the applicable additional terms
 
 // common.c -- misc functions used in client and server
 
+#ifdef __linux__
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <sched.h>
+#endif
+
 #include "q_shared.h"
 #include "qcommon.h"
 #include <setjmp.h>
@@ -108,6 +115,10 @@ cvar_t	*com_basegame;
 cvar_t  *com_homepath;
 cvar_t	*com_busyWait;
 cvar_t	*com_sofiaFramePacing;
+cvar_t	*com_affinityMask;
+#ifdef __linux__
+static void Com_ApplyAffinityMask( void );
+#endif
 #ifndef DEDICATED
 cvar_t  *con_autochat;
 #endif
@@ -2400,6 +2411,10 @@ void Com_Init( char *commandLine ) {
 	com_abnormalExit = Cvar_Get( "com_abnormalExit", "0", CVAR_ROM );
 	com_busyWait = Cvar_Get("com_busyWait", "0", CVAR_ARCHIVE);
 	com_sofiaFramePacing = Cvar_Get("com_sofiaFramePacing", "1", CVAR_ARCHIVE);
+	com_affinityMask = Cvar_Get("com_affinityMask", "0", CVAR_ARCHIVE);
+#ifdef __linux__
+	Com_ApplyAffinityMask();
+#endif
 	Cvar_Get("com_errorMessage", "", CVAR_ROM | CVAR_NORESTART);
 
 #ifdef CINEMATICS_INTRO
@@ -2731,6 +2746,23 @@ Com_Frame
 #ifdef __linux__
 #include <time.h>
 
+static void Com_ApplyAffinityMask( void ) {
+	if ( com_affinityMask && com_affinityMask->integer > 0 ) {
+		cpu_set_t mask;
+		int cpu;
+		CPU_ZERO( &mask );
+		for ( cpu = 0; cpu < 31 && cpu < CPU_SETSIZE; cpu++ ) {
+			if ( com_affinityMask->integer & ( 1 << cpu ) ) {
+				CPU_SET( cpu, &mask );
+			}
+		}
+		sched_setaffinity( 0, sizeof( mask ), &mask );
+	}
+	if ( com_affinityMask ) {
+		com_affinityMask->modified = qfalse;
+	}
+}
+
 static int64_t Com_SofiaNowNs( void ) {
 	struct timespec ts;
 	clock_gettime( CLOCK_MONOTONIC, &ts );
@@ -2838,6 +2870,14 @@ void Com_Frame( void ) {
 	}
 	else
 		minMsec = 1;
+
+	if ( com_affinityMask && com_affinityMask->modified ) {
+#ifdef __linux__
+		Com_ApplyAffinityMask();
+#else
+		com_affinityMask->modified = qfalse;
+#endif
+	}
 
 	if ( !com_dedicated->integer && com_sofiaFramePacing->integer ) {
 #ifdef __linux__

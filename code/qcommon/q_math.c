@@ -498,25 +498,11 @@ void VectorRotate( vec3_t in, vec3_t matrix[3], vec3_t out ) {
 ** float q_rsqrt( float number )
 */
 float Q_rsqrt( float number ) {
-	floatint_t t;
-	float x2, y;
-	const float threehalfs = 1.5F;
-
-	x2 = number * 0.5F;
-	t.f  = number;
-	t.i  = 0x5f3759df - ( t.i >> 1 );               // what the fuck?
-	y  = t.f;
-	y  = y * ( threehalfs - ( x2 * y * y ) );   // 1st iteration
-//	y  = y * ( threehalfs - ( x2 * y * y ) );   // 2nd iteration, this can be removed
-
-	return y;
+	return ( number > 0.0f ) ? ( 1.0f / sqrtf( number ) ) : 0.0f;
 }
 
 float Q_fabs( float f ) {
-	floatint_t fi;
-	fi.f = f;
-	fi.i &= 0x7FFFFFFF;
-	return fi.f;
+	return fabsf( f );
 }
 #endif
 
@@ -786,7 +772,7 @@ vec_t VectorNormalize( vec3_t v ) {
 
 	if ( length ) {
 		/* writing it this way allows gcc to recognize that rsqrt can be used */
-		ilength = 1/(float)sqrt (length);
+		ilength = 1.0f / sqrtf( length );
 		/* sqrt(length) = length * (1 / sqrt(length)) */
 		length *= ilength;
 		v[0] *= ilength;
@@ -804,7 +790,7 @@ vec_t VectorNormalize2( const vec3_t v, vec3_t out ) {
 
 	if ( length ) {
 		/* writing it this way allows gcc to recognize that rsqrt can be used */
-		ilength = 1/(float)sqrt (length);
+		ilength = 1.0f / sqrtf( length );
 		/* sqrt(length) = length * (1 / sqrt(length)) */
 		length *= ilength;
 		out[0] = v[0] * ilength;

@@ -11,7 +11,7 @@ Sofia Edition modernizes the engine core with **Quake3e** improvements, adds an 
 ## 🚀 Sofia Edition Highlights
 
 ### Engine & Core (`qcommon` & Platform)
-- **Microsecond Frame Pacing & Mouse Coalescing:** Hybrid `CLOCK_MONOTONIC` + `nanosleep` frame pacing (`com_sofiaFramePacing`) for jitter-free `com_maxfps`, plus fractional `SDL_EVENT_MOUSE_MOTION` coalescing in `sdl_input.c` (preserving full RTCW `qcommon` savegame, collision, and module compatibility).
+- **Microsecond Frame Pacing, Mouse Coalescing & CPU Affinity:** Hybrid `CLOCK_MONOTONIC` + `nanosleep` frame pacing (`com_sofiaFramePacing`), fractional `SDL_EVENT_MOUSE_MOTION` coalescing (`sdl_input.c`), `com_affinityMask` CPU core pinning, and `sqrtf`/`fabsf` math fast-paths in `q_math.c` (preserving full RTCW `qcommon` savegame, collision, and module compatibility).
 - **Portable Native Linux Build (`build.sh`):** Immutable-OS-friendly build pipeline (`Bazzite` / `Distrobox`), linking with `mold` and statically linked `mimalloc`, compiled with `-O3 -march=native -flto=auto`, `$ORIGIN/lib` RPATH bundling, and Wayland HiDPI 4K scaling.
 - **Native Steam Workshop & Zero-SDK Steamshim:** Resolves Linux `steamapps/workshop/content/1379630` directly and launches via `./launcher # %command%` for native Steam Achievements and Rich Presence.
 - **Visual Animation Smoothing (`cg_sofiaSmoothAnim`) & Subtick Aim / Discord RPC:** Client-side smoothstep/smootherstep `backlerp` easing + `75ms` pose cross-fading, zero-smoothing attack-edge packet flush (`cl_subtickAim`), and non-blocking background `pthread` Discord Rich Presence (`cl_sofiaDiscordRPC`).

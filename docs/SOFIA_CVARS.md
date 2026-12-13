@@ -44,3 +44,4 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | :--- | :---: | :--- | :--- |
 | `cg_sofiaSmoothAnim` | `1` | `0` = vanilla linear<br>`1` = smoothstep + 75ms pose cross-fade<br>`2` = smootherstep | Purely client-side keyframe easing & pose transition blending (zero combat/hitbox impact). |
 | `com_sofiaFramePacing` | `1` | `0` = vanilla ms pacing, `1` = microsecond hybrid sleep+spin | Eliminates 1ms timer jitter on `com_maxfps` on Linux. |
+| `com_affinityMask` | `0` | `0` = OS default, bitmask = pin main thread to CPU cores | Pins the main engine thread to specific CPU cores on Linux (`sched_setaffinity`). |
