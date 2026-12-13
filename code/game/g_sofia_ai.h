@@ -1,0 +1,13 @@
+#ifndef G_SOFIA_AI_H
+#define G_SOFIA_AI_H
+
+void G_SofiaAI_Init( void );
+void G_SofiaAI_OnBulletTrace( int attackerNum, vec3_t start, vec3_t end );
+float G_SofiaAI_GetSpreadMult( int entNum );
+qboolean G_SofiaAI_IsPinned( int entNum );
+qboolean G_SofiaAI_HasFriendlyInLineOfFire( gentity_t *attacker, vec3_t start, vec3_t end );
+void G_SofiaAI_QueueRadioAlert( int entNum, vec3_t pos );
+void G_SofiaAI_OnDamaged( gentity_t *victim, gentity_t *attacker );
+void G_SofiaAI_Tick( void );
+
+#endif

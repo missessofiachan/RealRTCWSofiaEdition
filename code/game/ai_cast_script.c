@@ -760,6 +760,9 @@ cast_script_stack_action_t *AICast_ActionForString( cast_state_t *cs, char *stri
 		if ( !Q_strcasecmp( string, scriptActions[i].actionString ) ) {
 			if ( !Q_strcasecmp( string, "foundsecret" ) ) {
 				level.numSecrets++;
+				if ( cs && cs->entityNum >= 0 && cs->entityNum < MAX_GENTITIES ) {
+					G_RegisterSecretScriptName( g_entities[cs->entityNum].scriptName );
+				}
 				G_SendMissionStats();
 			}
 			return &scriptActions[i];
@@ -1027,6 +1030,13 @@ void AICast_ScriptParse( cast_state_t *cs ) {
 				}
 
 				action = AICast_ActionForString( cs, token );
+				if ( !Q_strcasecmp( token, "foundsecret" ) && curEvent && curEvent->params ) {
+					G_RegisterSecretScriptName( curEvent->params );
+				} else if ( !Q_strcasecmp( token, "changelevel" ) && curEvent && curEvent->params ) {
+					G_RegisterExitScriptName( curEvent->params );
+				} else if ( !Q_strcasecmp( token, "objectivemet" ) && curEvent && curEvent->params ) {
+					G_RegisterObjectiveScriptName( curEvent->params );
+				}
 				if ( !action ) {
 					G_Error( "AICast_ScriptParse(), Error (line %d): unknown action: %s.\n", COM_GetCurrentParseLine(), token );
 				}

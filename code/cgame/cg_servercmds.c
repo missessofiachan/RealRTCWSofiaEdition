@@ -814,6 +814,16 @@ static void CG_ServerCommand( void ) {
 		return;
 	}
 
+	if ( !strcmp( cmd, "sofia_markers" ) ) {
+		CG_ParseSofiaMarkers();
+		return;
+	}
+
+	if ( !strcmp( cmd, "sofia_stealth" ) ) {
+		CG_ParseSofiaStealth();
+		return;
+	}
+
 	if ( !strcmp( cmd, "dp" ) ) {    // dynamite print (what a hack :(
 		int time = atoi( CG_Argv( 1 ) );
 

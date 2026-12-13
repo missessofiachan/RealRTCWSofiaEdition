@@ -4186,6 +4186,9 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		return;
 	}
 
+	CG_DrawSofiaOverlay();
+	CG_DrawSofiaStealthHud();
+
 
 
 	if ( cg_draw2D.integer == 0 ) {

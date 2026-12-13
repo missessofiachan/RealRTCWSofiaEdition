@@ -2300,6 +2300,7 @@ AICast_AudibleEvent
 ================
 */
 void AICast_AudibleEvent( int srcnum, vec3_t pos, float range ) {
+	range = G_SofiaStealth_ScaleAudibleRange( srcnum, pos, range );
 	int i;
 	cast_state_t *cs, *scs = 0;
 	gentity_t *ent, *sent;

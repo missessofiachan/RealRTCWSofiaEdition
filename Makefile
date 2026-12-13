@@ -1929,6 +1929,8 @@ Q3OBJ = \
   $(B)/client/cl_cin.o \
   $(B)/client/cl_console.o \
   $(B)/client/cl_input.o \
+  $(B)/client/cl_sofia_subtick.o \
+  $(B)/client/cl_sofia_discord.o \
   $(B)/client/cl_keys.o \
   $(B)/client/cl_main.o \
   $(B)/client/cl_net_chan.o \
@@ -2628,6 +2630,8 @@ Q3CGOBJ_ = \
   $(B)/$(BASEGAME)/cgame/cg_atmospheric.o \
   $(B)/$(BASEGAME)/cgame/cg_consolecmds.o \
   $(B)/$(BASEGAME)/cgame/cg_draw.o \
+  $(B)/$(BASEGAME)/cgame/cg_sofia_overlay.o \
+  $(B)/$(BASEGAME)/cgame/cg_sofia_stealth.o \
   $(B)/$(BASEGAME)/cgame/cg_drawtools.o \
   $(B)/$(BASEGAME)/cgame/cg_effects.o \
   $(B)/$(BASEGAME)/cgame/cg_ents.o \
@@ -2679,6 +2683,9 @@ Q3GOBJ_ = \
   $(B)/$(BASEGAME)/game/steam.o \
   $(B)/$(BASEGAME)/game/steamshim_child.o \
   $(B)/$(BASEGAME)/game/g_main.o \
+  $(B)/$(BASEGAME)/game/g_sofia_overlay.o \
+  $(B)/$(BASEGAME)/game/g_sofia_stealth.o \
+  $(B)/$(BASEGAME)/game/g_sofia_ai.o \
   $(B)/$(BASEGAME)/game/ai_cast.o \
   $(B)/$(BASEGAME)/game/ai_cast_characters.o \
   $(B)/$(BASEGAME)/game/ai_cast_debug.o \

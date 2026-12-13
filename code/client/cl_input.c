@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // cl.input.c  -- builds an intended movement command to send to the server
 
 #include "client.h"
+#include "cl_sofia_subtick.h"
 
 unsigned frame_msec;
 int old_com_frameTime;
@@ -1016,7 +1017,7 @@ void CL_MouseMove(usercmd_t *cmd) {
 	float mx, my;
 
 	// allow mouse smoothing
-	if ( m_filter->integer ) {
+	if ( m_filter->integer && !CL_SofiaSubtickBypassFilter() ) {
 		mx = ( cl.mouseDx[0] + cl.mouseDx[1] ) * 0.5f;
 		my = ( cl.mouseDy[0] + cl.mouseDy[1] ) * 0.5f;
 	} else {
@@ -1198,6 +1199,7 @@ usercmd_t CL_CreateCmd( void ) {
 	memset( &cmd, 0, sizeof( cmd ) );
 
 	CL_CmdButtons( &cmd );
+	CL_SofiaSubtickTrackAttack( cmd.buttons );
 
 	// get basic movement from keyboard
 	CL_KeyMove( &cmd );
@@ -1312,6 +1314,10 @@ qboolean CL_ReadyToSendPacket( void ) {
 		 !*clc.downloadTempName &&
 		 cls.realtime - clc.lastPacketSentTime < 1000 ) {
 		return qfalse;
+	}
+
+	if ( CL_SofiaSubtickShouldFlushPacket() ) {
+		return qtrue;
 	}
 
 	// send every frame for loopbacks
@@ -1553,6 +1559,7 @@ CL_InitInput
 ============
 */
 void CL_InitInput( void ) {
+	CL_SofiaSubtickInit();
 	Cmd_AddCommand( "centerview",IN_CenterView );
 
 	Cmd_AddCommand( "+moveup",IN_UpDown );

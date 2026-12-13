@@ -1067,6 +1067,9 @@ void QDECL G_Printf( const char *fmt, ... ) __attribute__ ((format (printf, 1, 2
 void QDECL G_DPrintf( const char *fmt, ... ) __attribute__ ((format (printf, 1, 2)));
 void QDECL G_Error( const char *fmt, ... ) __attribute__ ((noreturn, format (printf, 1, 2)));
 int G_SendMissionStats( void );   // return '0' if objectives not met, '1' if met
+#include "g_sofia_overlay.h"
+#include "g_sofia_stealth.h"
+#include "g_sofia_ai.h"
 void G_ChangeLevel( char *mapName );
 //----(SA)	end
 

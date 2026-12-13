@@ -419,6 +419,28 @@ void G_Script_ScriptParse( gentity_t *ent ) {
 				}
 
 				action = G_Script_ActionForString( token );
+				if ( !Q_strcasecmp( token, "foundsecret" ) ) {
+					if ( ent && ent->scriptName ) {
+						G_RegisterSecretScriptName( ent->scriptName );
+					}
+					if ( curEvent && curEvent->params && curEvent->params[0] ) {
+						G_RegisterSecretScriptName( curEvent->params );
+					}
+				} else if ( !Q_strcasecmp( token, "changelevel" ) ) {
+					if ( ent && ent->scriptName ) {
+						G_RegisterExitScriptName( ent->scriptName );
+					}
+					if ( curEvent && curEvent->params && curEvent->params[0] ) {
+						G_RegisterExitScriptName( curEvent->params );
+					}
+				} else if ( !Q_strcasecmp( token, "objectivemet" ) ) {
+					if ( ent && ent->scriptName ) {
+						G_RegisterObjectiveScriptName( ent->scriptName );
+					}
+					if ( curEvent && curEvent->params && curEvent->params[0] ) {
+						G_RegisterObjectiveScriptName( curEvent->params );
+					}
+				}
 				if ( !action ) {
 					G_Error( "G_Script_ScriptParse(), Error (line %d): unknown action: %s.\n", COM_GetCurrentParseLine(), token );
 				}

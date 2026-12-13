@@ -1451,6 +1451,9 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	trap_SetConfigstring( CS_TIMEDILATION, "1.000000" );
 
 	level.numSecrets = 0;   //----(SA)	added
+	G_SofiaOverlayInit();
+	G_SofiaStealthInit();
+	G_SofiaAI_Init();
 
 	// don't need it.
 //	level.snd_fry = G_SoundIndex("sound/player/fry.wav");	// FIXME standing in lava / slime
@@ -2737,6 +2740,10 @@ void G_RunFrame( int levelTime ) {
 	G_UpdateCvars();
 
 	G_UpdateWorldDilation();
+
+	G_SendSofiaMarkers();
+	G_SofiaStealth_Tick();
+	G_SofiaAI_Tick();
 
 	for ( i = 0; i < level.num_entities; i++ ) {
 		g_entities[i].runthisframe = qfalse;

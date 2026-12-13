@@ -786,9 +786,20 @@ Bullet_Fire
 ==============
 */
 void Bullet_Fire( gentity_t *ent, float spread, int damage ) {
+	if ( ent && ent->s.number > 0 && G_SofiaAI_IsPinned( ent->s.number ) ) {
+		return;
+	}
+	spread *= G_SofiaAI_GetSpreadMult( ent ? ent->s.number : -1 );
 	vec3_t end;
 
 	Bullet_Endpos( ent, spread, &end );
+	if ( G_SofiaAI_HasFriendlyInLineOfFire( ent, muzzleTrace, end ) ) {
+		return;
+	}
+	G_SofiaAI_OnBulletTrace( ent ? ent->s.number : -1, muzzleTrace, end );
+	if ( ent ) {
+		G_SofiaStealth_OnGunfire( ent, ent->s.weapon );
+	}
 	Bullet_Fire_Extended( ent, ent, muzzleTrace, end, spread, damage, 0 );
 }
 

@@ -4304,6 +4304,12 @@ qboolean AICast_ScriptAction_FoundSecret( cast_state_t *cs, char *params ) {
 	steamSetAchievement("ACH_SECRET");
 	}
 	gentity_t *player = AICast_FindEntityForName( "player" );
+	if ( cs && cs->castScriptStatus.castScriptEventIndex >= 0 && cs->castScriptStatus.castScriptEventIndex < cs->numCastScriptEvents ) {
+		G_MarkSecretScriptFound( cs->castScriptEvents[cs->castScriptStatus.castScriptEventIndex].params );
+	}
+	if ( cs && cs->entityNum >= 0 && cs->entityNum < MAX_GENTITIES ) {
+		G_MarkSecretScriptFound( g_entities[cs->entityNum].scriptName );
+	}
 //	level.numSecretsFound++;
 	player->numSecretsFound++;
 	trap_SendServerCommand( -1, "cp secretarea" );

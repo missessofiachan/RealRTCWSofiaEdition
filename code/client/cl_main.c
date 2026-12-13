@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // cl_main.c  -- client main loop
 
 #include "client.h"
+#include "cl_sofia_discord.h"
 #include <limits.h>
 
 #include "../sys/sys_local.h"
@@ -3074,6 +3075,7 @@ void CL_Frame( int msec ) {
 
 	// send intentions now
 	CL_SendCmd();
+	CL_SofiaDiscordTick();
 
 	CL_GamepadUIMouseMove();
 
@@ -3687,6 +3689,7 @@ void CL_Init( void ) {
 	cls.realtime = 0;
 
 	CL_InitInput();
+	CL_SofiaDiscordInit();
 
 	//
 	// register our variables
@@ -3956,6 +3959,9 @@ CL_Shutdown
 ===============
 */
 void CL_Shutdown( char *finalmsg, qboolean disconnect, qboolean quit ) {
+	if ( quit ) {
+		CL_SofiaDiscordShutdown();
+	}
 	static qboolean recursive = qfalse;
 
 	// check whether the client is running at all.

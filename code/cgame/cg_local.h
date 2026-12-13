@@ -1845,6 +1845,13 @@ extern vmCvar_t cg_drawIcons;
 extern vmCvar_t cg_youGotMail;          //----(SA)	added
 extern vmCvar_t cg_drawAmmoWarning;
 extern vmCvar_t cg_drawCrosshair;
+extern vmCvar_t cg_sofiaTreasureOverlay;
+extern vmCvar_t cg_sofiaSecretOverlay;
+extern vmCvar_t cg_sofiaNavOverlay;
+extern vmCvar_t cg_sofiaStealthHud;
+
+#include "cg_sofia_overlay.h"
+#include "cg_sofia_stealth.h"
 extern vmCvar_t cg_drawCrosshairBinoc;
 extern vmCvar_t cg_drawCrosshairNames;
 extern vmCvar_t cg_drawCrosshairPickups;

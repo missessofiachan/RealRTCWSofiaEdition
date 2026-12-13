@@ -341,9 +341,10 @@ qboolean AICast_CheckVisibility( gentity_t *srcent, gentity_t *destent ) {
 	}
 	//
 	if ( !AICast_VisibleFromPos( srcent->client->ps.origin, srcent->s.number, destent->client->ps.origin, destent->s.number, qtrue ) ) {
-		return qfalse;
+		return G_SofiaStealth_FilterSight( srcent, destent, qfalse );
 	}
 	//
+	return G_SofiaStealth_FilterSight( srcent, destent, qtrue );
 	return qtrue;
 }
 
@@ -580,6 +581,14 @@ void AICast_UpdateNonVisibility( gentity_t *srcent, gentity_t *destent, qboolean
 			VectorCopy( destent->client->ps.origin, vis->chase_marker[vis->chase_marker_count] );
 			vis->chase_marker_count++;
 		}
+	}
+}
+
+void AICast_SofiaDeescalate( int entNum ) {
+	cast_state_t *cs = AICast_GetCastState( entNum );
+	if ( cs && cs->aiState >= AISTATE_COMBAT ) {
+		cs->aiState = AISTATE_ALERT;
+		cs->enemyNum = -1;
 	}
 }
 

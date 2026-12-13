@@ -6,6 +6,17 @@ The project focuses on modernizing the engine, expanding gameplay systems, and i
 
 ---
 
+## Sofia Edition Changes
+
+> Modular native-Linux & tactical-AI fork of **RealRTCW**. See [SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for console commands and [SOFIA_EDITION_PORTING_GUIDE.md](docs/SOFIA_EDITION_PORTING_GUIDE.md) for architecture & porting details.
+
+- **Portable Native Linux Build (`build.sh`)**: Immutable-OS-friendly (`Bazzite` / `Distrobox` + `mold` + statically linked `mimalloc` + `-O3 -march=native -flto=auto` + `$ORIGIN/lib` RPATH bundling) + Wayland HiDPI 4K scaling.
+- **Native Steam Workshop & Zero-SDK Steamshim**: Resolves Linux `steamapps/workshop/content/1379630` and launches via `./launcher # %command%` for native Steam Achievements & Rich Presence.
+- **AAA World-Space Overlay**: Subtle pip-by-default, single-focus hover-to-reveal waypoints for Treasures, Secrets, Level Entry/Exit, and Named Objectives.
+- **Stealth**: Gradual suspicion (`-0.04/s` decay, `30s` re-entry), `1.5x` high-alert memory, crouch/speed/muzzle-flash visibility, surface-aware noise, and balanced gunfire investigation (with standalone unit tests).
+- **Combat Intelligence AI**: Suppression & pinning, `2s` radio alert delay, friendly-fire hold, snap retaliation, grenade/melee dodge, reload cover, door sense, inventory-gated flushing grenades, cover-to-cover bounding, dynamic squad slots, and coordinated LKP pack search (Survival & campaign-safe).
+- **Subtick Aim & Off-Thread Discord RPC**: Zero-smoothing attack-edge packet flush (`cl_subtickAim`) and non-blocking background `pthread` Discord Rich Presence (`cl_sofiaDiscordRPC`).
+
 ## ✨ Features
 
 ### Engine & Platform

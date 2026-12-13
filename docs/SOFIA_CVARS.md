@@ -1,0 +1,40 @@
+# Sofia Edition — Console Commands (CVars)
+
+Open the in-game console (`~`) and use `/seta` so settings are saved permanently to `wolfconfig.cfg`.
+
+## World-Space Overlay
+
+| CVar | Default | Values | Description |
+| :--- | :--- | :--- | :--- |
+| `cg_sofiaTreasureOverlay` | `0` | `0` / `1` | Shows **GOLD** waypoints (`<dist>m`) for uncollected treasures (`IT_TREASURE`). |
+| `cg_sofiaSecretOverlay` | `0` | `0` / `1` | Shows **SECRET** waypoints (`<dist>m`) for unfound secrets; disappears when triggered. |
+| `cg_sofiaNavOverlay` | `0` | `0` / `1` | Shows **ENTRY** (green), **EXIT** (orange), and **OBJECTIVE** (violet) waypoints. |
+
+```text
+/seta cg_sofiaTreasureOverlay 1
+/seta cg_sofiaSecretOverlay 1
+/seta cg_sofiaNavOverlay 1
+```
+
+## Input & Aim
+
+| CVar | Default | Values | Description |
+| :--- | :--- | :--- | :--- |
+| `cl_subtickAim` | `0` | `0` / `1` | Bypasses `m_filter` smoothing lag and flushes attack-edge packets immediately without waiting for `cl_maxpackets`. |
+| `cl_sofiaDiscordRPC` | `1` | `0` / `1` | Off-thread Discord Rich Presence (level name, Survival wave, HP%, weapon, secrets, gold). |
+| `g_sofiaStealth` | `1` | `0` / `1` | Tier 1 StealthCat AI (gradual suspicion, light/crouch visibility, surface/wall noise scaling, LKP decay). |
+| `cg_sofiaStealthHud` | `0` | `0` / `1` | Directional detection arc ticks around crosshair when AI suspicion rises. |
+| `g_sofiaAI` | `1` | `0` / `1` | Tier 1 CAI (suppression/pinning, 2s radio alert delay, friendly-fire hold). |
+| `g_sofiaSurvivalHunt` | `1` | `0` / `1` | Survival hide-and-seek: guards fan out to sweep LKP & map instead of omnisciently knowing where you are. |
+
+```text
+/seta cl_subtickAim 1
+```
+
+## Steam Launch Options
+
+Set in **Steam → Properties → General → Launch Options** for native Linux + Achievements + Rich Presence + Workshop:
+
+```bash
+./launcher # %command%
+```
