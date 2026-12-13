@@ -11,10 +11,10 @@ Sofia Edition modernizes the engine core with **Quake3e** improvements, adds an 
 ## 🚀 Sofia Edition Highlights
 
 ### Engine & Core (`qcommon` & Platform)
-- **Quake3e `qcommon` Port:** Integrates Quake3e's modernized core engine layer—including the reworked Zone memory allocator, upgraded filesystem (`files.c`) with raised `.pk3`/map limits and faster startup, improved console autocompletion, `com_affinityMask`, and core stability/security fixes—while preserving full RTCW savegame, collision, and native module compatibility.
+- **Microsecond Frame Pacing & Mouse Coalescing:** Hybrid `CLOCK_MONOTONIC` + `nanosleep` frame pacing (`com_sofiaFramePacing`) for jitter-free `com_maxfps`, plus fractional `SDL_EVENT_MOUSE_MOTION` coalescing in `sdl_input.c` (preserving full RTCW `qcommon` savegame, collision, and module compatibility).
 - **Portable Native Linux Build (`build.sh`):** Immutable-OS-friendly build pipeline (`Bazzite` / `Distrobox`), linking with `mold` and statically linked `mimalloc`, compiled with `-O3 -march=native -flto=auto`, `$ORIGIN/lib` RPATH bundling, and Wayland HiDPI 4K scaling.
 - **Native Steam Workshop & Zero-SDK Steamshim:** Resolves Linux `steamapps/workshop/content/1379630` directly and launches via `./launcher # %command%` for native Steam Achievements and Rich Presence.
-- **Subtick Aim & Off-Thread Discord RPC:** Zero-smoothing attack-edge packet flush (`cl_subtickAim`) and non-blocking background `pthread` Discord Rich Presence (`cl_sofiaDiscordRPC`).
+- **Visual Animation Smoothing (`cg_sofiaSmoothAnim`) & Subtick Aim / Discord RPC:** Client-side smoothstep/smootherstep `backlerp` easing + `75ms` pose cross-fading, zero-smoothing attack-edge packet flush (`cl_subtickAim`), and non-blocking background `pthread` Discord Rich Presence (`cl_sofiaDiscordRPC`).
 
 ### Tactical AI & Stealth
 - **Overhauled Stealth System:** Gradual suspicion (`-0.04/s` decay, `30s` re-entry), `1.5x` high-alert memory, crouch/speed/muzzle-flash visibility, surface-aware noise propagation, and balanced gunfire investigation (backed by standalone unit tests).

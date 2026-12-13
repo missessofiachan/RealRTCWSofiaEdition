@@ -1002,6 +1002,8 @@ static void IN_ProcessEvents( void )
 	SDL_Event e;
 	keyNum_t key = 0;
 	static keyNum_t lastKeyDown = 0;
+	static float mouseRemX = 0.0f, mouseRemY = 0.0f;
+	float mouseAccX = 0.0f, mouseAccY = 0.0f;
 
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
 			return;
@@ -1086,9 +1088,8 @@ static void IN_ProcessEvents( void )
 			case SDL_EVENT_MOUSE_MOTION :
 				if( mouseActive )
 				{
-					if( !e.motion.xrel && !e.motion.yrel )
-						break;
-					Com_QueueEvent( in_eventTime, SE_MOUSE, e.motion.xrel, e.motion.yrel, 0, NULL );
+					mouseAccX += e.motion.xrel;
+					mouseAccY += e.motion.yrel;
 				}
 				break;
 
@@ -1176,6 +1177,28 @@ static void IN_ProcessEvents( void )
 			default:
 				break;
 		}
+	}
+
+	if( mouseActive )
+	{
+		if( mouseAccX != 0.0f || mouseAccY != 0.0f )
+		{
+			float totalX = mouseAccX + mouseRemX;
+			float totalY = mouseAccY + mouseRemY;
+			int ix = (int)totalX;
+			int iy = (int)totalY;
+			mouseRemX = totalX - (float)ix;
+			mouseRemY = totalY - (float)iy;
+			if( ix || iy )
+			{
+				Com_QueueEvent( in_eventTime, SE_MOUSE, ix, iy, 0, NULL );
+			}
+		}
+	}
+	else
+	{
+		mouseRemX = 0.0f;
+		mouseRemY = 0.0f;
 	}
 }
 

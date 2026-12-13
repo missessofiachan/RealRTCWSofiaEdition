@@ -1,7 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 1999-2005 Id Software, Inc.
-Copyright (C) 2020-2026 Quake3e project
+Copyright (C) 2008 Przemyslaw Iskra <sparky@pld-linux.org>
 
 This file is part of Quake III Arena source code.
 
@@ -21,2669 +20,2128 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 
-// load time compiler and execution environment for PPC64
-// supports the ELFv1 and ELFv2 ABIs, big- or little-endian,
-// without dynamic register allocation
-
-#include <sys/types.h>
-#include <sys/stat.h>
+#include <sys/types.h> /* needed by sys/mman.h on OSX */
 #include <sys/mman.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <math.h>
+#include <sys/time.h>
+#include <time.h>
+#include <stddef.h>
+
+#ifndef MAP_ANONYMOUS
+# define MAP_ANONYMOUS MAP_ANON
+#endif
 
 #include "vm_local.h"
+#include "vm_powerpc_asm.h"
 
-#define DROP( reason, args... ) \
+/*
+ * VM_TIMES enables showing information about time spent inside
+ * and outside generated code
+ */
+//#define VM_TIMES
+#ifdef VM_TIMES
+#include <sys/times.h>
+static clock_t time_outside_vm = 0;
+static clock_t time_total_vm = 0;
+#endif
+
+/* exit() won't be called but use it because it is marked with noreturn */
+#define DIE( reason ) Com_Error( ERR_DROP, "vm_powerpc compiler error: " reason )
+
+/*
+ * vm_powerpc uses large quantities of memory during compilation,
+ * Z_Malloc memory may not be enough for some big qvm files
+ */
+
+//#define VM_SYSTEM_MALLOC
+#ifdef VM_SYSTEM_MALLOC
+static inline void *
+PPC_Malloc( size_t size )
+{
+	void *mem = malloc( size );
+	if ( ! mem )
+		DIE( "Not enough memory" );
+
+	return mem;
+}
+# define PPC_Free free
+#else
+# define PPC_Malloc Z_Malloc
+# define PPC_Free Z_Free
+#endif
+
+/*
+ * optimizations:
+ * - hole: bubble optimization (OP_CONST+instruction)
+ * - copy: inline OP_BLOCK_COPY for lengths under 16/32 bytes
+ * - mask: use rlwinm instruction as dataMask
+ */
+
+#ifdef __OPTIMIZE__
+# define OPTIMIZE_HOLE 1
+# define OPTIMIZE_COPY 1
+# define OPTIMIZE_MASK 1
+#else
+# define OPTIMIZE_HOLE 0
+# define OPTIMIZE_COPY 0
+# define OPTIMIZE_MASK 0
+#endif
+
+/*
+ * SUPPORTED TARGETS:
+ * - Linux 32 bits
+ *   ( http://refspecs.freestandards.org/elf/elfspec_ppc.pdf )
+ *   * LR at r0 + 4
+ *   * Local variable space not needed
+ *     -> store caller safe regs at 16+
+ *
+ * - Linux 64 bits (not fully conformant)
+ *   ( http://www.ibm.com/developerworks/linux/library/l-powasm4.html )
+ *   * needs "official procedure descriptors" (only first function has one)
+ *   * LR at r0 + 16
+ *   * local variable space required, min 64 bytes, starts at 48
+ *     -> store caller safe regs at 128+
+ *
+ * - OS X 32 bits
+ *   ( http://developer.apple.com/documentation/DeveloperTools/Conceptual/LowLevelABI/Articles/32bitPowerPC.html )
+ *   * LR at r0 + 8
+ *   * local variable space required, min 32 bytes (?), starts at 24
+ *     -> store caller safe regs at 64+
+ *
+ * - OS X 64 bits (completely untested)
+ *   ( http://developer.apple.com/documentation/DeveloperTools/Conceptual/LowLevelABI/Articles/64bitPowerPC.html )
+ *   * LR at r0 + 16
+ *   * local variable space required, min 64 bytes (?), starts at 48
+ *     -> store caller safe regs at 128+
+ */
+
+/* Select Length - first value on 32 bits, second on 64 */
+#ifdef __PPC64__
+#  define SL( a, b ) (b)
+#else
+#  define SL( a, b ) (a)
+#endif
+
+/* Select ABI - first for ELF, second for OS X */
+#ifdef __ELF__
+#  define SA( a, b ) (a)
+#else
+#  define SA( a, b ) (b)
+#endif
+
+#define ELF32	SL( SA( 1, 0 ), 0 )
+#define ELF64	SL( 0, SA( 1, 0 ) )
+#define OSX32	SL( SA( 0, 1 ), 0 )
+#define OSX64	SL( 0, SA( 0, 1 ) )
+
+/* native length load/store instructions ( L stands for long ) */
+#define iSTLU	SL( iSTWU, iSTDU )
+#define iSTL	SL( iSTW, iSTD )
+#define iLL	SL( iLWZ, iLD )
+#define iLLX	SL( iLWZX, iLDX )
+
+/* register length */
+#define GPRLEN	SL( 4, 8 )
+#define FPRLEN	(8)
+/* shift that many bits to obtain value miltiplied by GPRLEN */
+#define GPRLEN_SHIFT	SL( 2, 3 )
+
+/* Link register position */
+#define STACK_LR	SL( SA( 4, 8 ), 16 )
+/* register save position */
+#define STACK_SAVE	SL( SA( 16, 64 ), 128 )
+/* temporary space, for float<->int exchange */
+#define STACK_TEMP	SL( SA( 8, 24 ), 48 )
+/* red zone temporary space, used instead of STACK_TEMP if stack isn't
+ * prepared properly */
+#define STACK_RTEMP	(-16)
+
+#if ELF64
+/*
+ * Official Procedure Descriptor
+ *  we need to prepare one for generated code if we want to call it
+ * as function
+ */
+typedef struct {
+	void *function;
+	void *toc;
+	void *env;
+} opd_t;
+#endif
+
+
+/*
+ * opcode information table:
+ * - length of immediate value
+ * - returned register type
+ * - required register(s) type
+ */
+#define opImm0	0x0000 /* no immediate */
+#define opImm1	0x0001 /* 1 byte immadiate value after opcode */
+#define opImm4	0x0002 /* 4 bytes immediate value after opcode */
+
+#define opRet0	0x0000 /* returns nothing */
+#define opRetI	0x0004 /* returns integer */
+#define opRetF	0x0008 /* returns float */
+#define opRetIF	(opRetI | opRetF) /* returns integer or float */
+
+#define opArg0	0x0000 /* requires nothing */
+#define opArgI	0x0010 /* requires integer(s) */
+#define opArgF	0x0020 /* requires float(s) */
+#define opArgIF	(opArgI | opArgF) /* requires integer or float */
+
+#define opArg2I	0x0040 /* requires second argument, integer */
+#define opArg2F	0x0080 /* requires second argument, float */
+#define opArg2IF (opArg2I | opArg2F) /* requires second argument, integer or float */
+
+static const unsigned char vm_opInfo[256] =
+{
+	[OP_UNDEF]	= opImm0,
+	[OP_IGNORE]	= opImm0,
+	[OP_BREAK]	= opImm0,
+	[OP_ENTER]	= opImm4,
+			/* OP_LEAVE has to accept floats, they will be converted to ints */
+	[OP_LEAVE]	= opImm4 | opRet0 | opArgIF,
+			/* only STORE4 and POP use values from OP_CALL,
+			 * no need to convert floats back */
+	[OP_CALL]	= opImm0 | opRetI | opArgI,
+	[OP_PUSH]	= opImm0 | opRetIF,
+	[OP_POP]	= opImm0 | opRet0 | opArgIF,
+	[OP_CONST]	= opImm4 | opRetIF,
+	[OP_LOCAL]	= opImm4 | opRetI,
+	[OP_JUMP]	= opImm0 | opRet0 | opArgI,
+
+	[OP_EQ]		= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_NE]		= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_LTI]	= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_LEI]	= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_GTI]	= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_GEI]	= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_LTU]	= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_LEU]	= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_GTU]	= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_GEU]	= opImm4 | opRet0 | opArgI | opArg2I,
+	[OP_EQF]	= opImm4 | opRet0 | opArgF | opArg2F,
+	[OP_NEF]	= opImm4 | opRet0 | opArgF | opArg2F,
+	[OP_LTF]	= opImm4 | opRet0 | opArgF | opArg2F,
+	[OP_LEF]	= opImm4 | opRet0 | opArgF | opArg2F,
+	[OP_GTF]	= opImm4 | opRet0 | opArgF | opArg2F,
+	[OP_GEF]	= opImm4 | opRet0 | opArgF | opArg2F,
+
+	[OP_LOAD1]	= opImm0 | opRetI | opArgI,
+	[OP_LOAD2]	= opImm0 | opRetI | opArgI,
+	[OP_LOAD4]	= opImm0 | opRetIF| opArgI,
+	[OP_STORE1]	= opImm0 | opRet0 | opArgI | opArg2I,
+	[OP_STORE2]	= opImm0 | opRet0 | opArgI | opArg2I,
+	[OP_STORE4]	= opImm0 | opRet0 | opArgIF| opArg2I,
+	[OP_ARG]	= opImm1 | opRet0 | opArgIF,
+	[OP_BLOCK_COPY]	= opImm4 | opRet0 | opArgI | opArg2I,
+
+	[OP_SEX8]	= opImm0 | opRetI | opArgI,
+	[OP_SEX16]	= opImm0 | opRetI | opArgI,
+	[OP_NEGI]	= opImm0 | opRetI | opArgI,
+	[OP_ADD]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_SUB]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_DIVI]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_DIVU]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_MODI]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_MODU]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_MULI]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_MULU]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_BAND]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_BOR]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_BXOR]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_BCOM]	= opImm0 | opRetI | opArgI,
+	[OP_LSH]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_RSHI]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_RSHU]	= opImm0 | opRetI | opArgI | opArg2I,
+	[OP_NEGF]	= opImm0 | opRetF | opArgF,
+	[OP_ADDF]	= opImm0 | opRetF | opArgF | opArg2F,
+	[OP_SUBF]	= opImm0 | opRetF | opArgF | opArg2F,
+	[OP_DIVF]	= opImm0 | opRetF | opArgF | opArg2F,
+	[OP_MULF]	= opImm0 | opRetF | opArgF | opArg2F,
+	[OP_CVIF]	= opImm0 | opRetF | opArgI,
+	[OP_CVFI]	= opImm0 | opRetI | opArgF,
+};
+
+/*
+ * source instruction data
+ */
+typedef struct source_instruction_s source_instruction_t;
+struct source_instruction_s {
+	// opcode
+	unsigned long int op;
+
+	// number of instruction
+	unsigned long int i_count;
+
+	// immediate value (if any)
+	union {
+		unsigned int i;
+		signed int si;
+		signed short ss[2];
+		unsigned short us[2];
+		unsigned char b;
+	} arg;
+
+	// required and returned registers
+	unsigned char regA1;
+	unsigned char regA2;
+	unsigned char regR;
+	unsigned char regPos;
+
+	// next instruction
+	source_instruction_t *next;
+};
+
+
+
+/*
+ * read-only data needed by the generated code
+ */
+typedef struct VM_Data {
+	// length of this struct + data
+	size_t dataLength;
+	// compiled code size (in bytes)
+	// it only is code size, without the data
+	size_t codeLength;
+
+	// function pointers, no use to waste registers for them
+	long int (* AsmCall)( int, int );
+	void (* BlockCopy )( unsigned int, unsigned int, size_t );
+
+	// instruction pointers, rarely used so don't waste register
+	ppc_instruction_t *iPointers;
+
+	// data mask for load and store, not used if optimized
+	unsigned int dataMask;
+
+	// fixed number used to convert from integer to float
+	unsigned int floatBase; // 0x59800004
+
+#if ELF64
+	// official procedure descriptor
+	opd_t opd;
+#endif
+
+	// additional constants, for floating point OP_CONST
+	// this data has dynamic length, thus '0' here
+	unsigned int data[0];
+} vm_data_t;
+
+#ifdef offsetof
+# define VM_Data_Offset( field )	offsetof( vm_data_t, field )
+#else
+# define OFFSET( structName, field ) \
+	( (void *)&(((structName *)NULL)->field) - NULL )
+# define VM_Data_Offset( field )	OFFSET( vm_data_t, field )
+#endif
+
+
+/*
+ * functions used by generated code
+ */
+static long int
+VM_AsmCall( int callSyscallInvNum, int callProgramStack )
+{
+	vm_t *savedVM = currentVM;
+	long int i, ret;
+#ifdef VM_TIMES
+	struct tms start_time, stop_time;
+	clock_t saved_time = time_outside_vm;
+	times( &start_time );
+#endif
+
+	// save the stack to allow recursive VM entry
+	currentVM->programStack = callProgramStack - 4;
+
+	// we need to convert ints to longs on 64bit powerpcs
+	if ( sizeof( intptr_t ) == sizeof( int ) ) {
+		intptr_t *argPosition = (intptr_t *)((byte *)currentVM->dataBase + callProgramStack + 4);
+
+		// generated code does not invert syscall number
+		argPosition[ 0 ] = -1 - callSyscallInvNum;
+
+		ret = currentVM->systemCall( argPosition );
+	} else {
+		intptr_t args[MAX_VMSYSCALL_ARGS];
+
+		// generated code does not invert syscall number
+		args[0] = -1 - callSyscallInvNum;
+
+		int *argPosition = (int *)((byte *)currentVM->dataBase + callProgramStack + 4);
+		for( i = 1; i < ARRAY_LEN(args); i++ )
+			args[ i ] = argPosition[ i ];
+
+		ret = currentVM->systemCall( args );
+	}
+
+	currentVM = savedVM;
+
+#ifdef VM_TIMES
+	times( &stop_time );
+	time_outside_vm = saved_time + ( stop_time.tms_utime - start_time.tms_utime );
+#endif
+
+	return ret;
+}
+
+/*
+ * code-block descriptors
+ */
+typedef struct dest_instruction dest_instruction_t;
+typedef struct symbolic_jump symbolic_jump_t;
+
+struct symbolic_jump {
+	// number of source instruction it has to jump to
+	unsigned long int jump_to;
+
+	// jump condition true/false, (4*cr7+(eq|gt..))
+	long int bo, bi;
+
+	// extensions / modifiers (branch-link)
+	unsigned long ext;
+
+	// dest_instruction refering to this jump
+	dest_instruction_t *parent;
+
+	// next jump
+	symbolic_jump_t *nextJump;
+};
+
+struct dest_instruction {
+	// position in the output chain
+	unsigned long int count;
+
+	// source instruction number
+	unsigned long int i_count;
+
+	// exact (for instructins), or maximum (for jump) length
+	unsigned short length;
+
+	dest_instruction_t *next;
+
+	// if the instruction is a jump than jump will be non NULL
+	symbolic_jump_t *jump;
+
+	// if jump is NULL than all the instructions will be here
+	ppc_instruction_t code[0];
+};
+
+// first and last instruction,
+// di_first is a dummy instruction
+static dest_instruction_t *di_first = NULL, *di_last = NULL;
+// number of instructions
+static unsigned long int di_count = 0;
+// pointers needed to compute local jumps, those aren't pointers to
+// actual instructions, just used to check how long the jump is going
+// to be and whether it is positive or negative
+static dest_instruction_t **di_pointers = NULL;
+
+// output instructions which does not come from source code
+// use false i_count value
+#define FALSE_ICOUNT 0xffffffff
+
+
+/*
+ * append specified instructions at the end of instruction chain
+ */
+static void
+PPC_Append(
+		dest_instruction_t *di_now,
+		unsigned long int i_count
+  	  )
+{
+	di_now->count = di_count++;
+	di_now->i_count = i_count;
+	di_now->next = NULL;
+
+	di_last->next = di_now;
+	di_last = di_now;
+
+	if ( i_count != FALSE_ICOUNT ) {
+		if ( ! di_pointers[ i_count ] )
+			di_pointers[ i_count ] = di_now;
+	}
+}
+
+/*
+ * make space for instructions and append
+ */
+static void
+PPC_AppendInstructions(
+		unsigned long int i_count,
+		size_t num_instructions,
+		const ppc_instruction_t *is
+	)
+{
+	if ( num_instructions < 0 )
+		num_instructions = 0;
+	size_t iBytes = sizeof( ppc_instruction_t ) * num_instructions;
+	dest_instruction_t *di_now = PPC_Malloc( sizeof( dest_instruction_t ) + iBytes );
+
+	di_now->length = num_instructions;
+	di_now->jump = NULL;
+
+	if ( iBytes > 0 )
+		memcpy( &(di_now->code[0]), is, iBytes );
+
+	PPC_Append( di_now, i_count );
+}
+
+/*
+ * create symbolic jump and append
+ */
+static symbolic_jump_t *sj_first = NULL, *sj_last = NULL;
+static void
+PPC_PrepareJump(
+		unsigned long int i_count,
+		unsigned long int dest,
+		long int bo,
+		long int bi,
+		unsigned long int ext
+	)
+{
+	dest_instruction_t *di_now = PPC_Malloc( sizeof( dest_instruction_t ) );
+	symbolic_jump_t *sj = PPC_Malloc( sizeof( symbolic_jump_t ) );
+
+	sj->jump_to = dest;
+	sj->bo = bo;
+	sj->bi = bi;
+	sj->ext = ext;
+	sj->parent = di_now;
+	sj->nextJump = NULL;
+
+	sj_last->nextJump = sj;
+	sj_last = sj;
+
+	di_now->length = (bo == branchAlways ? 1 : 2);
+	di_now->jump = sj;
+
+	PPC_Append( di_now, i_count );
+}
+
+/*
+ * simplyfy instruction emission
+ */
+#define emitStart( i_cnt ) \
+	unsigned long int i_count = i_cnt; \
+	size_t num_instructions = 0; \
+	long int force_emit = 0; \
+	ppc_instruction_t instructions[50];
+
+#define pushIn( inst ) \
+	(instructions[ num_instructions++ ] = inst)
+#define in( inst, args... ) pushIn( IN( inst, args ) )
+
+#define emitEnd() \
+	do{ \
+		if ( num_instructions || force_emit ) \
+			PPC_AppendInstructions( i_count, num_instructions, instructions );\
+		num_instructions = 0; \
+	} while(0)
+
+#define emitJump( dest, bo, bi, ext ) \
 	do { \
-		VM_FreeBuffers(); \
-		Com_Error( ERR_DROP, "%s: " reason, __func__, ##args ); \
+		emitEnd(); \
+		PPC_PrepareJump( i_count, dest, bo, bi, ext ); \
 	} while(0)
 
 
-// Detect the ABI. The ABI is not the byte order: ELFv2 is used by ppc64le
-// and by big-endian systems such as Arch Linux POWER and musl, ELFv1 by
-// the big-endian glibc distributions. A compiler that does not define
-// _CALL_ELF predates ELFv2.
-#if defined(_CALL_ELF) && _CALL_ELF == 2
-#define PPC64_ELFv2 1
-#else
-#define PPC64_ELFv1 1
-#endif
-
-// Detect ISA level at compile time for optional instruction optimizations.
-// ISA 2.07 (POWER8): direct-move instructions (mtvsrwa, mfvsrwz, xscvdpsxws)
-// These eliminate memory round-trips in CVIF/CVFI conversions.
-#if defined(_ARCH_PWR8) || defined(__POWER8_VECTOR__)
-#define USE_ISA_2_07 1
-#else
-#define USE_ISA_2_07 0
-#endif
-
-// ISA 3.0 (POWER9): modsw, moduw instructions
-// These replace the 3-instruction divw+mullw+sub sequence for modulo.
-#if defined(_ARCH_PWR9) || defined(__POWER9_VECTOR__)
-#define USE_ISA_3_0 1
-#else
-#define USE_ISA_3_0 0
-#endif
-
-#define NUM_PASSES		3 // INIT, EXPAND, FINAL + alloc + FINAL
-
-#define PASS_INIT		0
-#define PASS_EXPAND		1
-#define PASS_FINAL		2
-
-// additional integrity checks
-#define DEBUG_VM
-
-#define DYN_ALLOC_RX
-#define DYN_ALLOC_SX
-
-#define CONST_CACHE_RX
-#define CONST_CACHE_SX
-
-#define REGS_OPTIMIZE
-#define ADDR_OPTIMIZE
-#define LOAD_OPTIMIZE
-#define FPU_OPTIMIZE
-#define CONST_OPTIMIZE
-
-// allow sharing both variables and constants in registers
-#define REG_TYPE_MASK
-// number of variables/memory mappings per register
-#define REG_MAP_COUNT 4
-
-#define FUNC_ALIGN 16
-
-//#define DUMP_CODE
-
-// =========================================================================
-// PPC64 ELFv2 ABI Register Usage
-// =========================================================================
-// r0       scratch (cannot be base register in D-form loads/stores)
-// r1       stack pointer (must be 16-byte aligned)
-// r2       TOC pointer (reserved, do not touch)
-// r3-r10   argument/return/scratch registers
-// r11-r12  scratch (r12 = target addr for indirect calls in ELFv2)
-// r13      small data area pointer (reserved, do not touch)
-// r14-r31  callee-saved (non-volatile)
-// f0       scratch
-// f1-f13   argument/return/scratch
-// f14-f31  callee-saved
-// LR       link register (saved/restored via mflr/mtlr)
-// CR       condition register (CR0-CR1 volatile, CR2-CR4 non-volatile)
-// CTR      count register (volatile)
-
-// GPR definitions
-#define R0	0
-#define R1	1	// SP
-#define R2	2	// TOC - reserved
-#define R3	3	// arg/return, scratch
-#define R4	4	// arg, scratch
-#define R5	5	// arg, scratch
-#define R6	6	// arg, scratch
-#define R7	7	// arg, scratch
-#define R8	8	// arg, scratch
-#define R9	9	// arg, scratch
-#define R10	10	// arg, scratch
-#define R11	11	// scratch
-#define R12	12	// scratch (must hold target addr before bctrl in ELFv2)
-#define R13	13	// small data area - reserved
-#define R14	14	// callee-saved
-#define R15	15	// callee-saved
-#define R16	16	// callee-saved
-#define R17	17	// callee-saved
-#define R18	18	// callee-saved
-#define R19	19	// callee-saved
-#define R20	20	// callee-saved
-#define R21	21	// callee-saved
-#define R22	22	// callee-saved
-#define R23	23	// callee-saved
-#define R24	24	// callee-saved
-#define R25	25	// callee-saved
-#define R26	26	// callee-saved
-#define R27	27	// callee-saved
-#define R28	28	// callee-saved
-#define R29	29	// callee-saved
-#define R30	30	// callee-saved
-#define R31	31	// callee-saved
-
-// FPR definitions
-#define F0	0	// scratch
-#define F1	1	// scratch
-#define F2	2	// scratch
-#define F3	3	// scratch
-#define F4	4	// scratch
-#define F5	5	// scratch
-#define F6	6	// scratch
-#define F7	7	// scratch
-
-#define SP	R1
-
-// VM state registers (callee-saved)
-#define rVMBASE			R14		// pointer to vm_t struct
-#define rOPSTACK		R15		// opStack pointer (int32_t*)
-#define rOPSTACKTOP		R16		// opStackTop pointer
-#define rINSPOINTERS	R17		// instructionPointers (intptr_t*)
-#define rPSTACK			R18		// programStack (int32_t value)
-#define rPSTACKBOTTOM	R19		// stackBottom
-#define rDATABASE		R20		// dataBase pointer
-#define rDATAMASK		R21		// dataMask
-#define rPROCBASE		R22		// procBase = dataBase + programStack (for current function)
-
-typedef enum
-{
-	FUNC_ENTR,
-	FUNC_BCPY,
-	FUNC_CALL,
-	FUNC_SYSC,
-	FUNC_SYSF,
-	FUNC_PSOF, // error function definitions must be sequential from there
-	FUNC_OSOF,
-	FUNC_BADJ,
-	FUNC_OUTJ,
-#ifndef NDEBUG
-	FUNC_HIBITSET,
-#endif
-	FUNC_ERR_BEGIN = FUNC_PSOF,
-#ifndef NDEBUG
-	FUNC_ERR_END = FUNC_HIBITSET,
-#else
-	FUNC_ERR_END = FUNC_OUTJ,
-#endif
-	OFFSET_T_LAST
-} offset_t;
-
-
-static uint32_t *code;
-static uint32_t compiledOfs;
-
-static instruction_t *inst = NULL;
-
-static uint32_t ip;
-static uint32_t pass;
-static uint32_t jumpSizeChanged;
-
-static uint32_t funcOffset[ OFFSET_T_LAST ];
-
-static uint32_t branchOffset[ OFFSET_T_LAST ];
-static uint32_t savedBranchOffset[ OFFSET_T_LAST ];
-
-
-static void VM_FreeBuffers( void )
-{
-	if ( inst ) {
-		Z_Free( inst );
-		inst = NULL;
-	}
-}
-
-
-// =========================================================================
-// PPC64 Instruction Encoding Macros
-// =========================================================================
-//
-// PPC instructions are all 32-bit, big-endian bit numbering (bit 0 = MSB).
-// The encoding macros construct native instruction words.
-//
-// Instruction forms:
-//   D-form:  [opcode(6)][RT(5)][RA(5)][D(16)]
-//   DS-form: [opcode(6)][RT(5)][RA(5)][DS(14)][XO(2)]
-//   X-form:  [opcode(6)][RT(5)][RA(5)][RB(5)][XO(10)][Rc(1)]
-//   XO-form: [opcode(6)][RT(5)][RA(5)][RB(5)][OE(1)][XO(9)][Rc(1)]
-//   XFX-form:[opcode(6)][RT(5)][spr(10)][XO(10)][0]
-//   I-form:  [opcode(6)][LI(24)][AA(1)][LK(1)]
-//   B-form:  [opcode(6)][BO(5)][BI(5)][BD(14)][AA(1)][LK(1)]
-//   XL-form: [opcode(6)][BO(5)][BI(5)][0(5)][XO(10)][LK(1)]
-//   M-form:  [opcode(6)][RS(5)][RA(5)][SH(5)][MB(5)][ME(5)][Rc(1)]
-//   MD-form: [opcode(6)][RS(5)][RA(5)][sh(5)][mb(6)][XO(3)][sh2(1)][Rc(1)]
-//   A-form:  [opcode(6)][FRT(5)][FRA(5)][FRB(5)][FRC(5)][XO(5)][Rc(1)]
-
-// ---- D-form ----
-// addi, addis, lwz, stw, lbz, sth, lhz, etc.
-#define PPC_D(op, rt, ra, d) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(rt)&0x1F)<<21) | \
-	  (((unsigned)(ra)&0x1F)<<16) | ((unsigned)(d)&0xFFFF) )
-
-// Debug-only range checks for D-form immediate fields.  The encoding
-// silently truncates to 16 bits; these helpers turn out-of-range
-// immediates into a loud Com_Error rather than a wrong instruction
-// at JIT-compile time.  Useful as defence against the
-// signed/unsigned-16-bit immediate confusion class of bug.
-#ifndef NDEBUG
-// Signed 16-bit immediate: accept either the signed view
-// (INT16_MIN..INT16_MAX) or the unsigned bit-pattern (0..UINT16_MAX),
-// since callers sometimes pre-extract a uint16 half (e.g. emit_MOVi64).
-// The CPU's sign-extension means both views encode the same 16 bits.
-static inline uint32_t _ppc_chk_si16( int32_t v, const char *opname )
-{
-	if ( v < INT16_MIN || v > UINT16_MAX ) {
-		Com_Error( ERR_DROP,
-			"JIT: %s signed-16 immediate out of range: 0x%x",
-			opname, (uint32_t)v );
-	}
-	return (uint32_t)v;
-}
-// Unsigned 16-bit immediate (ANDI/ORI/XORI/CMPLWI etc.): the
-// instruction zero-extends to 32 bits, so anything with the upper
-// 16 bits non-zero is a sign-vs-unsigned bug in waiting.
-static inline uint32_t _ppc_chk_ui16( int32_t v, const char *opname )
-{
-	if ( ( (uint32_t)v & 0xFFFF0000u ) != 0 ) {
-		Com_Error( ERR_DROP,
-			"JIT: %s unsigned-16 immediate out of range: 0x%x",
-			opname, (uint32_t)v );
-	}
-	return (uint32_t)v;
-}
-#define PPC_IMM_S16(v, op)  _ppc_chk_si16((v), (op))
-#define PPC_IMM_U16(v, op)  _ppc_chk_ui16((v), (op))
-#else
-#define PPC_IMM_S16(v, op)  ((uint32_t)(v))
-#define PPC_IMM_U16(v, op)  ((uint32_t)(v))
-#endif
-
-// ---- DS-form ----
-// ld, std, lwa
-// The DS field is 14 bits; actual byte displacement = DS << 2
-// So we pass the byte offset and shift right by 2 for encoding.
-// The byte offset MUST be a multiple of 4.
-#define PPC_DS(op, rt, ra, ds, xo) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(rt)&0x1F)<<21) | \
-	  (((unsigned)(ra)&0x1F)<<16) | ((unsigned)(ds)&0xFFFC) | \
-	  ((unsigned)(xo)&0x3) )
-
-// ---- X-form ----
-// and, or, xor, cmp, etc.
-#define PPC_X(op, rs, ra, rb, xo, rc) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(rs)&0x1F)<<21) | \
-	  (((unsigned)(ra)&0x1F)<<16) | (((unsigned)(rb)&0x1F)<<11) | \
-	  (((unsigned)(xo)&0x3FF)<<1) | ((unsigned)(rc)&1) )
-
-// ---- XO-form ----
-// add, subf, mullw, divw, etc.
-#define PPC_XO(op, rt, ra, rb, oe, xo, rc) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(rt)&0x1F)<<21) | \
-	  (((unsigned)(ra)&0x1F)<<16) | (((unsigned)(rb)&0x1F)<<11) | \
-	  (((unsigned)(oe)&1)<<10) | (((unsigned)(xo)&0x1FF)<<1) | \
-	  ((unsigned)(rc)&1) )
-
-// ---- XFX-form ----
-// mtspr, mfspr
-#define PPC_XFX(op, rt, spr, xo) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(rt)&0x1F)<<21) | \
-	  (((unsigned)(spr)&0x3FF)<<11) | (((unsigned)(xo)&0x3FF)<<1) )
-
-// ---- I-form ----
-// b, bl
-#define PPC_I(op, li, aa, lk) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(li)&0xFFFFFF)<<2) | \
-	  (((unsigned)(aa)&1)<<1) | ((unsigned)(lk)&1) )
-
-// ---- B-form ----
-// bc, bcl (B-form encoding — use PPC_BC convenience macro instead)
-#define PPC_B_RAW(op, bo, bi, bd, aa, lk) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(bo)&0x1F)<<21) | \
-	  (((unsigned)(bi)&0x1F)<<16) | (((unsigned)(bd)&0x3FFF)<<2) | \
-	  (((unsigned)(aa)&1)<<1) | ((unsigned)(lk)&1) )
-
-// ---- XL-form ----
-// bclr, bcctr
-#define PPC_XL(op, bo, bi, xo, lk) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(bo)&0x1F)<<21) | \
-	  (((unsigned)(bi)&0x1F)<<16) | (((unsigned)(xo)&0x3FF)<<1) | \
-	  ((unsigned)(lk)&1) )
-
-// ---- M-form ----
-// rlwinm, rlwimi
-#define PPC_M(op, rs, ra, sh, mb, me, rc) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(rs)&0x1F)<<21) | \
-	  (((unsigned)(ra)&0x1F)<<16) | (((unsigned)(sh)&0x1F)<<11) | \
-	  (((unsigned)(mb)&0x1F)<<6) | (((unsigned)(me)&0x1F)<<1) | \
-	  ((unsigned)(rc)&1) )
-
-// ---- MD-form ----
-// rldicl, rldicr, rldic, rldimi
-// Layout (PPC big-endian bit numbering, but we use LSB=bit0):
-//   bits 31-26: opcode (6)
-//   bits 25-21: RS (5)
-//   bits 20-16: RA (5)
-//   bits 15-11: sh[0:4] (5)
-//   bits 10-6:  mb[0:4] (5)
-//   bit  5:     mb[5] (1)
-//   bits 4-2:   XO (3)
-//   bit  1:     sh[5] (1)
-//   bit  0:     Rc (1)
-#define PPC_MD(op, rs, ra, sh, mb, xo3, rc) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(rs)&0x1F)<<21) | \
-	  (((unsigned)(ra)&0x1F)<<16) | (((unsigned)(sh)&0x1F)<<11) | \
-	  (((unsigned)(mb)&0x1F)<<6) | ((((unsigned)(mb)>>5)&1)<<5) | \
-	  (((unsigned)(xo3)&0x7)<<2) | ((((unsigned)(sh)>>5)&1)<<1) | \
-	  ((unsigned)(rc)&1) )
-
-// sldi ra, rs, n  =>  rldicr ra, rs, n, 63-n  (XO=1 for rldicr)
-#define PPC_SLDI(ra, rs, n)		PPC_MD(30, rs, ra, n, 63-(n), 1, 0)
-// srdi ra, rs, n  =>  rldicl ra, rs, 64-n, n  (XO=0 for rldicl)
-#define PPC_SRDI(ra, rs, n)		PPC_MD(30, rs, ra, 64-(n), n, 0, 0)
-// clrldi ra, rs, n => rldicl ra, rs, 0, n
-#define PPC_CLRLDI(ra, rs, n)	PPC_MD(30, rs, ra, 0, n, 0, 0)
-
-
-// =========================================================================
-// PPC64 Instruction Mnemonics
-// =========================================================================
-
-// -- Arithmetic (D-form) --
-// addi rt, ra, si  (li rt, si when ra=0)
-#define PPC_ADDI(rt, ra, si)	PPC_D(14, rt, ra, PPC_IMM_S16(si, "ADDI"))
-// addis rt, ra, si  (lis rt, si when ra=0)
-#define PPC_ADDIS(rt, ra, si)	PPC_D(15, rt, ra, PPC_IMM_S16(si, "ADDIS"))
-// li rt, si  (pseudo for addi rt, 0, si)
-#define PPC_LI(rt, si)			PPC_ADDI(rt, R0, si)
-// lis rt, si  (pseudo for addis rt, 0, si)
-#define PPC_LIS(rt, si)			PPC_ADDIS(rt, R0, si)
-// subfic rt, ra, si
-#define PPC_SUBFIC(rt, ra, si)	PPC_D(8, rt, ra, PPC_IMM_S16(si, "SUBFIC"))
-// mulli rt, ra, si
-#define PPC_MULLI(rt, ra, si)	PPC_D(7, rt, ra, PPC_IMM_S16(si, "MULLI"))
-
-// -- Arithmetic (XO-form) --
-// add rt, ra, rb
-#define PPC_ADD(rt, ra, rb)		PPC_XO(31, rt, ra, rb, 0, 266, 0)
-// subf rt, ra, rb  (rt = rb - ra)
-#define PPC_SUBF(rt, ra, rb)	PPC_XO(31, rt, ra, rb, 0, 40, 0)
-// sub rt, ra, rb  (pseudo: subf rt, rb, ra => rt = ra - rb)
-// NOTE: PPC subf is rt = rb - ra, so sub(rt,a,b) = subf(rt,b,a)
-#define PPC_SUB(rt, ra, rb)		PPC_SUBF(rt, rb, ra)
-// neg rt, ra
-#define PPC_NEG(rt, ra)			PPC_XO(31, rt, ra, 0, 0, 104, 0)
-// mullw rt, ra, rb
-#define PPC_MULLW(rt, ra, rb)	PPC_XO(31, rt, ra, rb, 0, 235, 0)
-// mulhw rt, ra, rb (signed high word)
-#define PPC_MULHW(rt, ra, rb)	PPC_X(31, rt, ra, rb, 75, 0)
-// mulhwu rt, ra, rb (unsigned high word)
-#define PPC_MULHWU(rt, ra, rb)	PPC_X(31, rt, ra, rb, 11, 0)
-// divw rt, ra, rb (signed)
-#define PPC_DIVW(rt, ra, rb)	PPC_XO(31, rt, ra, rb, 0, 491, 0)
-// divwu rt, ra, rb (unsigned)
-#define PPC_DIVWU(rt, ra, rb)	PPC_XO(31, rt, ra, rb, 0, 459, 0)
-
-// -- Logical (X-form, note: PPC X-form logicals use RS,RA,RB encoding) --
-// and ra, rs, rb
-#define PPC_AND(ra, rs, rb)		PPC_X(31, rs, ra, rb, 28, 0)
-// or ra, rs, rb
-#define PPC_OR(ra, rs, rb)		PPC_X(31, rs, ra, rb, 444, 0)
-// xor ra, rs, rb
-#define PPC_XOR(ra, rs, rb)		PPC_X(31, rs, ra, rb, 316, 0)
-// nor ra, rs, rb
-#define PPC_NOR(ra, rs, rb)		PPC_X(31, rs, ra, rb, 124, 0)
-// not ra, rs  (pseudo for nor ra, rs, rs)
-#define PPC_NOT(ra, rs)			PPC_NOR(ra, rs, rs)
-// mr ra, rs  (pseudo for or ra, rs, rs)
-#define PPC_MR(ra, rs)			PPC_OR(ra, rs, rs)
-
-// andi. ra, rs, ui  (always sets CR0)
-#define PPC_ANDI(ra, rs, ui)	PPC_D(28, rs, ra, PPC_IMM_U16(ui, "ANDI"))
-// ori ra, rs, ui
-#define PPC_ORI(ra, rs, ui)		PPC_D(24, rs, ra, PPC_IMM_U16(ui, "ORI"))
-// oris ra, rs, ui
-#define PPC_ORIS(ra, rs, ui)	PPC_D(25, rs, ra, PPC_IMM_U16(ui, "ORIS"))
-// xori ra, rs, ui
-#define PPC_XORI(ra, rs, ui)	PPC_D(26, rs, ra, PPC_IMM_U16(ui, "XORI"))
-// xoris ra, rs, ui
-#define PPC_XORIS(ra, rs, ui)	PPC_D(27, rs, ra, PPC_IMM_U16(ui, "XORIS"))
-// nop (ori 0, 0, 0)
-#define PPC_NOP()				PPC_ORI(R0, R0, 0)
-
-// -- Shift (X-form, with RS,RA encoding) --
-// slw ra, rs, rb
-#define PPC_SLW(ra, rs, rb)		PPC_X(31, rs, ra, rb, 24, 0)
-// srw ra, rs, rb
-#define PPC_SRW(ra, rs, rb)		PPC_X(31, rs, ra, rb, 536, 0)
-// sraw ra, rs, rb
-#define PPC_SRAW(ra, rs, rb)	PPC_X(31, rs, ra, rb, 792, 0)
-// srawi ra, rs, sh
-#define PPC_SRAWI(ra, rs, sh)	PPC_X(31, rs, ra, sh, 824, 0)
-
-// -- Shift 64-bit --
-// sld ra, rs, rb
-#define PPC_SLD(ra, rs, rb)		PPC_X(31, rs, ra, rb, 27, 0)
-// srd ra, rs, rb
-#define PPC_SRD(ra, rs, rb)		PPC_X(31, rs, ra, rb, 539, 0)
-
-// -- Rotate/Mask --
-// rlwinm ra, rs, sh, mb, me  (rotate left word immediate then AND with mask)
-#define PPC_RLWINM(ra, rs, sh, mb, me)	PPC_M(21, rs, ra, sh, mb, me, 0)
-// clrlwi ra, rs, n  (clear left n bits) = rlwinm ra, rs, 0, n, 31
-#define PPC_CLRLWI(ra, rs, n)			PPC_RLWINM(ra, rs, 0, n, 31)
-
-
-// -- Compare (D-form and X-form) --
-// cmpwi cr, ra, si  (signed word compare immediate)
-// L=0 for 32-bit compare, cr field in bits 21-23
-#define PPC_CMPWI(cr, ra, si)	PPC_D(11, ((cr)<<2), ra, PPC_IMM_S16(si, "CMPWI"))
-// cmplwi cr, ra, ui  (unsigned word compare immediate)
-#define PPC_CMPLWI(cr, ra, ui)	PPC_D(10, ((cr)<<2), ra, PPC_IMM_U16(ui, "CMPLWI"))
-// cmpw cr, ra, rb  (signed word compare)
-#define PPC_CMPW(cr, ra, rb)	PPC_X(31, ((cr)<<2), ra, rb, 0, 0)
-// cmplw cr, ra, rb  (unsigned word compare)
-#define PPC_CMPLW(cr, ra, rb)	PPC_X(31, ((cr)<<2), ra, rb, 32, 0)
-// cmpdi cr, ra, si  (signed doubleword compare immediate, L=1)
-#define PPC_CMPDI(cr, ra, si)	PPC_D(11, ((cr)<<2)|1, ra, si)
-// cmpd cr, ra, rb  (signed doubleword compare)
-#define PPC_CMPD(cr, ra, rb)	PPC_X(31, ((cr)<<2)|1, ra, rb, 0, 0)
-// cmpld cr, ra, rb  (unsigned doubleword compare)
-#define PPC_CMPLD(cr, ra, rb)	PPC_X(31, ((cr)<<2)|1, ra, rb, 32, 0)
-
-// -- Load (D-form) --
-// lwz rt, d(ra)
-#define PPC_LWZ(rt, d, ra)		PPC_D(32, rt, ra, d)
-// lbz rt, d(ra)
-#define PPC_LBZ(rt, d, ra)		PPC_D(34, rt, ra, d)
-// lhz rt, d(ra)
-#define PPC_LHZ(rt, d, ra)		PPC_D(40, rt, ra, d)
-// lha rt, d(ra)  (halfword algebraic / sign-extend)
-#define PPC_LHA(rt, d, ra)		PPC_D(42, rt, ra, d)
-
-// -- Load (DS-form, 64-bit) --
-// ld rt, ds(ra)
-#define PPC_LD(rt, ds, ra)		PPC_DS(58, rt, ra, ds, 0)
-// lwa rt, ds(ra) (word algebraic = sign-extend to 64-bit)
-#define PPC_LWA(rt, ds, ra)		PPC_DS(58, rt, ra, ds, 2)
-
-// -- Load indexed (X-form) --
-// lwzx rt, ra, rb
-#define PPC_LWZX(rt, ra, rb)	PPC_X(31, rt, ra, rb, 23, 0)
-// lbzx rt, ra, rb
-#define PPC_LBZX(rt, ra, rb)	PPC_X(31, rt, ra, rb, 87, 0)
-// lhzx rt, ra, rb
-#define PPC_LHZX(rt, ra, rb)	PPC_X(31, rt, ra, rb, 279, 0)
-// ldx rt, ra, rb
-#define PPC_LDX(rt, ra, rb)		PPC_X(31, rt, ra, rb, 21, 0)
-// lwax rt, ra, rb (load word algebraic indexed)
-#define PPC_LWAX(rt, ra, rb)	PPC_X(31, rt, ra, rb, 341, 0)
-
-// -- Store (D-form) --
-// stw rs, d(ra)
-#define PPC_STW(rs, d, ra)		PPC_D(36, rs, ra, d)
-// stb rs, d(ra)
-#define PPC_STB(rs, d, ra)		PPC_D(38, rs, ra, d)
-// sth rs, d(ra)
-#define PPC_STH(rs, d, ra)		PPC_D(44, rs, ra, d)
-
-// -- Store (DS-form, 64-bit) --
-// std rs, ds(ra)
-#define PPC_STD(rs, ds, ra)		PPC_DS(62, rs, ra, ds, 0)
-
-// -- Store indexed (X-form) --
-// stwx rs, ra, rb
-#define PPC_STWX(rs, ra, rb)	PPC_X(31, rs, ra, rb, 151, 0)
-// stbx rs, ra, rb
-#define PPC_STBX(rs, ra, rb)	PPC_X(31, rs, ra, rb, 215, 0)
-// sthx rs, ra, rb
-#define PPC_STHX(rs, ra, rb)	PPC_X(31, rs, ra, rb, 407, 0)
-// stdx rs, ra, rb
-#define PPC_STDX(rs, ra, rb)	PPC_X(31, rs, ra, rb, 149, 0)
-
-// -- Sign extension (X-form) --
-// extsb ra, rs (sign-extend byte)
-#define PPC_EXTSB(ra, rs)		PPC_X(31, rs, ra, 0, 954, 0)
-// extsh ra, rs (sign-extend halfword)
-#define PPC_EXTSH(ra, rs)		PPC_X(31, rs, ra, 0, 922, 0)
-// extsw ra, rs (sign-extend word to doubleword)
-#define PPC_EXTSW(ra, rs)		PPC_X(31, rs, ra, 0, 986, 0)
-
-// -- Branch (I-form) --
-// b target  (relative, target is byte offset)
-#define PPC_B(off)				( 0x48000000 | ((unsigned)(off) & 0x03FFFFFC) )
-// bl target  (relative branch and link)
-#define PPC_BL(off)				( 0x48000001 | ((unsigned)(off) & 0x03FFFFFC) )
-
-// -- Branch Conditional (B-form) --
-// Condition Register bit encoding for CR0:
-//   BI=0: LT, BI=1: GT, BI=2: EQ, BI=3: SO/UN
-// Branch hints: BO field
-//   BO=12 (0b01100): branch if CR[BI] is set (true)
-//   BO=4  (0b00100): branch if CR[BI] is clear (false)
-//   BO=20 (0b10100): always (unconditional via bc)
-#define BO_TRUE		12
-#define BO_FALSE	4
-#define BO_ALWAYS	20
-
-#define BI_LT	0	// CR0 LT
-#define BI_GT	1	// CR0 GT
-#define BI_EQ	2	// CR0 EQ
-#define BI_SO	3	// CR0 SO (summary overflow / unordered for FP)
-
-// bc bo, bi, target  (relative, target is byte offset, must be 4-byte aligned)
-#define PPC_BC(bo, bi, off) \
-	( 0x40000000 | (((unsigned)(bo)&0x1F)<<21) | (((unsigned)(bi)&0x1F)<<16) | \
-	  ((unsigned)(off) & 0xFFFC) )
-
-// Convenience: branch if CR0 condition
-// beq target
-#define PPC_BEQ(off)		PPC_BC(BO_TRUE, BI_EQ, off)
-// bne target
-#define PPC_BNE(off)		PPC_BC(BO_FALSE, BI_EQ, off)
-// blt target
-#define PPC_BLT(off)		PPC_BC(BO_TRUE, BI_LT, off)
-// bge target (not LT)
-#define PPC_BGE(off)		PPC_BC(BO_FALSE, BI_LT, off)
-// bgt target
-#define PPC_BGT(off)		PPC_BC(BO_TRUE, BI_GT, off)
-// ble target (not GT)
-#define PPC_BLE(off)		PPC_BC(BO_FALSE, BI_GT, off)
-// bso target (summary overflow / unordered)
-#define PPC_BSO(off)		PPC_BC(BO_TRUE, BI_SO, off)
-// bns target (not SO)
-#define PPC_BNS(off)		PPC_BC(BO_FALSE, BI_SO, off)
-
-// cror bt, ba, bb  (CR[bt] = CR[ba] | CR[bb])  XL-form, xo=449
-#define PPC_CROR(bt, ba, bb) \
-	( (19u<<26) | (((unsigned)(bt)&0x1F)<<21) | (((unsigned)(ba)&0x1F)<<16) | \
-	  (((unsigned)(bb)&0x1F)<<11) | (449u<<1) )
-
-// -- Branch to LR/CTR (XL-form) --
-// blr  (branch to LR)
-#define PPC_BLR()			PPC_XL(19, BO_ALWAYS, 0, 16, 0)
-// bctr (branch to CTR)
-#define PPC_BCTR()			PPC_XL(19, BO_ALWAYS, 0, 528, 0)
-// bctrl (branch to CTR and link)
-#define PPC_BCTRL()			PPC_XL(19, BO_ALWAYS, 0, 528, 1)
-// blrl (branch to LR and link)
-#define PPC_BLRL()			PPC_XL(19, BO_ALWAYS, 0, 16, 1)
-
-// -- Special Purpose Registers --
-// SPR encoding: PPC encodes SPR as two 5-bit halves swapped
-// LR = SPR 8 -> encoded as (8 & 0x1F) | ((8 >> 5) << 5) -> but XFX field is (spr5:9 || spr0:4)
-// Actually for mtspr/mfspr, the SPR field is split: bits 16-20 = spr[0:4], bits 11-15 = spr[5:9]
-// So SPR 8 (LR) = spr[0:4]=8, spr[5:9]=0 => encoded field = (0 << 5) | 8 = 8
-// But in the instruction, the halves are swapped: (spr[5:9] << 5) | spr[0:4]
-// For SPR 8:  (0 << 5) | 8 = 8
-// For SPR 9 (CTR):  (0 << 5) | 9 = 9
-// For SPR 256 (VRSAVE): spr[0:4]=0, spr[5:9]=8 => (8 << 5) | 0 = 256
-// The macro must swap the halves:
-#define SPR_ENCODE(spr) ( (((spr) & 0x1F) << 5) | (((spr) >> 5) & 0x1F) )
-
-#define SPR_LR		8
-#define SPR_CTR		9
-
-// mflr rt
-#define PPC_MFLR(rt)		PPC_XFX(31, rt, SPR_ENCODE(SPR_LR), 339)
-// mtlr rs
-#define PPC_MTLR(rs)		PPC_XFX(31, rs, SPR_ENCODE(SPR_LR), 467)
-// mfctr rt
-#define PPC_MFCTR(rt)		PPC_XFX(31, rt, SPR_ENCODE(SPR_CTR), 339)
-// mtctr rs
-#define PPC_MTCTR(rs)		PPC_XFX(31, rs, SPR_ENCODE(SPR_CTR), 467)
-
-// -- Floating-Point Load/Store (D-form) --
-// lfs frt, d(ra)  (load float single)
-#define PPC_LFS(frt, d, ra)		PPC_D(48, frt, ra, d)
-// lfd frt, d(ra)  (load float double)
-#define PPC_LFD(frt, d, ra)		PPC_D(50, frt, ra, d)
-// stfs frs, d(ra) (store float single)
-#define PPC_STFS(frs, d, ra)	PPC_D(52, frs, ra, d)
-// stfd frs, d(ra) (store float double)
-#define PPC_STFD(frs, d, ra)	PPC_D(54, frs, ra, d)
-
-// -- Floating-Point Load/Store indexed (X-form) --
-// lfsx frt, ra, rb
-#define PPC_LFSX(frt, ra, rb)	PPC_X(31, frt, ra, rb, 535, 0)
-// lfdx frt, ra, rb
-#define PPC_LFDX(frt, ra, rb)	PPC_X(31, frt, ra, rb, 599, 0)
-// stfsx frs, ra, rb
-#define PPC_STFSX(frs, ra, rb)	PPC_X(31, frs, ra, rb, 663, 0)
-// stfdx frs, ra, rb
-#define PPC_STFDX(frs, ra, rb)	PPC_X(31, frs, ra, rb, 727, 0)
-
-// -- Floating-Point Arithmetic (A-form) --
-// A-form: [opcode(6)][FRT(5)][FRA(5)][FRB(5)][FRC(5)][XO(5)][Rc(1)]
-#define PPC_A(op, frt, fra, frb, frc, xo, rc) \
-	( (((unsigned)(op)&0x3F)<<26) | (((unsigned)(frt)&0x1F)<<21) | \
-	  (((unsigned)(fra)&0x1F)<<16) | (((unsigned)(frb)&0x1F)<<11) | \
-	  (((unsigned)(frc)&0x1F)<<6) | (((unsigned)(xo)&0x1F)<<1) | \
-	  ((unsigned)(rc)&1) )
-
-// fadds frt, fra, frb
-#define PPC_FADDS(frt, fra, frb)	PPC_A(59, frt, fra, frb, 0, 21, 0)
-// fsubs frt, fra, frb
-#define PPC_FSUBS(frt, fra, frb)	PPC_A(59, frt, fra, frb, 0, 20, 0)
-// fmuls frt, fra, frc  (note: multiplier is in FRC field, FRB=0)
-#define PPC_FMULS(frt, fra, frc)	PPC_A(59, frt, fra, 0, frc, 25, 0)
-// fdivs frt, fra, frb
-#define PPC_FDIVS(frt, fra, frb)	PPC_A(59, frt, fra, frb, 0, 18, 0)
-// fneg frt, frb  (fra=0)
-#define PPC_FNEG(frt, frb)			PPC_X(63, frt, 0, frb, 40, 0)
-// fmr frt, frb  (fra=0)
-#define PPC_FMR(frt, frb)			PPC_X(63, frt, 0, frb, 72, 0)
-
-// fadd (double) frt, fra, frb
-#define PPC_FADD(frt, fra, frb)		PPC_A(63, frt, fra, frb, 0, 21, 0)
-// fsub (double) frt, fra, frb
-#define PPC_FSUB(frt, fra, frb)		PPC_A(63, frt, fra, frb, 0, 20, 0)
-
-// fsqrt frt, frb  (fra=0, frc=0)
-#define PPC_FSQRTS(frt, frb)		PPC_A(59, frt, 0, frb, 0, 22, 0)
-
-// -- Floating-Point Compare (X-form) --
-// fcmpu cr, fra, frb
-#define PPC_FCMPU(cr, fra, frb)		PPC_X(63, ((cr)<<2), fra, frb, 0, 0)
-
-// -- Floating-Point Conversion --
-// fctiwz frt, frb  (convert to integer word, round toward zero)
-#define PPC_FCTIWZ(frt, frb)		PPC_X(63, frt, 0, frb, 15, 0)
-
-// fcfids frt, frb  (convert from integer doubleword to single, Power ISA 2.06+)
-// This is the modern way to do int-to-float on Power7+
-#define PPC_FCFIDS(frt, frb)		PPC_X(59, frt, 0, frb, 846, 0)
-
-// -- Floating-Point round to single (frsp) --
-// frsp frt, frb  (round to single precision)
-#define PPC_FRSP(frt, frb)			PPC_X(63, frt, 0, frb, 12, 0)
-
-// -- ISA 3.0 (POWER9) integer modulo --
-#if USE_ISA_3_0
-// modsw rt, ra, rb  (signed word modulo)
-#define PPC_MODSW(rt, ra, rb)		PPC_X(31, rt, ra, rb, 779, 0)
-// moduw rt, ra, rb  (unsigned word modulo)
-#define PPC_MODUW(rt, ra, rb)		PPC_X(31, rt, ra, rb, 267, 0)
-
-// mtvsrws vsr, ra  (move to VSR word and splat: writes ra into all four word
-// elements of the destination VSR). Combined with xscvspdp this gives a
-// memory-free path from a GPR holding a 32-bit IEEE-754 single bit pattern to
-// an FPR holding the equivalent double-precision value.
-#define PPC_MTVSRWS(frt, ra)		PPC_X(31, frt, ra, 0, 403, 0)
-#endif
-
-// -- ISA 2.07 (POWER8) direct-move and VSX conversion --
-#if USE_ISA_2_07
-// mtvsrwa vsr, ra  (move to VSR word algebraic, sign-extends 32-bit GPR to 64-bit in VSR)
-// For FPR0-31 (VSR 0-31), SX=0.
-#define PPC_MTVSRWA(frt, ra)		PPC_X(31, frt, ra, 0, 211, 0)
-
-// mtvsrwя vsr, ra  (move to VSR word, zero-extension)
-// For FPR0-31 (VSR 0-31), SX=0.
-#define PPC_MTVSRWZ(frt, ra)		PPC_X(31, frt, ra, 0, 243, 0)
-
-// mfvsrwz ra, vsr  (move from VSR word and zero-extend, low 32 bits of VSR to GPR)
-// Note: instruction encoding has VSR in RS position, GPR in RA position.
-#define PPC_MFVSRWZ(ra, vsr)		PPC_X(31, vsr, ra, 0, 115, 0)
-
-// xscvdpsxws vrt, vrb  (convert scalar double-precision to signed word, saturate)
-// XX2-form: opcode 60, XO=88. For FPR0-31 (VSR 0-31, BX=TX=0).
-#define PPC_XSCVDPSXWS(vt, vb)		( (60u<<26) | (((unsigned)(vt)&0x1F)<<21) | (((unsigned)(vb)&0x1F)<<11) | (88u<<2) )
-
-// xscvdpsxws vrt, vrb  (convert scalar single-precision to double-precision)
-// XX2-form: opcode 60, XO=329. For FPR0-31 (VSR 0-31, BX=TX=0).
-#define PPC_XSCVSPDP(vt, vb)		( (60u<<26) | (((unsigned)(vt)&0x1F)<<21) | (((unsigned)(vb)&0x1F)<<11) | (329u<<2) )
-
-#endif
-
-// -- Trap --
-// trap  (tw 31, 0, 0)
-#define PPC_TRAP()			PPC_X(31, 31, 0, 0, 4, 0)
-
-// -- stwu/stdu for stack frame creation --
-// stwu rs, d(ra)
-#define PPC_STWU(rs, d, ra)		PPC_D(37, rs, ra, d)
-// stdu rs, ds(ra)
-#define PPC_STDU(rs, ds, ra)	PPC_DS(62, rs, ra, ds, 1)
-
-
-// =========================================================================
-// Code emission
-// =========================================================================
-
-static void emit( uint32_t isn )
-{
-	if ( code )
-	{
-		code[ compiledOfs >> 2 ] = isn;
-	}
-	compiledOfs += 4;
-}
-
-
-static void emitAlign( int align )
-{
-	while ( compiledOfs & ( align - 1 ) )
-		emit( PPC_NOP() );
-}
-
-
-static int getAlign( int align )
-{
-	return PAD( compiledOfs, align ) - compiledOfs;
-}
-
-
-// =========================================================================
-// 64-bit immediate loading
-// =========================================================================
-// Load a full 64-bit immediate into a register.
-// Uses up to 5 instructions for arbitrary 64-bit values.
-// PPC64 sequence: lis + ori + sldi + oris + ori
-
-static void emit_MOVi64( int rt, uint64_t imm )
-{
-	if ( imm == (uint64_t)(int16_t)imm ) {
-		// fits in signed 16-bit
-		emit( PPC_LI( rt, imm & 0xFFFF ) );
-		return;
-	}
-
-	if ( imm == (uint64_t)(int32_t)imm ) {
-		// fits in signed 32-bit
-		uint16_t hi = (imm >> 16) & 0xFFFF;
-		uint16_t lo = imm & 0xFFFF;
-		emit( PPC_LIS( rt, hi ) );
-		if ( lo )
-			emit( PPC_ORI( rt, rt, lo ) );
-		return;
-	}
-
-	// full 64-bit
-	uint16_t w3 = (imm >> 48) & 0xFFFF;
-	uint16_t w2 = (imm >> 32) & 0xFFFF;
-	uint16_t w1 = (imm >> 16) & 0xFFFF;
-	uint16_t w0 = imm & 0xFFFF;
-
-	if ( w3 ) {
-		emit( PPC_LIS( rt, w3 ) );
-		if ( w2 )
-			emit( PPC_ORI( rt, rt, w2 ) );
-	} else if ( w2 & 0x8000 ) {
-		// w2 has high bit set — can't use PPC_LI (would sign-extend)
-		// Use: li rt, 0; ori rt, rt, w2
-		emit( PPC_LI( rt, 0 ) );
-		emit( PPC_ORI( rt, rt, w2 ) );
-	} else {
-		emit( PPC_LI( rt, w2 ) );
-	}
-	// shift left 32 bits
-	emit( PPC_SLDI( rt, rt, 32 ) );
-	if ( w1 )
-		emit( PPC_ORIS( rt, rt, w1 ) );
-	if ( w0 )
-		emit( PPC_ORI( rt, rt, w0 ) );
-}
-
-// Load a 32-bit value into a register (zero-extended to 64-bit for unsigned,
-// or sign-extended for signed). For VM values these are 32-bit.
-static void emit_MOVi32( int rt, uint32_t imm )
-{
-	if ( (int32_t)imm >= -32768 && (int32_t)imm <= 32767 ) {
-		emit( PPC_LI( rt, imm & 0xFFFF ) );
-		return;
-	}
-
-	uint16_t hi = (imm >> 16) & 0xFFFF;
-	uint16_t lo = imm & 0xFFFF;
-	emit( PPC_LIS( rt, hi ) );
-	if ( lo )
-		emit( PPC_ORI( rt, rt, lo ) );
-}
-
-
-// -------------- virtual opStack management ---------------
-
-// array sizes for cached/meta registers
-#define NUM_RX_REGS 11 // max[R3..R10] + 1
-#define NUM_SX_REGS 8  // max[F0..F7] + 1
-
-// general-purpose register list available for dynamic allocation
-#ifdef DYN_ALLOC_RX
-static const uint32_t rx_list_alloc[] = {
-	R3, R4, R5, R6, R7, R8, R9, R10
+/*
+ * definitions for creating .data section,
+ * used in cases where constant float is needed
+ */
+#define LOCAL_DATA_CHUNK 50
+typedef struct local_data_s local_data_t;
+struct local_data_s {
+	// number of data in this structure
+	long int count;
+
+	// data placeholder
+	unsigned int data[ LOCAL_DATA_CHUNK ];
+
+	// next chunk, if this one wasn't enough
+	local_data_t *next;
 };
-#endif
 
-// FPU scalar register list available for dynamic allocation
-#ifdef DYN_ALLOC_SX
-static const uint32_t sx_list_alloc[] = {
-	F0, F1, F2, F3, F4, F5, F6, F7
-};
-#endif
+// first data chunk
+static local_data_t *data_first = NULL;
+// total number of data
+static long int data_acc = 0;
 
-#ifdef CONST_CACHE_RX
-static const uint32_t rx_list_cache[] = {
-	R3, R4, R5, R6, R7, R8, R9, R10
-};
-#endif
-
-#ifdef CONST_CACHE_SX
-static const uint32_t sx_list_cache[] = {
-	F0, F1, F2, F3, F4, F5, F6, F7
-};
-#endif
-
-#include "vm_optimize.h"
-
-// platform-specific implementation:
-
-static void mov_rx( uint32_t dst, uint32_t src )
+/*
+ * append the data and return its offset
+ */
+static size_t
+PPC_PushData( unsigned int datum )
 {
-	emit( PPC_MR( dst, src ) );
-}
+	local_data_t *d_now = data_first;
+	long int accumulated = 0;
 
-
-static void mov_sx( uint32_t dst, uint32_t src )
-{
-	emit( PPC_FMR( dst, src ) );
-}
-
-
-static uint32_t split_rx( uint32_t reg )
-{
-	const uint32_t rx = alloc_rx( R5 );
-	unmask_rx( reg );
-	return rx;
-}
-
-
-static uint32_t split_sx( uint32_t reg )
-{
-	const uint32_t sx = alloc_sx( F5 );
-	unmask_sx( reg );
-	return sx;
-}
-
-
-static void mov_rx_sx( uint32_t gpreg, uint32_t fpreg )
-{
-//#if USE_ISA_2_07
-//	emit( PPC_MFVSRWZ( gpreg, fpreg ) ); // this didn't work properly
-//#else
-	emit( PPC_STFS( fpreg, 0, rPROCBASE ) ); // procBase[0] = fpreg
-	emit( PPC_LWZ( gpreg, 0, rPROCBASE ) );  // gpreg = procBase[0]
-//#endif
-}
-
-
-static void mov_sx_rx( uint32_t fpreg, uint32_t gpreg )
-{
-#if USE_ISA_3_0
-	// POWER9+: GPR -> FPR (single-precision bit pattern -> double in FPR)
-	// without a memory round-trip.
-	//
-	// The earlier attempt with mtvsrwz alone left the bits in word element 1
-	// of the VSR (low half of the high doubleword), but xscvspdp reads word
-	// element 0. mtvsrws splats the GPR into all four word elements, so the
-	// single-precision bit pattern is also in word element 0 where xscvspdp
-	// expects it. xscvspdp then converts that single to a double in the FPR,
-	// matching the result of stw + lfs exactly.
-	emit( PPC_MTVSRWS( fpreg, gpreg ) );  // VSR[fpreg].word[0..3] = gpreg
-	emit( PPC_XSCVSPDP( fpreg, fpreg ) ); // fpreg = (double)bitcast<float>(word0)
-#else
-	emit( PPC_STW( gpreg, 0, rPROCBASE ) ); // procBase[0] = gpreg
-	emit( PPC_LFS( fpreg, 0, rPROCBASE ) ); // fpreg = procBase[0]
-#endif
-}
-
-
-static void mov_rx_imm32( uint32_t reg, uint32_t imm32 )
-{
-	emit_MOVi32( reg, imm32 );
-}
-
-
-static void mov_sx_imm32( uint32_t reg, uint32_t imm32 )
-{
-	uint32_t rx = alloc_rx_const( R6 | TEMP, imm32 );
-	mov_sx_rx( reg, rx );
-	unmask_rx( rx );
-}
-
-
-static void mov_rx_local( uint32_t reg, const uint32_t addr )
-{
-	if ( (int16_t)addr == addr ) {
-		emit( PPC_ADDI( reg, rPSTACK, addr) );
-	} else {
-		if ( find_rx_const( addr ) ) {
-			uint32_t rx = alloc_rx_const( R6, addr );	// R6 = const addr
-			emit( PPC_ADD( reg, rPSTACK, rx ) );		// reg = pstack + R6
-			unmask_rx( rx );
-		} else {
-			mov_rx_imm32( reg, addr );				// reg = addr
-			emit( PPC_ADD( reg, rPSTACK, reg ) );	// reg = pStack + reg
-		}
-	}
-}
-
-
-static void mov_sx_local( uint32_t reg, const uint32_t addr )
-{
-	const uint32_t rx = alloc_rx_local( R6 | RCONST, addr );
-	mov_sx_rx( reg, rx );
-	unmask_rx( rx );
-}
-
-
-static void load4_rx( uint32_t reg, uint32_t offset )
-{
-	emit( PPC_LWZ( reg, offset, rOPSTACK ) );
-}
-
-
-static void load4_sx( uint32_t reg, uint32_t offset )
-{
-	emit( PPC_LFS( reg, offset, rOPSTACK ) );
-}
-
-
-static void store4_rx( uint32_t rx, uint32_t offset )
-{
-	emit( PPC_STW( rx, offset, rOPSTACK ) );
-}
-
-
-static void store4_sx( uint32_t sx, uint32_t offset )
-{
-	emit( PPC_STFS( sx, offset, rOPSTACK ) );
-}
-
-
-static void store4_const( uint32_t value, uint32_t offset )
-{
-	const uint32_t rx = alloc_rx_const( R6, value );
-	store4_rx( rx, offset );
-	unmask_rx( rx );
-}
-
-
-static void store4_local( uint32_t value, uint32_t offset )
-{
-	const uint32_t rx = alloc_rx_local( R6 | TEMP, value );
-	store4_rx( rx, offset );
-	unmask_rx( rx );
-}
-
-
-// =========================================================================
-// Helper offset calls
-// =========================================================================
-
-static void emitFuncOffset( vm_t *vm, offset_t func )
-{
-	int32_t offset = funcOffset[ func ] - compiledOfs;
-	emit( PPC_BL( offset ) );
-}
-
-
-static void emitFuncBranch( vm_t *vm, offset_t func )
-{
-	branchOffset[ func ] = compiledOfs;
-	emitFuncOffset( vm, func );
-}
-
-
-static void saveBranchOffsets( void )
-{
-	memcpy( savedBranchOffset, branchOffset, sizeof( savedBranchOffset ) );
-}
-
-
-static void restoreBranchOffsets( void )
-{
-	memcpy( branchOffset, savedBranchOffset, sizeof( branchOffset ) );
-}
-
-
-#ifdef FUNC_ALIGN
-// emit most distant branch in a slack space
-static void emitDistantBranchOffsets( vm_t *vm )
-{
-	int i, n = getAlign( FUNC_ALIGN ) / 4;
-	for ( i = 0; i < n; i++ ) {
-		int f, index = -1, m = compiledOfs;
-		for ( f = FUNC_ERR_BEGIN; f <= FUNC_ERR_END; f++ ) {
-			if ( branchOffset[f] == 0 ) {
-				continue; // disabled/inactive checks
-			}
-			if ( branchOffset[f] < m ) {
-				m = branchOffset[f];
-				index = f;
+	// check whether we have this one already
+	do {
+		long int i;
+		for ( i = 0; i < d_now->count; i++ ) {
+			if ( d_now->data[ i ] == datum ) {
+				accumulated += i;
+				return VM_Data_Offset( data[ accumulated ] );
 			}
 		}
-		if ( index >= 0 ) {
-			emitFuncBranch( vm, (offset_t)index );
-		}
-	}
-}
-#endif // FUNC_ALIGN
-
-
-// =========================================================================
-// Error handler functions
-// =========================================================================
-
-static void VM_Destroy_Compiled( vm_t *vm )
-{
-	if ( vm->codeBase.ptr )
-	{
-		if ( munmap( vm->codeBase.ptr, vm->codeLength ) )
-			Com_Printf( S_COLOR_ERROR "%s(): memory unmap failed, possible memory leak!\n", __func__ );
-	}
-	vm->codeBase.ptr = NULL;
-}
-
-
-static void __attribute__((__noreturn__)) OutJump( void )
-{
-	Com_Error( ERR_DROP, "program tried to execute code outside VM" );
-}
-
-
-static void __attribute__((__noreturn__)) BadJump( void )
-{
-	Com_Error( ERR_DROP, "program tried to execute code at bad location inside VM" );
-}
-
-
-static void __attribute__((__noreturn__)) ErrBadProgramStack( void )
-{
-	Com_Error( ERR_DROP, "program tried to overflow programStack" );
-}
-
-
-static void __attribute__((__noreturn__)) ErrBadOpStack( void )
-{
-	Com_Error( ERR_DROP, "program tried to overflow opStack" );
-}
-
-
-#ifndef NDEBUG
-// Diagnostic: fired when emit_CheckReg sees a data-segment address whose
-// 64-bit value exceeds dataMask. The JIT loads the offending QVM ip into
-// R3 and the unmasked address into R4 before calling this stub, so we
-// can identify the buggy op directly from the error message.
-static void __attribute__((__noreturn__)) ErrHighBitsSet( int qvm_ip, uint64_t bad_addr )
-{
-	Com_Error( ERR_DROP,
-		"JIT: data address overflowed dataMask: ip=%d (0x%x) bad_addr=0x%llx",
-		qvm_ip, qvm_ip, (unsigned long long)bad_addr );
-}
-#endif
-
-
-// =========================================================================
-// Runtime check emission
-// =========================================================================
-
-// Data access check: mask the address to fit within the data segment.
-// reg holds the address; it is modified in place. This matches the
-// interpreter's 32-bit wrap semantics and side-effect-clears any high
-// bits left by a 64-bit ADD overflow (e.g. lwzx-loaded 0xFFFFFFFF +
-// positive constant), which the prior cmplw/bgt check could not detect.
-static void emit_CheckReg( vm_t *vm, int reg, int qvm_ip )
-{
-#ifndef NDEBUG
-	// Diagnostic trap: 64-bit unsigned compare reg against dataMask.
-	// On fail, hand ErrHighBitsSet(qvm_ip, bad_addr) via R3,R4 so the
-	// error message names the offending QVM op directly.
-	emit( PPC_CMPLD( 0, reg, rDATAMASK ) );
-	emit( PPC_BLE( +20 ) );                                  // skip 4 insns
-	emit( PPC_MR( R4, reg ) );                               // R4 = bad addr (full 64-bit)
-	emit( PPC_LIS( R3, ( qvm_ip >> 16 ) & 0xFFFF ) );        // R3 = ip hi
-	emit( PPC_ORI( R3, R3, qvm_ip & 0xFFFF ) );              // R3 |= ip lo
-	emitFuncBranch( vm, FUNC_HIBITSET );
-#else
-	(void)vm;
-	(void)qvm_ip;
-#endif
-	emit( PPC_AND( reg, reg, rDATAMASK ) );
-}
-
-
-// Jump target check
-static void emit_CheckJump( vm_t *vm, int reg, int proc_base, int proc_len )
-{
-	int32_t offset;
-	if ( ( vm_rtChecks->integer & VM_RTCHECK_JUMP ) == 0 ) {
-		return;
-	}
-
-	if ( proc_base != -1 ) {
-		// allow jump within local function scope only
-		if ( (int16_t)proc_base == proc_base ) {
-			emit( PPC_ADDI( R11, reg, -proc_base ) ); // r11 = reg - proc_base
-		} else {
-			mov_rx_imm32( R11, proc_base );
-			emit( PPC_SUB( R11, reg, R11 ) );
-		}
-		// check if r11 > proc_len (unsigned, so negative wraps to large)
-		mov_rx_imm32( R12, proc_len );
-		emit( PPC_CMPLW( 0, R11, R12 ) );
-
-		offset = branchOffset[ FUNC_BADJ ] - compiledOfs;
-		if ( (int16_t)offset == offset ) {
-			emit( PPC_BGT( offset ) );	// unsigned >
-		} else {
-			emit( PPC_BLE( +8 ) );		// unsigned <=
-			emitFuncBranch( vm, FUNC_BADJ );
-		}
-	} else {
-		// generic check: reg >= instructionCount
-		mov_rx_imm32( R11, vm->instructionCount );
-		emit( PPC_CMPLW( 0, reg, R11 ) );
-
-		offset = branchOffset[ FUNC_OUTJ ] - compiledOfs;
-		if ( (int16_t)offset == offset ) {
-			emit( PPC_BGE( offset ) );	// unsigned >=
-		} else {
-			emit( PPC_BLT( +8 ) );		// unsigned <
-			emitFuncBranch( vm, FUNC_OUTJ );
-		}
-	}
-}
-
-
-// Program stack overflow check
-static void emit_CheckProc( vm_t *vm, instruction_t *ins )
-{
-	// programStack overflow check
-	if ( vm_rtChecks->integer & VM_RTCHECK_PSTACK ) {
-		int32_t offset;
-		emit( PPC_CMPW( 0, rPSTACK, rPSTACKBOTTOM ) );
-
-		offset = branchOffset[FUNC_PSOF] - compiledOfs;
-		if ( (int16_t)offset == offset ) {
-			emit( PPC_BLT( offset ) );	// signed <
-		} else {
-			emit( PPC_BGE( +8 ) );		// signed >=
-			emitFuncBranch( vm, FUNC_PSOF );
-		}
-	}
-
-	// opStack overflow check
-	if ( vm_rtChecks->integer & VM_RTCHECK_OPSTACK ) {
-		int32_t offset;
-		uint32_t n = ins->opStack;
-		mov_rx_imm32( R11, n );
-		emit( PPC_ADD( R11, rOPSTACK, R11 ) );
-		emit( PPC_CMPLD( 0, R11, rOPSTACKTOP ) ); //
-
-		offset = branchOffset[FUNC_OSOF] - compiledOfs;
-		if ( (int16_t)offset == offset ) {
-			emit( PPC_BGT( offset ) );	// unsigned >
-		} else {
-			emit( PPC_BLE( +8 ) );		// unsigned <=
-			emitFuncBranch( vm, FUNC_OSOF );
-		}
-	}
-}
-
-
-// =========================================================================
-// Call dispatch helper emission
-// =========================================================================
-
-static void emitCallFunc( vm_t *vm )
-{
-	int i;
-
-	init_opstack();
-
-funcOffset[ FUNC_CALL ] = compiledOfs;
-
-	// R3 holds the call number (loaded by OP_CALL)
-	// if callnum < 0 => syscall
-	emit( PPC_CMPWI( 0, R3, 0 ) );
-	emit( PPC_BLT( funcOffset[ FUNC_SYSC ] - compiledOfs ) );
-
-	// check if R3 >= instructionCount
-	emit_CheckJump( vm, R3, -1, 0 );
-
-	// local function call: branch to instructionPointers[R3]
-	// R11 = R3 << 3 (intptr_t is 8 bytes on ppc64)
-	emit( PPC_RLWINM( R11, R3, 3, 0, 28 ) );  // R11 = R3 << 3, clearing upper bits
-	emit( PPC_LDX( R11, rINSPOINTERS, R11 ) ); // R11 = instructionPointers[R3]
-	emit( PPC_MTCTR( R11 ) );
-	emit( PPC_BCTR() );
-
-funcOffset[ FUNC_SYSC ] = compiledOfs;
-
-	// syscall: negate callnum
-	// R3 = ~R3 (not R3, R3)
-	emit( PPC_NOT( R3, R3 ) );
-
-funcOffset[ FUNC_SYSF ] = compiledOfs;
-
-	// Stack frame layout for syscall handler:
-	//
-	// ELFv1 ABI:
-	//   SP+0:    back chain (8)
-	//   SP+8:    CR save (8)
-	//   SP+16:   LR save area (8)
-	//   SP+24:   compiler/linker (8)
-	//   SP+32:   reserved (8)
-	//   SP+40:   TOC save (8) -- save R2 here before external call
-	//   SP+48:   parameter save area (64 bytes, 8 slots)
-	//   SP+112:  args[0..15] (16 * 8 = 128 bytes) -- local storage
-	//   SP+240:  our saved LR (8)
-	//   SP+248:  our saved rOPSTACK (8)
-	//   Total:   256 bytes (16-byte aligned)
-	//
-	// ELFv2 ABI:
-	//   SP+0:    back chain (8)
-	//   SP+32:   args[0..15] (16 * 8 = 128 bytes) -- parameter/local area
-	//   SP+160:  our saved LR (8)
-	//   SP+168:  our saved rOPSTACK (8)
-	//   Total:   176 bytes (16-byte aligned)
-#ifdef PPC64_ELFv1
-	#define SYSC_FRAME 256
-	#define SYSC_ARGS  112     // offset to args array within frame
-	#define SYSC_LR    240     // offset to our saved LR
-	#define SYSC_OPST  248     // offset to our saved rOPSTACK
-	#define SYSC_TOC   40      // offset to TOC save slot
-#else
-	#define SYSC_FRAME 176
-	#define SYSC_ARGS  32      // offset to args array within frame
-	#define SYSC_LR    160     // offset to our saved LR
-	#define SYSC_OPST  168     // offset to our saved rOPSTACK
-#endif
-
-	// Allocate stack space
-	emit( PPC_STDU( SP, -SYSC_FRAME, SP ) );
-
-	// Save LR (will be clobbered by bctrl)
-	emit( PPC_MFLR( R0 ) );
-	emit( PPC_STD( R0, SYSC_LR, SP ) );
-
-	// Save opStack on stack too
-	emit( PPC_STD( rOPSTACK, SYSC_OPST, SP ) );
-
-	// modify VM stack pointer for recursive VM entry
-	// vm->programStack = pstack - 8
-	emit( PPC_ADDI( R4, rPSTACK, -8 ) );
-	emit( PPC_STW( R4, offsetof(vm_t, programStack), rVMBASE ) );
-
-	// Sign-extend 32-bit args from procBase to intptr_t and store in args array
-	// args[0] = R3 (syscall number, already set)
-	// args[1..15] from procBase+8, procBase+12, ..., procBase+68
-	emit( PPC_EXTSW( R3, R3 ) );  // sign-extend syscall number
-	emit( PPC_STD( R3, SYSC_ARGS + 0, SP ) );
-
-	for ( i = 1; i < 16; i++ ) {
-		emit( PPC_LWA( R0, 4 + i * 4, rPROCBASE ) );
-		emit( PPC_STD( R0, SYSC_ARGS + i * 8, SP ) );
-	}
-
-	// R3 = pointer to args array
-	emit( PPC_ADDI( R3, SP, SYSC_ARGS ) );
-
-	// Load vm->systemCall and call it
-#ifdef PPC64_ELFv1
-	// ELFv1: vm->systemCall is a function descriptor pointer
-	// descriptor[0] = entry point, descriptor[1] = TOC, descriptor[2] = env
-	emit( PPC_LD( R11, offsetof(vm_t, systemCall), rVMBASE ) ); // R11 = descriptor ptr
-	emit( PPC_STD( R2, SYSC_TOC, SP ) );                       // save our TOC
-	emit( PPC_LD( R0, 0, R11 ) );                               // R0 = entry point
-	emit( PPC_LD( R2, 8, R11 ) );                               // R2 = callee's TOC
-	emit( PPC_MTCTR( R0 ) );
-	emit( PPC_BCTRL() );
-	emit( PPC_LD( R2, SYSC_TOC, SP ) );                        // restore our TOC
-#else
-	// ELFv2: vm->systemCall is the entry point directly
-	// ELFv2 ABI requires R12 = target address before bctrl
-	emit( PPC_LD( R12, offsetof(vm_t, systemCall), rVMBASE ) );
-	emit( PPC_MTCTR( R12 ) );
-	emit( PPC_BCTRL() );
-#endif
-
-	// Return value is in R3, store it to opstack+4
-	emit( PPC_STW( R3, 4, rOPSTACK ) );
-
-	// Restore opStack
-	emit( PPC_LD( rOPSTACK, SYSC_OPST, SP ) );
-
-	// Restore LR
-	emit( PPC_LD( R0, SYSC_LR, SP ) );
-	emit( PPC_MTLR( R0 ) );
-
-	// Destroy stack frame
-	emit( PPC_ADDI( SP, SP, SYSC_FRAME ) );
-
-	emit( PPC_BLR() );
-}
-
-
-// =========================================================================
-// Block copy helper
-// =========================================================================
-// On entry: R3 = src offset, R4 = dst offset, R5 = count, R6 - scratch
-
-static void emitBlockCopyFunc( vm_t *vm )
-{
-	// Mask src and dst
-	emit( PPC_AND( R3, R3, rDATAMASK ) );
-	emit( PPC_AND( R4, R4, rDATAMASK ) );
-
-	// Clamp count: src + count must not exceed dataMask+1
-	emit( PPC_ADD( R6, R3, R5 ) );         // R6 = src + count
-	emit( PPC_AND( R6, R6, rDATAMASK ) );  // R6 &= dataMask
-	emit( PPC_SUB( R5, R6, R3 ) );         // count = R6 - src
-
-	emit( PPC_ADD( R6, R4, R5 ) );         // R6 = dst + count
-	emit( PPC_AND( R6, R6, rDATAMASK ) );  // R6 &= dataMask
-	emit( PPC_SUB( R5, R6, R4 ) );         // count = R6 - dst
-
-	// Convert offsets to pointers
-	emit( PPC_ADD( R3, R3, rDATABASE ) );  // src = src + dataBase
-	emit( PPC_ADD( R4, R4, rDATABASE ) );  // dst = dst + dataBase
-
-	// Byte copy loop
-	// while (count > 0) { *dst++ = *src++; count--; }
-	emit( PPC_CMPWI( 0, R5, 0 ) );
-	emit( PPC_BLE( +24 ) );  // skip if count <= 0
-
-	// loop:
-	emit( PPC_LBZ( R6, 0, R3 ) );         // R6 = *src
-	emit( PPC_STB( R6, 0, R4 ) );         // *dst = R6
-	emit( PPC_ADDI( R3, R3, 1 ) );        // src++
-	emit( PPC_ADDI( R4, R4, 1 ) );        // dst++
-	//emit( PPC_LWZ( R6, 0, R3 ) );         // R6 = *src
-	//emit( PPC_STW( R6, 0, R4 ) );         // *dst = R6
-	//emit( PPC_ADDI( R3, R3, 4 ) );        // src++
-	//emit( PPC_ADDI( R4, R4, 4 ) );        // dst++
-
-	emit( PPC_ADDI( R5, R5, -1 ) );       // count--
-	emit( PPC_CMPWI( 0, R5, 0 ) );
-	emit( PPC_BGT( -24 ) );               // loop if count > 0
-
-	emit( PPC_BLR() );
-}
-
-
-static void emitFuncEntry( const void *func )
-{
-	// ELFv1: function pointer is a descriptor; resolve entry+TOC at JIT compile time
-#ifdef PPC64_ELFv1
-	const intptr_t* desc = (intptr_t*)(intptr_t)func;
-	emit_MOVi64( R0, desc[0] );
-	emit_MOVi64( R2, desc[1] );
-	emit( PPC_MTCTR( R0 ) );
-	emit( PPC_BCTRL() );
-#else
-	emit_MOVi64( R12, (intptr_t)func );
-	emit( PPC_MTCTR( R12 ) );
-	emit( PPC_BCTRL() );
-#endif
-}
-
-
-// =========================================================================
-// Condition code mapping for integer comparisons
-// =========================================================================
-
-// For OP_EQ..OP_GEU, map opcode to the PPC branch instruction to take
-// when the condition is TRUE.
-// After cmpw/cmplw, CR0 bits are: LT, GT, EQ, SO
-//
-// PPC bc (B-form) has only a 14-bit BD field => +-32KB range.
-// Since the two-pass compilation model requires both passes to produce
-// identical instruction counts, and forward branch targets are unknown
-// during the sizing pass, we always use the long-branch pattern:
-//   bc <inverted_cond>, +8   ; skip over the 'b' if condition is FALSE
-//   b  target                ; unconditional branch to real target (+-128MB)
-// This costs one extra instruction per conditional branch but is safe
-// for any VM size.
-
-// Map an opcode to (BO, BI) for the TRUE condition
-static void get_branch_cond( int op, int *bo, int *bi )
-{
-	switch ( op ) {
-		case OP_EQ:  case OP_EQF: *bo = BO_TRUE;  *bi = BI_EQ; break;
-		case OP_NE:  case OP_NEF: *bo = BO_FALSE; *bi = BI_EQ; break;
-		case OP_LTI: case OP_LTU: case OP_LTF: *bo = BO_TRUE;  *bi = BI_LT; break;
-		case OP_LEI: case OP_LEU: case OP_LEF: *bo = BO_FALSE; *bi = BI_GT; break;
-		case OP_GTI: case OP_GTU: case OP_GTF: *bo = BO_TRUE;  *bi = BI_GT; break;
-		case OP_GEI: case OP_GEU: case OP_GEF: *bo = BO_FALSE; *bi = BI_LT; break;
-		default: DROP( "incorrect opcode %i", op ); break;
-	}
-}
-
-
-#if 0
-static void emit_branchConditional( vm_t *vm, instruction_t *ci, int op )
-{
-	int32_t target = ci->value;  // target instruction index
-	int32_t targetOfs = vm->instructionPointers[ target ] - compiledOfs;
-	int bo, bi;
-
-	get_branch_cond( op, &bo, &bi );
-
-	// Long form: inverted bc skips over unconditional b
-	// Invert: BO_TRUE(12) <-> BO_FALSE(4)
-	{
-		int inv_bo = ( bo == BO_TRUE ) ? BO_FALSE : BO_TRUE;
-		emit( PPC_BC( inv_bo, bi, +8 ) );  // skip next instruction if NOT condition
-		emit( PPC_B( targetOfs - 4 ) );    // -4 because compiledOfs advanced by 4
-	}
-}
-#endif
-
-
-static qboolean isLongOffset( int32_t offset ) {
-	if ( (int16_t)offset != offset ) {
-		return qtrue;
-	}
-	//if ( (int8_t)offset != offset ) {
-	//	return qtrue; // easy trigger
-	//}
-	return qfalse;
-}
-
-
-static qboolean emit_branchConditionalShort( vm_t* vm, instruction_t* ci )
-{
-	int32_t targetOfs;
-	int bo, bi;
-
-	get_branch_cond( ci->op, &bo, &bi );
-
-	if ( pass != PASS_INIT ) {
-		targetOfs = vm->instructionPointers[ ci->value ] - compiledOfs;
-		if ( isLongOffset( targetOfs ) ) {
-			if ( ci->njump ) {
-				ci->njump = 0;
-				if ( targetOfs > 0 ) {
-					jumpSizeChanged |= 1;
-				} else {
-					// backward jumps can be safely expanded
-				}
-			}
-		}
-	} else {
-		targetOfs = 0; // unknown at PASS_INIT
-	}
-
-	if ( ci->njump ) {
-		emit( PPC_BC( bo, bi, targetOfs ) );
-		return qtrue;
-	} else {
-		const int inv_bo = (bo == BO_TRUE) ? BO_FALSE : BO_TRUE;
-		emit( PPC_BC( inv_bo, bi, +8 ) );  // skip next instruction if NOT condition
-		emit( PPC_B( targetOfs - 4 ) );    // -4 because compiledOfs advanced by 4
-		return qfalse;
-	}
-}
-
-
-#ifdef CONST_OPTIMIZE
-static qboolean ConstOptimize( vm_t* vm, instruction_t* ci, instruction_t* ni )
-{
-	uint32_t rx[2];
-
-	if ( ni->jused ) {
-		return qfalse;
-	}
-
-	switch ( ni->op ) {
-		case OP_ADD:
-		case OP_SUB:
-		case OP_MULI:
-		case OP_MULU:
-			// PPC ADDI/MULLI take a signed 16-bit immediate
-			if ( (int16_t)ci->value != ci->value )
-				return qfalse;
-			// SUB folds via ADDI(-imm); guard against the -INT16_MIN overflow
-			if ( ni->op == OP_SUB && ci->value == INT16_MIN )
-				return qfalse;
-			load_rx_opstack2( &rx[1], R4, &rx[0], R3 ); // r4 = r3 = *opStack
-			switch ( ni->op ) {
-				case OP_ADD: emit( PPC_ADDI( rx[1], rx[0], ci->value ) ); break;
-				case OP_SUB: emit( PPC_ADDI( rx[1], rx[0], -ci->value ) ); break;
-				case OP_MULI:
-				case OP_MULU: emit( PPC_MULLI( rx[1], rx[0], ci->value ) ); break;
-			};
-			if ( rx[0] != rx[1] ) {
-				unmask_rx( rx[0] );
-			}
-			store_rx_opstack( rx[1] );				// *opStack = r4
-			ip += 1;
-			return qtrue;
-
-		case OP_BAND:
-		case OP_BOR:
-		case OP_BXOR:
-			// PPC ANDI/ORI/XORI take an UNSIGNED 16-bit immediate that is
-			// zero-extended to 32 bits. Folding a CONST whose upper 16 bits
-			// are non-zero (e.g. negative values like -4 for pointer
-			// alignment) would silently clobber the upper half of the
-			// operand. Fall back to the non-folded path in that case.
-			if ( ( (uint32_t)ci->value & 0xFFFF0000u ) != 0 )
-				return qfalse;
-			load_rx_opstack2( &rx[1], R4, &rx[0], R3 ); // r4 = r3 = *opStack
-			switch ( ni->op ) {
-				case OP_BAND: emit( PPC_ANDI( rx[1], rx[0], ci->value ) ); break;
-				case OP_BOR:  emit( PPC_ORI( rx[1], rx[0], ci->value ) ); break;
-				case OP_BXOR: emit( PPC_XORI( rx[1], rx[0], ci->value ) ); break;
-			};
-			if ( rx[0] != rx[1] ) {
-				unmask_rx( rx[0] );
-			}
-			store_rx_opstack( rx[1] );				// *opStack = r4
-			ip += 1; // OP_ADD | OP_SUB | OP_MULI | OP_MULU
-			return qtrue;
-
-		case OP_RSHI:
-			if ( ci->value < 1 || ci->value > 31 )
-				return qfalse;
-			load_rx_opstack2( &rx[1], R4, &rx[0], R3 ); // r4 = r3 = *opStack
-			emit( PPC_SRAWI( rx[1], rx[0], ci->value ) );
-			if ( rx[0] != rx[1] ) {
-				unmask_rx( rx[0] );
-			}
-			store_rx_opstack( rx[1] );				// *opstack = r4
-			ip += 1; // OP_RSHI
-			return qtrue;
-
-		case OP_LSH:
-		case OP_RSHU:
-			if ( ci->value < 1 || ci->value > 31 )
-				return qfalse;
-			load_rx_opstack2( &rx[1], R4, &rx[0], R3 ); // r4 = r3 = *opStack
-			if ( ni->op == OP_LSH ) {
-				emit( PPC_RLWINM( rx[1], rx[0], ci->value, 0, 31 - ci->value ) );
-			} else {
-				emit( PPC_RLWINM( rx[1], rx[0], 32 - ci->value, ci->value, 31 ) );
-			}
-			if ( rx[0] != rx[1] ) {
-				unmask_rx( rx[0] );
-			}
-			store_rx_opstack( rx[1] );				// *opStack = r4
-			ip += 1; // OP_LSH/OP_RSHU
-			return qtrue;
-
-
-		case OP_JUMP:
-			flush_opstack();
-			emit( PPC_B( vm->instructionPointers[ci->value] - compiledOfs ) );
-			ip += 1; // OP_JUMP
-			return qtrue;
-
-		case OP_CALL:
-			inc_opstack(); // opstack += 4
-			if ( ci->value == ~TRAP_SQRT ) {
-				uint32_t sx = alloc_sx( F0 | TEMP );
-				emit( PPC_LFS( sx, 8, rPROCBASE ) ); // F0 = [procBase + 8]
-				emit( PPC_FSQRTS( sx, sx ) );        // F0 = fsqrts(F0)
-				store_sx_opstack( sx );
-				ip += 1; // OP_CALL
-				return qtrue;
-			}
-			flush_volatile();
-			if ( ci->value < 0 ) { // syscall
-				mask_rx( R3 );
-				mov_rx_imm32( R3, ~ci->value ); // r3 = syscall number
-				if ( opstack != 1 ) {
-					emit( PPC_ADDI( rOPSTACK, rOPSTACK, (opstack - 1) * sizeof( int32_t ) ) );
-					emitFuncOffset( vm, FUNC_SYSF );
-					emit( PPC_ADDI( rOPSTACK, rOPSTACK, -(opstack - 1) * sizeof( int32_t ) ) );
-				} else {
-					emitFuncOffset( vm, FUNC_SYSF );
-				}
-				store_syscall_opstack( R3 );    // mark *opStack = r3
-				ip += 1; // OP_CALL
-				return qtrue;
-			}
-			if ( opstack != 1 ) {
-				emit( PPC_ADDI( rOPSTACK, rOPSTACK, (opstack - 1) * sizeof( int32_t ) ) );
-				emit( PPC_BL( vm->instructionPointers[ci->value] - compiledOfs ) );
-				emit( PPC_ADDI( rOPSTACK, rOPSTACK, -(opstack - 1) * sizeof( int32_t ) ) );
-			} else {
-				emit( PPC_BL( vm->instructionPointers[ci->value] - compiledOfs ) );
-			}
-			ip += 1; // OP_CALL
-			return qtrue;
-
-		case OP_EQ:
-		case OP_NE:
-		case OP_LTI:
-		case OP_LEI:
-		case OP_GTI:
-		case OP_GEI:
-		case OP_LTU:
-		case OP_LEU:
-		case OP_GTU:
-		case OP_GEU:
-			// PPC CMPWI takes signed 16-bit (sign-extended); CMPLWI takes
-			// UNSIGNED 16-bit (zero-extended).  For unsigned comparisons
-			// we must reject negative ci->value (= upper 16 bits set in
-			// the 32-bit form) to avoid silently comparing against the
-			// 16-bit truncated value.
-			switch ( ni->op ) {
-				case OP_LTU:
-				case OP_LEU:
-				case OP_GTU:
-				case OP_GEU:
-					if ( ( (uint32_t)ci->value & 0xFFFF0000u ) != 0 )
-						return qfalse;
-					break;
-				default:
-					if ( (int16_t)ci->value != ci->value )
-						return qfalse;
-					break;
-			}
-			rx[0] = load_rx_opstack( R3 | RCONST ); dec_opstack(); // r3 = *opstack; opstack -= 4
-			flush_nonvolatile();
-			switch ( ni->op ) {
-				case OP_LTU:
-				case OP_LEU:
-				case OP_GTU:
-				case OP_GEU:
-					emit( PPC_CMPLWI( 0, rx[0], ci->value ) ); break;
-				default:
-					emit( PPC_CMPWI( 0, rx[0], ci->value ) ); break;
-			}
-			emit_branchConditionalShort( vm, ni );
-			unmask_rx( rx[0] );
-			ip += 1; // OP_cond
-			return qtrue;
-
-		default:
+		if ( !d_now->next )
 			break;
+
+		accumulated += d_now->count;
+		d_now = d_now->next;
+	} while (1);
+
+	// not found, need to append
+	accumulated += d_now->count;
+
+	// last chunk is full, create new one
+	if ( d_now->count >= LOCAL_DATA_CHUNK ) {
+		d_now->next = PPC_Malloc( sizeof( local_data_t ) );
+		d_now = d_now->next;
+		d_now->count = 0;
+		d_now->next = NULL;
 	}
-	return qfalse;
+
+	d_now->data[ d_now->count ] = datum;
+	d_now->count += 1;
+
+	data_acc = accumulated + 1;
+
+	return VM_Data_Offset( data[ accumulated ] );
 }
-#endif // CONST_OPTIMIZE
 
-
-// =========================================================================
-// VM_Compile
-// =========================================================================
-
-qboolean VM_Compile( vm_t *vm, vmHeader_t *header )
+/*
+ * find leading zeros in dataMask to implement it with
+ * "rotate and mask" instruction
+ */
+static long int fastMaskHi = 0, fastMaskLo = 31;
+static void
+PPC_MakeFastMask( int mask )
 {
-	const char *errMsg;
-	instruction_t *ci;
-	uint32_t rx[4];
-	uint32_t sx[3];
-	var_addr_t var;
-	int proc_base;
-	int proc_len;
-	int proc_end;
-	int i;
+#if defined( __GNUC__ ) && ( __GNUC__ >= 4 || ( __GNUC__ == 3 && __GNUC_MINOR__ >= 4 ) )
+	/* count leading zeros */
+	fastMaskHi = __builtin_clz( mask );
 
-	inst = (instruction_t*)Z_Malloc( (header->instructionCount + 8) * sizeof( instruction_t ) );
-
-	errMsg = VM_LoadInstructions( (byte *)header + header->codeOffset, header->codeLength, header->instructionCount, inst );
-	if ( !errMsg ) {
-		errMsg = VM_CheckInstructions( inst, vm->instructionCount, vm->jumpTableTargets, vm->numJumpTableTargets, vm->exactDataLength );
-	}
-
-	if ( errMsg ) {
-		VM_FreeBuffers();
-		Com_Printf( S_COLOR_WARNING "%s(%s) error: %s\n", __func__, vm->name, errMsg );
-		return qfalse;
-	}
-
-	if ( !vm->instructionPointers ) {
-		vm->instructionPointers = Hunk_Alloc( header->instructionCount * sizeof(vm->instructionPointers[0]), h_current );
-	}
-
-	VM_ReplaceInstructions( vm, inst );
-
-	// assume near jumps by default, do expansion on demand
-	for ( i = 0; i < header->instructionCount; i++ ) {
-		inst[i].njump = 1;
-	}
-
-	memset( funcOffset, 0, sizeof( funcOffset ) );
-
-	code = NULL;
-	vm->codeBase.ptr = NULL;
-
-	for ( pass = 0; pass < NUM_PASSES; pass++ ) {
-__recompile:
-
-	// translate all instructions
-	ip = 0;
-	compiledOfs = 0;
-	jumpSizeChanged = 0;
-
-	memset( branchOffset, 0, sizeof( branchOffset ) );
-
-	proc_base = -1;
-	proc_len = 0;
-	proc_end = 0;
-
-	init_opstack();
-
-	// ===== PROLOGUE =====
-	// Create stack frame, save callee-saved registers and LR
-	// We need to save: LR, R14-R22 (9 GPRs)
-	// Stack frame: 16-byte aligned
-	//
-	// ELFv1 ABI:
-	//   SP+0:    back chain (8)
-	//   SP+8:    CR save (8)
-	//   SP+16:   LR save area (8)
-	//   SP+24:   compiler/linker (8)
-	//   SP+32:   reserved (8)
-	//   SP+40:   TOC save (8)
-	//   SP+48:   parameter save area (64 bytes, 8 slots)
-	//   SP+112:  first available for locals
-	//   R14-R22 saved at SP+112..SP+176 (9 * 8 = 72)
-	//   Total: 184, rounded up to 192
-	//
-	// ELFv2 ABI:
-	//   SP+0:    back chain (8)
-	//   SP+32:   first available for locals (no mandatory parameter save area)
-	//   R14-R22 saved at SP+48..SP+112 (9 * 8 = 72)
-	//   Total: 120, we use 160 (generous, 16-byte aligned)
-
-#ifdef PPC64_ELFv1
-	#define FRAME_SIZE 192
-	#define FRAME_GPR_BASE 112  // first callee-saved GPR save offset
+	/* count trailing zeros */
+	fastMaskLo = 31 - __builtin_ctz( mask );
 #else
-	#define FRAME_SIZE 160
-	#define FRAME_GPR_BASE 48
+	fastMaskHi = 0;
+	while ( ( mask & ( 0x80000000 >> fastMaskHi ) ) == 0 )
+		fastMaskHi++;
+
+	fastMaskLo = 31;
+	while ( ( mask & ( 0x80000000 >> fastMaskLo ) ) == 0 )
+		fastMaskLo--;
 #endif
+}
 
-	// Create stack frame
-	emit( PPC_STDU( SP, -FRAME_SIZE, SP ) );
 
-	// Save LR in caller's frame (standard position: caller's SP+16)
-	emit( PPC_MFLR( R0 ) );
-	emit( PPC_STD( R0, FRAME_SIZE + 16, SP ) );
+/*
+ * register definitions
+ */
 
-	// Save callee-saved GPRs
-	emit( PPC_STD( R14, FRAME_GPR_BASE + 0, SP ) );
-	emit( PPC_STD( R15, FRAME_GPR_BASE + 8, SP ) );
-	emit( PPC_STD( R16, FRAME_GPR_BASE + 16, SP ) );
-	emit( PPC_STD( R17, FRAME_GPR_BASE + 24, SP ) );
-	emit( PPC_STD( R18, FRAME_GPR_BASE + 32, SP ) );
-	emit( PPC_STD( R19, FRAME_GPR_BASE + 40, SP ) );
-	emit( PPC_STD( R20, FRAME_GPR_BASE + 48, SP ) );
-	emit( PPC_STD( R21, FRAME_GPR_BASE + 56, SP ) );
-	emit( PPC_STD( R22, FRAME_GPR_BASE + 64, SP ) );
+/* registers which are global for generated code */
 
-	// Load VM state into dedicated registers
-	emit_MOVi64( rVMBASE, (intptr_t)vm );
-	emit_MOVi64( rINSPOINTERS, (intptr_t)vm->instructionPointers );
-	emit_MOVi64( rDATABASE, (intptr_t)vm->dataBase );
+// pointer to VM_Data (constant)
+#define rVMDATA r14
+// vm->dataBase (constant)
+#define rDATABASE r15
+// programStack (variable)
+#define rPSTACK r16
 
-	mov_rx_imm32( rDATAMASK, vm->dataMask );
-	mov_rx_imm32( rPSTACKBOTTOM, vm->stackBottom );
+/*
+ * function local registers,
+ *
+ * normally only volatile registers are used, but if there aren't enough
+ * or function has to preserve some value while calling annother one
+ * then caller safe registers are used as well
+ */
+static const long int gpr_list[] = {
+	/* caller safe registers, normally only one is used */
+	r24, r23, r22, r21,
+	r20, r19, r18, r17,
+	/* volatile registers (preferred),
+	 * normally no more than 5 is used */
+	r3, r4, r5, r6,
+	r7, r8, r9, r10,
+};
+static const long int gpr_vstart = 8; /* position of first volatile register */
+static const long int gpr_total = ARRAY_LEN( gpr_list );
 
-	// Load volatile VM state from vm_t struct
-	emit( PPC_LD( rOPSTACK, offsetof(vm_t, opStack), rVMBASE ) );
-	emit( PPC_LD( rOPSTACKTOP, offsetof(vm_t, opStackTop), rVMBASE ) );
-	emit( PPC_LWZ( rPSTACK, offsetof(vm_t, programStack), rVMBASE ) );
+static const long int fpr_list[] = {
+	/* static registers, normally none is used */
+	f20, f21, f19, f18,
+	f17, f16, f15, f14,
+	/* volatile registers (preferred),
+	 * normally no more than 7 is used */
+	f0, f1, f2, f3,
+	f4, f5, f6, f7,
+	f8, f9, f10, f11,
+	f12, f13,
+};
+static const long int fpr_vstart = 8;
+static const long int fpr_total = ARRAY_LEN( fpr_list );
 
-	// Branch to FUNC_ENTR (vmMain entry point)
-	emitFuncOffset( vm, FUNC_ENTR );
+/*
+ * prepare some dummy structures and emit init code
+ */
+static void
+PPC_CompileInit( void )
+{
+	di_first = di_last = PPC_Malloc( sizeof( dest_instruction_t ) );
+	di_first->count = 0;
+	di_first->next = NULL;
+	di_first->jump = NULL;
 
-	// ===== EPILOGUE =====
-#ifdef DEBUG_VM
-	// Store programStack back for debugging
-	emit( PPC_STW( rPSTACK, offsetof(vm_t, programStack), rVMBASE ) );
-#endif
+	sj_first = sj_last = PPC_Malloc( sizeof( symbolic_jump_t ) );
+	sj_first->nextJump = NULL;
 
-	// Restore callee-saved GPRs
-	emit( PPC_LD( R14, FRAME_GPR_BASE + 0, SP ) );
-	emit( PPC_LD( R15, FRAME_GPR_BASE + 8, SP ) );
-	emit( PPC_LD( R16, FRAME_GPR_BASE + 16, SP ) );
-	emit( PPC_LD( R17, FRAME_GPR_BASE + 24, SP ) );
-	emit( PPC_LD( R18, FRAME_GPR_BASE + 32, SP ) );
-	emit( PPC_LD( R19, FRAME_GPR_BASE + 40, SP ) );
-	emit( PPC_LD( R20, FRAME_GPR_BASE + 48, SP ) );
-	emit( PPC_LD( R21, FRAME_GPR_BASE + 56, SP ) );
-	emit( PPC_LD( R22, FRAME_GPR_BASE + 64, SP ) );
+	data_first = PPC_Malloc( sizeof( local_data_t ) );
+	data_first->count = 0;
+	data_first->next = NULL;
 
-	// Restore LR
-	emit( PPC_LD( R0, FRAME_SIZE + 16, SP ) );
-	emit( PPC_MTLR( R0 ) );
+	/*
+	 * init function:
+	 * saves old values of global registers and sets our values
+	 * function prototype is:
+	 *  int begin( void *data, int programStack, void *vm->dataBase )
+	 */
 
-	// Destroy stack frame
-	emit( PPC_ADDI( SP, SP, FRAME_SIZE ) );
+	/* first instruction must not be placed on instruction list */
+	emitStart( FALSE_ICOUNT );
 
-	// Return
-	emit( PPC_BLR() );
+	long int stack = STACK_SAVE + 4 * GPRLEN;
 
-#ifdef FUNC_ALIGN
-	emitAlign( FUNC_ALIGN );
-#endif
+	in( iMFLR, r0 );
+	in( iSTLU, r1, -stack, r1 );
+	in( iSTL, rVMDATA, STACK_SAVE + 0 * GPRLEN, r1 );
+	in( iSTL, rPSTACK, STACK_SAVE + 1 * GPRLEN, r1 );
+	in( iSTL, rDATABASE, STACK_SAVE + 2 * GPRLEN, r1 );
+	in( iSTL, r0, stack + STACK_LR, r1 );
+	in( iMR, rVMDATA, r3 );
+	in( iMR, rPSTACK, r4 );
+	in( iMR, rDATABASE, r5 );
+	in( iBL, +4*8 ); // LINK JUMP: first generated instruction | XXX jump !
+	in( iLL, rVMDATA, STACK_SAVE + 0 * GPRLEN, r1 );
+	in( iLL, rPSTACK, STACK_SAVE + 1 * GPRLEN, r1 );
+	in( iLL, rDATABASE, STACK_SAVE + 2 * GPRLEN, r1 );
+	in( iLL, r0, stack + STACK_LR, r1 );
+	in( iMTLR, r0 );
+	in( iADDI, r1, r1, stack );
+	in( iBLR );
 
-	// emit initial branch offsets
-	if ( vm_rtChecks->integer & VM_RTCHECK_PSTACK ) {
-		emitFuncBranch( vm, FUNC_PSOF );
-	}
-	if ( vm_rtChecks->integer & VM_RTCHECK_OPSTACK ) {
-		emitFuncBranch( vm, FUNC_OSOF );
-	}
-	if ( vm_rtChecks->integer & VM_RTCHECK_JUMP ) {
-		emitFuncBranch( vm, FUNC_OUTJ );
-		emitFuncBranch( vm, FUNC_BADJ );
-	}
-#ifndef NDEBUG
-	// FUNC_HIBITSET is emitted unconditionally in debug builds so that
-	// emit_CheckReg's diagnostic trap can reach it via a short bl.
-	emitFuncBranch( vm, FUNC_HIBITSET );
-#endif
+	emitEnd();
+}
 
-	saveBranchOffsets();
+// rFIRST is the copy of the top value on the opstack
+#define rFIRST		(gpr_list[ gpr_pos - 1])
+// second value on the opstack
+#define rSECOND		(gpr_list[ gpr_pos - 2 ])
+// temporary registers, not on the opstack
+#define rTEMP(x)	(gpr_list[ gpr_pos + x ])
+#define rTMP		rTEMP(0)
 
-#ifdef FUNC_ALIGN
-	emitAlign( FUNC_ALIGN );
-#endif
+#define fFIRST		(fpr_list[ fpr_pos - 1 ])
+#define fSECOND		(fpr_list[ fpr_pos - 2 ])
+#define fTEMP(x)	(fpr_list[ fpr_pos + x ])
+#define fTMP		fTEMP(0)
 
-	funcOffset[ FUNC_ENTR ] = compiledOfs; // offset to vmMain() entry point
+// register types
+#define rTYPE_STATIC	0x01
+#define rTYPE_FLOAT	0x02
 
-	// ===== MAIN COMPILATION LOOP =====
-	while ( ip < header->instructionCount ) {
+// what type should this opcode return
+#define RET_INT		( !(i_now->regR & rTYPE_FLOAT) )
+#define RET_FLOAT	( i_now->regR & rTYPE_FLOAT )
+// what type should it accept
+#define ARG_INT		( ! i_now->regA1 )
+#define ARG_FLOAT	( i_now->regA1 )
+#define ARG2_INT	( ! i_now->regA2 )
+#define ARG2_FLOAT	( i_now->regA2 )
 
-		ci = &inst[ ip ];
+/*
+ * emit OP_CONST, called if nothing has used the const value directly
+ */
+static void
+PPC_EmitConst( source_instruction_t * const i_const )
+{
+	emitStart( i_const->i_count );
 
-#ifdef REGS_OPTIMIZE
-		if ( ci->jused )
-#endif
-		{
-			// we can safely perform register optimizations only in case if
-			// we are 100% sure that current instruction is not a jump label
-			flush_opstack();
+	if ( !(i_const->regR & rTYPE_FLOAT) ) {
+		// gpr_pos needed for "rFIRST" to work
+		long int gpr_pos = i_const->regPos;
+
+		if ( i_const->arg.si >= -0x8000 && i_const->arg.si < 0x8000 ) {
+			in( iLI, rFIRST, i_const->arg.si );
+		} else if ( i_const->arg.i < 0x10000 ) {
+			in( iLI, rFIRST, 0 );
+			in( iORI, rFIRST, rFIRST, i_const->arg.i );
+		} else {
+			in( iLIS, rFIRST, i_const->arg.ss[ 0 ] );
+			if ( i_const->arg.us[ 1 ] != 0 )
+				in( iORI, rFIRST, rFIRST, i_const->arg.us[ 1 ] );
 		}
 
-		vm->instructionPointers[ ip ] = compiledOfs;
-		ip++;
+	} else {
+		// fpr_pos needed for "fFIRST" to work
+		long int fpr_pos = i_const->regPos;
 
-		switch ( ci->op )
+		// there's no good way to generate the data,
+		// just read it from data section
+		in( iLFS, fFIRST, PPC_PushData( i_const->arg.i ), rVMDATA );
+	}
+
+	emitEnd();
+}
+#define MAYBE_EMIT_CONST() if ( i_const ) PPC_EmitConst( i_const )
+
+/*
+ * emit empty instruction, just sets the needed pointers
+ */
+static inline void
+PPC_EmitNull( source_instruction_t * const i_null )
+{
+	PPC_AppendInstructions( i_null->i_count, 0, NULL );
+}
+#define EMIT_FALSE_CONST() PPC_EmitNull( i_const )
+
+
+/*
+ * analize function for register usage and whether it needs stack (r1) prepared
+ */
+static void
+VM_AnalyzeFunction(
+		source_instruction_t * const i_first,
+		long int *prepareStack,
+		long int *gpr_start_pos,
+		long int *fpr_start_pos
+		)
+{
+	source_instruction_t *i_now = i_first;
+
+	source_instruction_t *value_provider[20] = { NULL };
+	unsigned long int opstack_depth = 0;
+
+	/*
+	 * first step:
+	 *  remember what codes returned some value and mark the value type
+	 *  when we get to know what it should be
+	 */
+	while ( (i_now = i_now->next) ) {
+		unsigned long int op = i_now->op;
+		unsigned long int opi = vm_opInfo[ op ];
+
+		if ( opi & opArgIF ) {
+			assert( opstack_depth > 0 );
+
+			opstack_depth--;
+			source_instruction_t *vp = value_provider[ opstack_depth ];
+			unsigned long int vpopi = vm_opInfo[ vp->op ];
+
+			if ( (opi & opArgI) && (vpopi & opRetI) ) {
+				// instruction accepts integer, provider returns integer
+				//vp->regR |= rTYPE_INT;
+				//i_now->regA1 = rTYPE_INT;
+			} else if ( (opi & opArgF) && (vpopi & opRetF) ) {
+				// instruction accepts float, provider returns float
+				vp->regR |= rTYPE_FLOAT; // use OR here - could be marked as static
+				i_now->regA1 = rTYPE_FLOAT;
+			} else {
+				// instruction arg type does not agree with
+				// provider return type
+				DIE( "unrecognized instruction combination" );
+			}
+
+		}
+		if ( opi & opArg2IF ) {
+			assert( opstack_depth > 0 );
+
+			opstack_depth--;
+			source_instruction_t *vp = value_provider[ opstack_depth ];
+			unsigned long int vpopi = vm_opInfo[ vp->op ];
+
+			if ( (opi & opArg2I) && (vpopi & opRetI) ) {
+				// instruction accepts integer, provider returns integer
+				//vp->regR |= rTYPE_INT;
+				//i_now->regA2 = rTYPE_INT;
+			} else if ( (opi & opArg2F) && (vpopi & opRetF) ) {
+				// instruction accepts float, provider returns float
+				vp->regR |= rTYPE_FLOAT; // use OR here - could be marked as static
+				i_now->regA2 = rTYPE_FLOAT;
+			} else {
+				// instruction arg type does not agree with
+				// provider return type
+				DIE( "unrecognized instruction combination" );
+			}
+		}
+
+
+		if (
+			( op == OP_CALL )
+				||
+			( op == OP_BLOCK_COPY && ( i_now->arg.i > SL( 16, 32 ) || !OPTIMIZE_COPY ) )
+		) {
+			long int i;
+			*prepareStack = 1;
+			// force caller safe registers so we won't have to save them
+			for ( i = 0; i < opstack_depth; i++ ) {
+				source_instruction_t *vp = value_provider[ i ];
+				vp->regR |= rTYPE_STATIC;
+			}
+		}
+
+
+		if ( opi & opRetIF ) {
+			value_provider[ opstack_depth ] = i_now;
+			opstack_depth++;
+		}
+	}
+
+	/*
+	 * second step:
+	 *  now that we know register types; compute exactly how many registers
+	 *  of each type we need
+	 */
+
+	i_now = i_first;
+	long int needed_reg[4] = {0,0,0,0}, max_reg[4] = {0,0,0,0};
+	opstack_depth = 0;
+	while ( (i_now = i_now->next) ) {
+		unsigned long int op = i_now->op;
+		unsigned long int opi = vm_opInfo[ op ];
+
+		if ( opi & opArgIF ) {
+			assert( opstack_depth > 0 );
+			opstack_depth--;
+			source_instruction_t *vp = value_provider[ opstack_depth ];
+
+			needed_reg[ ( vp->regR & 2 ) ] -= 1;
+			if ( vp->regR & 1 ) // static
+				needed_reg[ ( vp->regR & 3 ) ] -= 1;
+		}
+		if ( opi & opArg2IF ) {
+			assert( opstack_depth > 0 );
+			opstack_depth--;
+			source_instruction_t *vp = value_provider[ opstack_depth ];
+
+			needed_reg[ ( vp->regR & 2 ) ] -= 1;
+			if ( vp->regR & 1 ) // static
+				needed_reg[ ( vp->regR & 3 ) ] -= 1;
+		}
+
+		if ( opi & opRetIF ) {
+			long int i;
+			value_provider[ opstack_depth ] = i_now;
+			opstack_depth++;
+
+			i = i_now->regR & 2;
+			needed_reg[ i ] += 1;
+			if ( max_reg[ i ] < needed_reg[ i ] )
+				max_reg[ i ] = needed_reg[ i ];
+
+			i = i_now->regR & 3;
+			if ( i & 1 ) {
+				needed_reg[ i ] += 1;
+				if ( max_reg[ i ] < needed_reg[ i ] )
+					max_reg[ i ] = needed_reg[ i ];
+			}
+		}
+	}
+
+	long int gpr_start = gpr_vstart;
+	const long int gpr_volatile = gpr_total - gpr_vstart;
+	if ( max_reg[ 1 ] > 0 || max_reg[ 0 ] > gpr_volatile ) {
+		// max_reg[ 0 ] - all gprs needed
+		// max_reg[ 1 ] - static gprs needed
+		long int max = max_reg[ 0 ] - gpr_volatile;
+		if ( max_reg[ 1 ] > max )
+			max = max_reg[ 1 ];
+		if ( max > gpr_vstart ) {
+			/* error */
+			DIE( "Need more GPRs" );
+		}
+
+		gpr_start -= max;
+
+		// need stack to save caller safe registers
+		*prepareStack = 1;
+	}
+	*gpr_start_pos = gpr_start;
+
+	long int fpr_start = fpr_vstart;
+	const long int fpr_volatile = fpr_total - fpr_vstart;
+	if ( max_reg[ 3 ] > 0 || max_reg[ 2 ] > fpr_volatile ) {
+		// max_reg[ 2 ] - all fprs needed
+		// max_reg[ 3 ] - static fprs needed
+		long int max = max_reg[ 2 ] - fpr_volatile;
+		if ( max_reg[ 3 ] > max )
+			max = max_reg[ 3 ];
+		if ( max > fpr_vstart ) {
+			/* error */
+			DIE( "Need more FPRs" );
+		}
+
+		fpr_start -= max;
+
+		// need stack to save caller safe registers
+		*prepareStack = 1;
+	}
+	*fpr_start_pos = fpr_start;
+}
+
+/*
+ * translate opcodes to ppc instructions,
+ * it works on functions, not on whole code at once
+ */
+static void
+VM_CompileFunction( source_instruction_t * const i_first )
+{
+	long int prepareStack = 0;
+	long int gpr_start_pos, fpr_start_pos;
+
+	VM_AnalyzeFunction( i_first, &prepareStack, &gpr_start_pos, &fpr_start_pos );
+
+	long int gpr_pos = gpr_start_pos, fpr_pos = fpr_start_pos;
+
+	// OP_CONST combines well with many opcodes so we treat it in a special way
+	source_instruction_t *i_const = NULL;
+	source_instruction_t *i_now = i_first;
+
+	// how big the stack has to be
+	long int save_space = STACK_SAVE;
+	{
+		if ( gpr_start_pos < gpr_vstart )
+			save_space += (gpr_vstart - gpr_start_pos) * GPRLEN;
+		save_space = ( save_space + 15 ) & ~0x0f;
+
+		if ( fpr_start_pos < fpr_vstart )
+			save_space += (fpr_vstart - fpr_start_pos) * FPRLEN;
+		save_space = ( save_space + 15 ) & ~0x0f;
+	}
+
+	long int stack_temp = prepareStack ? STACK_TEMP : STACK_RTEMP;
+
+	while ( (i_now = i_now->next) ) {
+		emitStart( i_now->i_count );
+
+		switch ( i_now->op )
 		{
+			default:
 			case OP_UNDEF:
-				emit( PPC_TRAP() );
-				break;
-
 			case OP_IGNORE:
-				ip += ci->value;
+				MAYBE_EMIT_CONST();
+				in( iNOP );
 				break;
 
 			case OP_BREAK:
-				emit( PPC_TRAP() );
+				MAYBE_EMIT_CONST();
+				// force SEGV
+				in( iLWZ, r0, 0, r0 );
 				break;
 
 			case OP_ENTER:
-#ifdef FUNC_ALIGN
-				if ( ip != 0 )
-					emitDistantBranchOffsets( vm );
+				if ( i_const )
+					DIE( "Weird opcode order" );
 
-				emitAlign( FUNC_ALIGN );
-#endif
-				vm->instructionPointers[ ip - 1 ] = compiledOfs;
+				// don't prepare stack if not needed
+				if ( prepareStack ) {
+					long int i, save_pos = STACK_SAVE;
 
-				proc_base = ip; // next instruction after OP_ENTER
-				// locate endproc
-				for ( proc_len = -1, i = ip; i < header->instructionCount; i++ ) {
-					if ( inst[ i ].op == OP_PUSH && inst[ i + 1 ].op == OP_LEAVE ) {
-						proc_len = i - proc_base;
-						proc_end = i + 1;
-						break;
+					in( iMFLR, r0 );
+					in( iSTLU, r1, -save_space, r1 );
+					in( iSTL, r0, save_space + STACK_LR, r1 );
+
+					/* save registers */
+					for ( i = gpr_start_pos; i < gpr_vstart; i++ ) {
+						in( iSTL, gpr_list[ i ], save_pos, r1 );
+						save_pos += GPRLEN;
 					}
+					save_pos = ( save_pos + 15 ) & ~0x0f;
+
+					for ( i = fpr_start_pos; i < fpr_vstart; i++ ) {
+						in( iSTFD, fpr_list[ i ], save_pos, r1 );
+						save_pos += FPRLEN;
+					}
+					prepareStack = 2;
 				}
 
-				if ( proc_len == 0 ) {
-					// empty function, just return
-					emit( PPC_BLR() );
-					proc_base = -1;
-					ip += 2; // skip OP_PUSH + OP_LEAVE
-					break;
-				}
-
-				// Save LR, opStack, pStack, procBase on native stack
-				// ELFv1: minimum frame is 112 bytes, locals start at 112
-				// ELFv2: minimum frame is 32 bytes, locals start at 32
-				// Scratch space for CVIF/CVFI is at ENTER_SCRATCH (8 bytes)
-#ifdef PPC64_ELFv1
-				#define ENTER_FRAME    160
-				#define ENTER_OPST     112
-				#define ENTER_PST      120
-				#define ENTER_PROC     128
-				#define ENTER_SCRATCH  136
-#else
-				#define ENTER_FRAME    80
-				#define ENTER_OPST     32
-				#define ENTER_PST      40
-				#define ENTER_PROC     48
-				#define ENTER_SCRATCH  56
-#endif
-				emit( PPC_MFLR( R0 ) );
-				emit( PPC_STDU( SP, -ENTER_FRAME, SP ) );		// create local frame
-				emit( PPC_STD( R0, ENTER_FRAME + 16, SP ) );	// save LR in caller's frame
-				emit( PPC_STD( rOPSTACK, ENTER_OPST, SP ) );
-				emit( PPC_STW( rPSTACK, ENTER_PST, SP ) );
-				emit( PPC_STD( rPROCBASE, ENTER_PROC, SP ) );
-
-				// Subtract frame size from programStack
-				if ( (int16_t)ci->value == ci->value ) {
-					emit( PPC_ADDI( rPSTACK, rPSTACK, -ci->value ) );
-				} else {
-					rx[0] = alloc_rx_const( R11, ci->value );	// r11 = arg
-					emit( PPC_SUB( rPSTACK, rPSTACK, rx[0] ) );
-					unmask_rx( rx[0] );
-				}
-
-				emit_CheckProc( vm, ci );
-
-				saveBranchOffsets();
-
-				// procBase = dataBase + programStack
-				emit( PPC_ADD( rPROCBASE, rPSTACK, rDATABASE ) ); // procBase = pStack + dataBase
+				in( iADDI, rPSTACK, rPSTACK, - i_now->arg.si );
 				break;
 
 			case OP_LEAVE:
-				flush_opstack();
-				dec_opstack(); // opstack -= 4
-#ifdef DEBUG_VM
-				if ( opstack != 0 )
-					DROP( "opStack corrupted on OP_LEAVE" );
-#endif
-				if ( !ci->endp && proc_base >= 0 ) {
-					// jump to last OP_LEAVE in this function
-					if ( inst[ ip ].op == OP_PUSH && inst[ ip + 1 ].op == OP_LEAVE ) {
-						// next instruction is proc_end, fall through
+				if ( i_const ) {
+					EMIT_FALSE_CONST();
+
+					if ( i_const->regR & rTYPE_FLOAT)
+						DIE( "constant float in OP_LEAVE" );
+
+					if ( i_const->arg.si >= -0x8000 && i_const->arg.si < 0x8000 ) {
+						in( iLI, r3, i_const->arg.si );
+					} else if ( i_const->arg.i < 0x10000 ) {
+						in( iLI, r3, 0 );
+						in( iORI, r3, r3, i_const->arg.i );
 					} else {
-						emit( PPC_B( vm->instructionPointers[ proc_end ] - compiledOfs ) );
+						in( iLIS, r3, i_const->arg.ss[ 0 ] );
+						if ( i_const->arg.us[ 1 ] != 0 )
+							in( iORI, r3, r3, i_const->arg.us[ 1 ] );
 					}
-					break;
+					gpr_pos--;
+				} else {
+					MAYBE_EMIT_CONST();
+
+					/* place return value in r3 */
+					if ( ARG_INT ) {
+						if ( rFIRST != r3 )
+							in( iMR, r3, rFIRST );
+						gpr_pos--;
+					} else {
+						in( iSTFS, fFIRST, stack_temp, r1 );
+						in( iLWZ, r3, stack_temp, r1 );
+						fpr_pos--;
+					}
 				}
 
-				// Restore saved state
-				emit( PPC_LD( rPROCBASE, ENTER_PROC, SP ) );
-				emit( PPC_LWZ( rPSTACK, ENTER_PST, SP ) );
-				emit( PPC_LD( rOPSTACK, ENTER_OPST, SP ) );
-				emit( PPC_LD( R0, ENTER_FRAME + 16, SP ) );  // restore LR
-				emit( PPC_MTLR( R0 ) );
-				emit( PPC_ADDI( SP, SP, ENTER_FRAME ) );     // destroy local frame
-				emit( PPC_BLR() );
+				// don't undo stack if not prepared
+				if ( prepareStack >= 2 ) {
+					long int i, save_pos = STACK_SAVE;
+
+					in( iLL, r0, save_space + STACK_LR, r1 );
+
+
+					/* restore registers */
+					for ( i = gpr_start_pos; i < gpr_vstart; i++ ) {
+						in( iLL, gpr_list[ i ], save_pos, r1 );
+						save_pos += GPRLEN;
+					}
+					save_pos = ( save_pos + 15 ) & ~0x0f;
+					for ( i = fpr_start_pos; i < fpr_vstart; i++ ) {
+						in( iLFD, fpr_list[ i ], save_pos, r1 );
+						save_pos += FPRLEN;
+					}
+
+					in( iMTLR, r0 );
+					in( iADDI, r1, r1, save_space );
+				}
+				in( iADDI, rPSTACK, rPSTACK, i_now->arg.si);
+				in( iBLR );
+				assert( gpr_pos == gpr_start_pos );
+				assert( fpr_pos == fpr_start_pos );
 				break;
 
 			case OP_CALL:
-				// Load callnum from opstack
-				rx[0] = load_rx_opstack( R3 | FORCED ); // r3 = *opstack
-				flush_volatile();
-				// Adjust rOPSTACK so the helper stores return value at the right place.
-				// The helper stores the return value at rOPSTACK+4 (for syscalls).
-				// We want that to land at rOPSTACK + opstack (replacing the call number).
-				// So we adjust rOPSTACK by (opstack - 4) before calling, and restore after.
-				if ( opstack != 1 ) {
-					emit( PPC_ADDI( rOPSTACK, rOPSTACK, (opstack - 1) * sizeof( int32_t ) ) );
-					emitFuncOffset( vm, FUNC_CALL );
-					emit( PPC_ADDI( rOPSTACK, rOPSTACK, -(opstack - 1) * sizeof( int32_t ) ) );
+				if ( i_const ) {
+					EMIT_FALSE_CONST();
+
+					if ( i_const->arg.si >= 0 ) {
+						emitJump(
+							i_const->arg.i,
+							branchAlways, 0, branchExtLink
+						);
+					} else {
+						/* syscall */
+						in( iLL, r0, VM_Data_Offset( AsmCall ), rVMDATA );
+
+						in( iLI, r3, i_const->arg.si ); // negative value
+						in( iMR, r4, rPSTACK ); // push PSTACK on argument list
+
+						in( iMTCTR, r0 );
+						in( iBCTRL );
+					}
+					if ( rFIRST != r3 )
+						in( iMR, rFIRST, r3 );
 				} else {
-					emitFuncOffset( vm, FUNC_CALL );
+					MAYBE_EMIT_CONST();
+
+					in( iCMPWI, cr7, rFIRST, 0 );
+					in( iBLTm, cr7, +4*5 /* syscall */ ); // XXX jump !
+					/* instruction call */
+
+					// get instruction address
+					in( iLL, r0, VM_Data_Offset( iPointers ), rVMDATA );
+					in( iRLWINM, rFIRST, rFIRST, GPRLEN_SHIFT, 0, 31-GPRLEN_SHIFT ); // mul * GPRLEN
+					in( iLLX, r0, rFIRST, r0 ); // load pointer
+
+					in( iB, +4*(3 + (rFIRST != r3 ? 1 : 0) ) ); // XXX jump !
+
+					/* syscall */
+					in( iLL, r0, VM_Data_Offset( AsmCall ), rVMDATA ); // get asmCall pointer
+					/* rFIRST can be r3 or some static register */
+					if ( rFIRST != r3 )
+						in( iMR, r3, rFIRST ); // push OPSTACK top value on argument list
+					in( iMR, r4, rPSTACK ); // push PSTACK on argument list
+
+					/* common code */
+					in( iMTCTR, r0 );
+					in( iBCTRL );
+
+					if ( rFIRST != r3 )
+						in( iMR, rFIRST, r3 ); // push return value on the top of the opstack
 				}
-				unmask_rx( rx[0] );
-				// OP_CALL pops the call number but the return value takes its place,
-				// so the opstack level remains unchanged (same as aarch64).
 				break;
 
 			case OP_PUSH:
-				inc_opstack();			// opstack -= 4
-				if ( (ci + 1)->op == OP_LEAVE ) {
-					if ( jumpSizeChanged != 0 ) {
-						// repeat last pass to handle jump size expansion
-						if ( proc_base >= 0 ) {
-							compiledOfs = vm->instructionPointers[ proc_base ];
-							ip = proc_base;
-							init_opstack();
-							jumpSizeChanged = 0;
-							pass = PASS_EXPAND;
-							restoreBranchOffsets();
-							break;
-						}
-					}
-					proc_base = -1;
-				}
+				MAYBE_EMIT_CONST();
+				if ( RET_INT )
+					gpr_pos++;
+				else
+					fpr_pos++;
+				/* no instructions here */
+				force_emit = 1;
 				break;
 
 			case OP_POP:
-				dec_opstack_discard();	// opstack -= 4
+				MAYBE_EMIT_CONST();
+				if ( ARG_INT )
+					gpr_pos--;
+				else
+					fpr_pos--;
+				/* no instructions here */
+				force_emit = 1;
 				break;
 
 			case OP_CONST:
-#ifdef CONST_OPTIMIZE
-				if ( ConstOptimize( vm, ci + 0, ci + 1 ) ) {
-					break;
-				}
-#endif
-				inc_opstack(); // opstack += 4
-				store_item_opstack( ci );
+				MAYBE_EMIT_CONST();
+				/* nothing here */
 				break;
 
 			case OP_LOCAL:
-				inc_opstack(); // opstack += 4
-				store_item_opstack( ci );
+				MAYBE_EMIT_CONST();
+				{
+					signed long int hi, lo;
+					hi = i_now->arg.ss[ 0 ];
+					lo = i_now->arg.ss[ 1 ];
+					if ( lo < 0 )
+						hi += 1;
+
+					gpr_pos++;
+					if ( hi == 0 ) {
+						in( iADDI, rFIRST, rPSTACK, lo );
+					} else {
+						in( iADDIS, rFIRST, rPSTACK, hi );
+						if ( lo != 0 )
+							in( iADDI, rFIRST, rFIRST, lo );
+					}
+				}
 				break;
 
 			case OP_JUMP:
-				// indirect jump: target = *opstack
-				rx[0] = load_rx_opstack( R3 | RCONST ); dec_opstack();	// r3 = *opstack; opstack -= 4
-				flush_opstack();
-				emit_CheckJump( vm, rx[0], proc_base, proc_len );		// check if r3 is within current proc
-				// Load target address from instructionPointers[R3]
-				// R11 = R3 << 3
-				emit( PPC_RLWINM( R11, rx[0], 3, 0, 28 ) ); // shift left 3, mask to 32-bit
-				emit( PPC_LDX( R11, rINSPOINTERS, R11 ) );
-				emit( PPC_MTCTR( R11 ) );
-				emit( PPC_BCTR() );
-				unmask_rx( rx[0] );
-				wipe_vars();
+				if ( i_const ) {
+					EMIT_FALSE_CONST();
+
+					emitJump(
+						i_const->arg.i,
+						branchAlways, 0, 0
+					);
+				} else {
+					MAYBE_EMIT_CONST();
+
+					in( iLL, r0, VM_Data_Offset( iPointers ), rVMDATA );
+					in( iRLWINM, rFIRST, rFIRST, GPRLEN_SHIFT, 0, 31-GPRLEN_SHIFT ); // mul * GPRLEN
+					in( iLLX, r0, rFIRST, r0 ); // load pointer
+					in( iMTCTR, r0 );
+					in( iBCTR );
+				}
+				gpr_pos--;
 				break;
 
-			// ---- Integer comparisons ----
 			case OP_EQ:
 			case OP_NE:
-			case OP_LTI:
-			case OP_LEI:
-			case OP_GTI:
-			case OP_GEI:
-			case OP_LTU:
-			case OP_LEU:
-			case OP_GTU:
-			case OP_GEU:
-				// pop two, compare, branch
-				rx[0] = load_rx_opstack( R4 | RCONST ); dec_opstack(); // r4 = *opstack; opstack -= 4
-				rx[1] = load_rx_opstack( R3 | RCONST ); dec_opstack(); // r3 = *opstack; opstack -= 4
-				flush_nonvolatile();
-				unmask_rx( rx[0] );
-				unmask_rx( rx[1] );
-				switch ( ci->op ) {
-					case OP_LTU:
-					case OP_LEU:
-					case OP_GTU:
-					case OP_GEU:
-						emit( PPC_CMPLW( 0, rx[1], rx[0] ) ); break;
-					default:
-						emit( PPC_CMPW( 0, rx[1], rx[0] ) ); break;
+				if ( i_const && i_const->arg.si >= -0x8000 && i_const->arg.si < 0x10000 ) {
+					EMIT_FALSE_CONST();
+					if ( i_const->arg.si >= 0x8000 )
+						in( iCMPLWI, cr7, rSECOND, i_const->arg.i );
+					else
+						in( iCMPWI, cr7, rSECOND, i_const->arg.si );
+				} else {
+					MAYBE_EMIT_CONST();
+					in( iCMPW, cr7, rSECOND, rFIRST );
 				}
-				emit_branchConditionalShort( vm, ci );
+				emitJump(
+					i_now->arg.i,
+					(i_now->op == OP_EQ ? branchTrue : branchFalse),
+					4*cr7+eq, 0
+				);
+				gpr_pos -= 2;
 				break;
 
-			// ---- Float comparisons ----
+			case OP_LTI:
+			case OP_GEI:
+				if ( i_const && i_const->arg.si >= -0x8000 && i_const->arg.si < 0x8000 ) {
+					EMIT_FALSE_CONST();
+					in( iCMPWI, cr7, rSECOND, i_const->arg.si );
+				} else {
+					MAYBE_EMIT_CONST();
+					in( iCMPW, cr7, rSECOND, rFIRST );
+				}
+				emitJump(
+					i_now->arg.i,
+					( i_now->op == OP_LTI ? branchTrue : branchFalse ),
+					4*cr7+lt, 0
+				);
+				gpr_pos -= 2;
+				break;
+
+			case OP_GTI:
+			case OP_LEI:
+				if ( i_const && i_const->arg.si >= -0x8000 && i_const->arg.si < 0x8000 ) {
+					EMIT_FALSE_CONST();
+					in( iCMPWI, cr7, rSECOND, i_const->arg.si );
+				} else {
+					MAYBE_EMIT_CONST();
+					in( iCMPW, cr7, rSECOND, rFIRST );
+				}
+				emitJump(
+					i_now->arg.i,
+					( i_now->op == OP_GTI ? branchTrue : branchFalse ),
+					4*cr7+gt, 0
+				);
+				gpr_pos -= 2;
+				break;
+
+			case OP_LTU:
+			case OP_GEU:
+				if ( i_const && i_const->arg.i < 0x10000 ) {
+					EMIT_FALSE_CONST();
+					in( iCMPLWI, cr7, rSECOND, i_const->arg.i );
+				} else {
+					MAYBE_EMIT_CONST();
+					in( iCMPLW, cr7, rSECOND, rFIRST );
+				}
+				emitJump(
+					i_now->arg.i,
+					( i_now->op == OP_LTU ? branchTrue : branchFalse ),
+					4*cr7+lt, 0
+				);
+				gpr_pos -= 2;
+				break;
+
+			case OP_GTU:
+			case OP_LEU:
+				if ( i_const && i_const->arg.i < 0x10000 ) {
+					EMIT_FALSE_CONST();
+					in( iCMPLWI, cr7, rSECOND, i_const->arg.i );
+				} else {
+					MAYBE_EMIT_CONST();
+					in( iCMPLW, cr7, rSECOND, rFIRST );
+				}
+				emitJump(
+					i_now->arg.i,
+					( i_now->op == OP_GTU ? branchTrue : branchFalse ),
+					4*cr7+gt, 0
+				);
+				gpr_pos -= 2;
+				break;
+
 			case OP_EQF:
 			case OP_NEF:
-			case OP_LTF:
-			case OP_LEF:
-			case OP_GTF:
-			case OP_GEF:
-				// pop two floats from opstack, compare, branch
-				// Load as 32-bit words into FPRs via memory
-				// We use lfs which loads a single-precision float and converts to double in the FPR
-				// opstack values are stored as 32-bit IEEE 754 floats
-				sx[1] = load_sx_opstack( F1 | RCONST ); dec_opstack(); // F1 = *opstack; opstack -= 4
-				sx[0] = load_sx_opstack( F0 | RCONST ); dec_opstack(); // F0 = *opstack; opstack -= 4
-				flush_nonvolatile();
-				emit( PPC_FCMPU( 0, sx[0], sx[1] ) );
-				// IEEE unordered (NaN) handling: FCMPU sets only CR0[SO] when an
-				// operand is NaN, leaving LT/GT/EQ clear. For <= / >= the single-bit
-				// condition from get_branch_cond would then wrongly take the branch,
-				// so fold the unordered bit into the tested bit: a NaN operand must
-				// NOT branch (matching the interpreter and aarch64). The other float
-				// compares (eq,ne,lt,gt) are already correct under NaN.
-				if ( ci->op == OP_LEF )
-					emit( PPC_CROR( BI_GT, BI_GT, BI_SO ) ); // GT |= unordered
-				else if ( ci->op == OP_GEF )
-					emit( PPC_CROR( BI_LT, BI_LT, BI_SO ) ); // LT |= unordered
-				emit_branchConditionalShort( vm, ci );
-				unmask_sx( sx[1] );
-				unmask_sx( sx[0] );
+				MAYBE_EMIT_CONST();
+				in( iFCMPU, cr7, fSECOND, fFIRST );
+				emitJump(
+					i_now->arg.i,
+					( i_now->op == OP_EQF ? branchTrue : branchFalse ),
+					4*cr7+eq, 0
+				);
+				fpr_pos -= 2;
 				break;
 
-			// ---- Load operations ----
+			case OP_LTF:
+			case OP_GEF:
+				MAYBE_EMIT_CONST();
+				in( iFCMPU, cr7, fSECOND, fFIRST );
+				emitJump(
+					i_now->arg.i,
+					( i_now->op == OP_LTF ? branchTrue : branchFalse ),
+					4*cr7+lt, 0
+				);
+				fpr_pos -= 2;
+				break;
+
+			case OP_GTF:
+			case OP_LEF:
+				MAYBE_EMIT_CONST();
+				in( iFCMPU, cr7, fSECOND, fFIRST );
+				emitJump(
+					i_now->arg.i,
+					( i_now->op == OP_GTF ? branchTrue : branchFalse ),
+					4*cr7+gt, 0
+				);
+				fpr_pos -= 2;
+				break;
+
 			case OP_LOAD1:
+				MAYBE_EMIT_CONST();
+#if OPTIMIZE_MASK
+				in( iRLWINM, rFIRST, rFIRST, 0, fastMaskHi, fastMaskLo );
+#else
+				in( iLWZ, r0, VM_Data_Offset( dataMask ), rVMDATA );
+				in( iAND, rFIRST, rFIRST, r0 );
+#endif
+				in( iLBZX, rFIRST, rFIRST, rDATABASE );
+				break;
+
 			case OP_LOAD2:
+				MAYBE_EMIT_CONST();
+#if OPTIMIZE_MASK
+				in( iRLWINM, rFIRST, rFIRST, 0, fastMaskHi, fastMaskLo );
+#else
+				in( iLWZ, r0, VM_Data_Offset( dataMask ), rVMDATA );
+				in( iAND, rFIRST, rFIRST, r0 );
+#endif
+				in( iLHZX, rFIRST, rFIRST, rDATABASE );
+				break;
+
 			case OP_LOAD4:
-#ifdef FPU_OPTIMIZE
-				if ( ci->fpu && ci->op == OP_LOAD4 ) {
-					// fpu-optimized path
-					if ( addr_on_top( &var, rDATABASE, rPROCBASE ) ) {
-						// address specified by CONST/LOCAL
-						discard_top();
-						var.size = 4;
-						if ( find_sx_var( &sx[0], &var ) ) {
-							// already cached in some register
-							mask_sx( sx[0] );
-						} else {
-							// not cached, perform load
-							sx[0] = alloc_sx( F0 );
-							if ( var.addr == (int16_t)var.addr ) {
-								// short offset
-								emit( PPC_LFS( sx[0], var.addr, var.base ) );	// F0 = varBase[var.addr]
-							} else {
-								// long offset
-								rx[0] = alloc_rx_const( R4, var.addr );			// R4 = var.addr
-								emit( PPC_LFSX( sx[0], rx[0], var.base ) );		// F0 = var.base[R4]
-								unmask_rx( rx[0] );
-							}
-							set_sx_var( sx[0], &var );				// update metadata
-						}
-						store_sx_opstack( sx[0] );					// *opStack = F0
-					} else {
-						// address specified by a register
-						rx[0] = load_rx_opstack( R4 );					// R4 = *opStack
-						emit_CheckReg( vm, rx[0], ip );					// R4 &= dataMask
-						sx[0] = alloc_sx( F0 );
-						emit( PPC_LFSX( sx[0], rx[0], rDATABASE ) );	// F0 = dataBase[R4]
-						store_sx_opstack( sx[0] );						// *opStack = F0
-						unmask_rx( rx[0] );
-					}
-					break;
-				}
-#endif // FPU_OPTIMIZE
-				if ( addr_on_top( &var, rDATABASE, rPROCBASE ) ) {
-					// address specified by CONST/LOCAL thus no validation needed
-					reg_t *reg;
-					discard_top();
-					switch ( ci->op ) {
-						case OP_LOAD1: var.size = 1; break;
-						case OP_LOAD2: var.size = 2; break;
-						default:       var.size = 4; break;
-					}
-					if ( (reg = find_rx_var( &rx[0], &var )) != NULL ) {
-						// already cached in some register
-						if ( ci->op == OP_LOAD4 ) {
-							reg->ext = Z_NONE;
-							mask_rx( rx[0] );
-						} else {
-							const ext_t need = ( ci->op == OP_LOAD1 ) ? Z_EXT8 : Z_EXT16;
-							const int   bits = ( ci->op == OP_LOAD1 ) ? 56 : 48;
-							if ( reg->ext == need ) {
-								// already zero-extended to the requested width
-								mask_rx( rx[0] );
-							} else if ( search_opstack( TYPE_RX, rx[0] ) ) {
-								// the cached register is still a live value elsewhere
-								// on the opStack (e.g. a wider constant reused across
-								// stores of different sizes). Zero-extend a *copy* so
-								// the in-place reduction can't clobber that value -
-								// mirrors the clone-on-alias guard in finish_rx().
-								rx[1] = split_rx( rx[0] );
-								emit( PPC_CLRLDI( rx[1], rx[0], bits ) ); // (unsigned) zero-extend copy
-								set_rx_ext( rx[1], need );
-								rx[0] = rx[1]; // remap rx[0] to the copy
-							} else {
-								// sole owner: zero-extend in place and update the cache
-								emit( PPC_CLRLDI( rx[0], rx[0], bits ) ); // RX = (unsigned) RX
-								reduce_map_size( reg, ( ci->op == OP_LOAD1 ) ? 1 : 2 );
-								mask_rx( rx[0] );
-							}
-						}
-					} else {
-						// not found in vars, perform load
-						rx[0] = alloc_rx( R3 );	// allocate target register
-						if ( var.addr == (int16_t)var.addr ) {
-							// short offset
-							switch ( ci->op ) {
-								case OP_LOAD1: emit( PPC_LBZ( rx[0], var.addr, var.base ) ); var.size = 1; set_rx_ext( rx[0], Z_EXT8 ); break;  // R3 = (unsigned byte)var.base[var.addr]
-								case OP_LOAD2: emit( PPC_LHZ( rx[0], var.addr, var.base ) ); var.size = 2; set_rx_ext( rx[0], Z_EXT16 ); break; // R3 = (unsigned short)var.base[var.addr]
-								case OP_LOAD4: emit( PPC_LWZ( rx[0], var.addr, var.base ) ); var.size = 4; set_rx_ext( rx[0], Z_NONE ); break;  // R3 = (dword)var.base[var.addr]
-							}
-						} else {
-							// long offset, use indexed form
-							rx[1] = alloc_rx_const( R4, var.addr ); // R4 = var.addr
-							switch ( ci->op ) {
-								case OP_LOAD1: emit( PPC_LBZX( rx[0], rx[1], var.base ) ); var.size = 1; set_rx_ext( rx[0], Z_EXT8 ); break;	// R3 = var.base[R4] (byte)
-								case OP_LOAD2: emit( PPC_LHZX( rx[0], rx[1], var.base ) ); var.size = 2; set_rx_ext( rx[0], Z_EXT16 ); break;	// R3 = var.base[R4] (halfword)
-								case OP_LOAD4: emit( PPC_LWZX( rx[0], rx[1], var.base ) ); var.size = 4; set_rx_ext( rx[0], Z_NONE ); break;	// R3 = var.base[R4] (word)
-							}
-							unmask_rx( rx[1] );
-						}
-						set_rx_var( rx[0], &var ); // update metadata for destination register
-					}
+				MAYBE_EMIT_CONST();
+#if OPTIMIZE_MASK
+				in( iRLWINM, rFIRST, rFIRST, 0, fastMaskHi, fastMaskLo );
+#else
+				in( iLWZ, r0, VM_Data_Offset( dataMask ), rVMDATA );
+				in( iAND, rFIRST, rFIRST, r0 );
+#endif
+				if ( RET_INT ) {
+					in( iLWZX, rFIRST, rFIRST, rDATABASE );
 				} else {
-					// address specified by a register
-					// emit_CheckReg masks the address in place, so allocate
-					// the address into a writable register (no RCONST) and
-					// reuse it as the load destination.
-					rx[0] = rx[1] = load_rx_opstack( R3 );		// target = address = *opStack
-					emit_CheckReg( vm, rx[1], ip );				// R3 &= dataMask
-					switch ( ci->op ) {
-						case OP_LOAD1: emit( PPC_LBZX( rx[0], rx[1], rDATABASE ) ); set_rx_ext( rx[0], Z_EXT8 ); break;		// R3 = dataBase[R4] (byte)
-						case OP_LOAD2: emit( PPC_LHZX( rx[0], rx[1], rDATABASE ) ); set_rx_ext( rx[0], Z_EXT16 ); break;	// R3 = dataBase[R4] (halfword)
-						case OP_LOAD4: emit( PPC_LWZX( rx[0], rx[1], rDATABASE ) ); set_rx_ext( rx[0], Z_NONE ); break;		// R3 = dataBase[R4] (word)
-					}
-					if ( rx[1] != rx[0] ) {
-						unmask_rx( rx[1] );
-					}
+					fpr_pos++;
+					in( iLFSX, fFIRST, rFIRST, rDATABASE );
+					gpr_pos--;
 				}
-				store_rx_opstack( rx[0] ); // *opStack = R3
 				break;
 
 			case OP_STORE1:
+				MAYBE_EMIT_CONST();
+#if OPTIMIZE_MASK
+				in( iRLWINM, rSECOND, rSECOND, 0, fastMaskHi, fastMaskLo );
+#else
+				in( iLWZ, r0, VM_Data_Offset( dataMask ), rVMDATA );
+				in( iAND, rSECOND, rSECOND, r0 );
+#endif
+				in( iSTBX, rFIRST, rSECOND, rDATABASE );
+				gpr_pos -= 2;
+				break;
+
 			case OP_STORE2:
+				MAYBE_EMIT_CONST();
+#if OPTIMIZE_MASK
+				in( iRLWINM, rSECOND, rSECOND, 0, fastMaskHi, fastMaskLo );
+#else
+				in( iLWZ, r0, VM_Data_Offset( dataMask ), rVMDATA );
+				in( iAND, rSECOND, rSECOND, r0 );
+#endif
+				in( iSTHX, rFIRST, rSECOND, rDATABASE );
+				gpr_pos -= 2;
+				break;
+
 			case OP_STORE4:
-#ifdef FPU_OPTIMIZE
-				if ( scalar_on_top() && ci->op == OP_STORE4 ) {
-					// fpu-optimized path
-					sx[0] = load_sx_opstack( F0 | RCONST ); dec_opstack();	// F0 = *opStack; opStack -= 4
-					if ( addr_on_top( &var, rDATABASE, rPROCBASE ) ) {
-						// address specified by CONST/LOCAL
-						discard_top(); dec_opstack();
-						var.size = 4;
-						if ( var.addr == (int16_t)var.addr ) {
-							// short offset
-							emit( PPC_STFS( sx[0], var.addr, var.base ) );	// var.base[var.addr] = F0
-						} else {
-							// long offset
-							rx[0] = alloc_rx_const( R4, var.addr );			// R4 = var.addr
-							emit( PPC_STFSX( sx[0], rx[0], var.base ) );	// var.base[R4] = F0
-							unmask_rx( rx[0] );
-						}
-						wipe_var_range( &var );		// clear mappings for affected area
-						set_sx_var( sx[0], &var );	// update metadata
-					} else {
-						// address specified by register
-						rx[0] = load_rx_opstack( R4 );							// R4 = *opStack
-						dec_opstack();											// opStack -= 4
-						emit_CheckReg( vm, rx[0], ip );							// R4 &= dataMask
-						emit( PPC_STFSX( sx[0], rx[0], rDATABASE ) );			// dataBase[R4] = F0
-						unmask_rx( rx[0] );
-						wipe_vars(); // unknown/dynamic address, wipe all register mappings
-					}
-					unmask_sx( sx[0] );
-					break;
-				}
-#endif // FPU_OPTIMIZE
-				rx[0] = load_rx_opstack( R3 | RCONST ); dec_opstack(); // R3 = *opStack; opStack -= 4
-				if ( addr_on_top( &var, rDATABASE, rPROCBASE ) ) {
-					// address specified by CONST/LOCAL
-					discard_top(); dec_opstack();
-					if ( var.addr == (int16_t)var.addr ) {
-						//short offset
-						switch ( ci->op ) {
-							case OP_STORE1: emit( PPC_STB( rx[0], var.addr, var.base ) ); var.size = 1; break; // (byte) var.base[var.addr] = R3
-							case OP_STORE2: emit( PPC_STH( rx[0], var.addr, var.base ) ); var.size = 2; break; // (short) var.base[var.addr] = R3
-							default:        emit( PPC_STW( rx[0], var.addr, var.base ) ); var.size = 4; break; // (word) var.base[var.addr] = R3
-						}
-					} else {
-						// long offset
-						rx[1] = alloc_rx_const( R4, var.addr );	// R4 = var.addr
-						switch ( ci->op ) {
-							case OP_STORE1: emit( PPC_STBX( rx[0], rx[1], var.base ) ); var.size = 1; break; // (byte) var.base[R4] = R3
-							case OP_STORE2: emit( PPC_STHX( rx[0], rx[1], var.base ) ); var.size = 2; break; // (short) var.base[R4] = R3
-							default:        emit( PPC_STWX( rx[0], rx[1], var.base ) ); var.size = 4; break; // (word) var.base[R4] = R3
-						}
-						unmask_rx( rx[1] );
-					}
-					wipe_var_range( &var );		// erase mappings for written memory area
-					set_rx_var( rx[0], &var );	// update metadata for memory
+				MAYBE_EMIT_CONST();
+				if ( ARG_INT ) {
+#if OPTIMIZE_MASK
+					in( iRLWINM, rSECOND, rSECOND, 0, fastMaskHi, fastMaskLo );
+#else
+					in( iLWZ, r0, VM_Data_Offset( dataMask ), rVMDATA );
+					in( iAND, rSECOND, rSECOND, r0 );
+#endif
+
+					in( iSTWX, rFIRST, rSECOND, rDATABASE );
+					gpr_pos--;
 				} else {
-					// address specified by register
-					rx[1] = load_rx_opstack( R4 );							// R4 = *opStack
-					dec_opstack();											// opStack -= 4
-					emit_CheckReg( vm, rx[1], ip );							// R4 &= dataMask
-					switch ( ci->op ) {
-						case OP_STORE1: emit( PPC_STBX( rx[0], rx[1], rDATABASE ) ); break; // (byte) dataBase[R4] = R3
-						case OP_STORE2: emit( PPC_STHX( rx[0], rx[1], rDATABASE ) ); break; // (short) dataBase[R4] = R3
-						default:        emit( PPC_STWX( rx[0], rx[1], rDATABASE ) ); break; // (word) dataBase[R4] = R3
-					}
-					wipe_vars(); // unknown/dynamic address, wipe all register mappings
-					unmask_rx( rx[1] );
+#if OPTIMIZE_MASK
+					in( iRLWINM, rFIRST, rFIRST, 0, fastMaskHi, fastMaskLo );
+#else
+					in( iLWZ, r0, VM_Data_Offset( dataMask ), rVMDATA );
+					in( iAND, rFIRST, rFIRST, r0 );
+#endif
+
+					in( iSTFSX, fFIRST, rFIRST, rDATABASE );
+					fpr_pos--;
 				}
-				unmask_rx( rx[0] );
+				gpr_pos--;
 				break;
 
 			case OP_ARG:
-				// Store opstack top to procBase + ci->value
-				var.base = rPROCBASE;
-				var.addr = ci->value;
-				var.size = 4;
-				wipe_var_range( &var );
-				if ( scalar_on_top() ) {
-					sx[0] = load_sx_opstack( F0 | RCONST ); dec_opstack(); // f0 = *opstack; opstack -=4
-					emit( PPC_STFS( sx[0], var.addr, var.base ) );
-					unmask_sx( sx[0] );
+				MAYBE_EMIT_CONST();
+				in( iADDI, r0, rPSTACK, i_now->arg.b );
+				if ( ARG_INT ) {
+					in( iSTWX, rFIRST, rDATABASE, r0 );
+					gpr_pos--;
 				} else {
-					rx[0] = load_rx_opstack( R3 | RCONST ); dec_opstack(); // r3 = *opstack; opstack -=4
-					emit( PPC_STW( rx[0], var.addr, var.base ) ); // [procBase + v] = r3
-					unmask_rx( rx[0] );
+					in( iSTFSX, fFIRST, rDATABASE, r0 );
+					fpr_pos--;
 				}
 				break;
 
 			case OP_BLOCK_COPY:
-				// R3 = src (second), R4 = dst (top), R5 = count (immediate)
-				// Actually: *(second) <- *(top), count = ci->value
-				// Wait — let me check the semantics:
-				// OP_BLOCK_COPY: src = stack[top], dst = stack[top-1], count = ci->value
-				// Actually from vm_interpreted2.c: src = opStack[opStackOfs], dst = opStack[opStackOfs-1]
-				// i.e., top = src addr, second = dst addr
-				rx[0] = load_rx_opstack( R3 | FORCED ); dec_opstack();	// src: r3 = *opstack; opstack -=4
-				rx[1] = load_rx_opstack( R4 | FORCED ); dec_opstack();	// dst: r4 = *opstack; opstack -=4
-				rx[2] = alloc_rx( R5 | FORCED );						// flush and reserve r5 register
-				mov_rx_imm32( rx[2], ci->value );						// mov r5, 0x12345678
-				flush_items( TYPE_RX, R6 );
-				wipe_rx_meta( R6 );
-				emitFuncOffset( vm, FUNC_BCPY );
-				unmask_rx( rx[2] );
-				unmask_rx( rx[1] );
-				unmask_rx( rx[0] );
-				wipe_vars();
+				MAYBE_EMIT_CONST();
+#if OPTIMIZE_COPY
+				if ( i_now->arg.i <= SL( 16, 32 ) ) {
+					/* block is very short so copy it in-place */
+
+					unsigned int len = i_now->arg.i;
+					unsigned int copied = 0, left = len;
+
+					in( iADD, rFIRST, rFIRST, rDATABASE );
+					in( iADD, rSECOND, rSECOND, rDATABASE );
+
+					if ( len >= GPRLEN ) {
+						long int i, words = len / GPRLEN;
+						in( iLL, r0, 0, rFIRST );
+						for ( i = 1; i < words; i++ )
+							in( iLL, rTEMP( i - 1 ), GPRLEN * i, rFIRST );
+
+						in( iSTL, r0, 0, rSECOND );
+						for ( i = 1; i < words; i++ )
+							in( iSTL, rTEMP( i - 1 ), GPRLEN * i, rSECOND );
+
+						copied += words * GPRLEN;
+						left -= copied;
+					}
+
+					if ( SL( 0, left >= 4 ) ) {
+						in( iLWZ, r0, copied+0, rFIRST );
+						in( iSTW, r0, copied+0, rSECOND );
+						copied += 4;
+						left -= 4;
+					}
+					if ( left >= 4 ) {
+						DIE("Bug in OP_BLOCK_COPY");
+					}
+					if ( left == 3 ) {
+						in( iLHZ, r0,	copied+0, rFIRST );
+						in( iLBZ, rTMP,	copied+2, rFIRST );
+						in( iSTH, r0,	copied+0, rSECOND );
+						in( iSTB, rTMP,	copied+2, rSECOND );
+					} else if ( left == 2 ) {
+						in( iLHZ, r0, copied+0, rFIRST );
+						in( iSTH, r0, copied+0, rSECOND );
+					} else if ( left == 1 ) {
+						in( iLBZ, r0, copied+0, rFIRST );
+						in( iSTB, r0, copied+0, rSECOND );
+					}
+				} else
+#endif
+				{
+					unsigned long int r5_ori = 0;
+					if ( i_now->arg.si >= -0x8000 && i_now->arg.si < 0x8000 ) {
+						in( iLI, r5, i_now->arg.si );
+					} else if ( i_now->arg.i < 0x10000 ) {
+						in( iLI, r5, 0 );
+						r5_ori = i_now->arg.i;
+					} else {
+						in( iLIS, r5, i_now->arg.ss[ 0 ] );
+						r5_ori = i_now->arg.us[ 1 ];
+					}
+
+					in( iLL, r0, VM_Data_Offset( BlockCopy ), rVMDATA ); // get blockCopy pointer
+
+					if ( r5_ori )
+						in( iORI, r5, r5, r5_ori );
+
+					in( iMTCTR, r0 );
+
+					if ( rFIRST != r4 )
+						in( iMR, r4, rFIRST );
+					if ( rSECOND != r3 )
+						in( iMR, r3, rSECOND );
+
+					in( iBCTRL );
+				}
+
+				gpr_pos -= 2;
 				break;
 
-			// ---- Sign extension ----
 			case OP_SEX8:
+				MAYBE_EMIT_CONST();
+				in( iEXTSB, rFIRST, rFIRST );
+				break;
+
 			case OP_SEX16:
+				MAYBE_EMIT_CONST();
+				in( iEXTSH, rFIRST, rFIRST );
+				break;
+
 			case OP_NEGI:
-			case OP_BCOM:
-				rx[0] = load_rx_opstack( R3 );	// r3 = *opstack
-				switch ( ci->op ) {
-					case OP_SEX8:  emit( PPC_EXTSB( rx[0], rx[0] ) ); break;
-					case OP_SEX16: emit( PPC_EXTSH( rx[0], rx[0] ) ); break;
-					case OP_NEGI:  emit( PPC_NEG( rx[0], rx[0] ) ); break;
-					case OP_BCOM:  emit( PPC_NOT( rx[0], rx[0] ) ); break;
-				}
-				store_rx_opstack( rx[0] );		// *opstack = r3
+				MAYBE_EMIT_CONST();
+				in( iNEG, rFIRST, rFIRST );
 				break;
 
 			case OP_ADD:
-			case OP_SUB:
-			case OP_MULI:
-			case OP_MULU:
-			case OP_DIVI:
-			case OP_DIVU:
-			case OP_BAND:
-			case OP_BOR:
-			case OP_BXOR:
-			case OP_LSH:
-			case OP_RSHI:
-			case OP_RSHU:
-			case OP_MODI:
-			case OP_MODU:
-				// rx[0] = rx[1] = load_rx_opstack( R3 ); dec_opstack(); // source, target = *opstack
-				load_rx_opstack2( &rx[0], R3, &rx[1], R4 ); dec_opstack();
-				rx[2] = load_rx_opstack( R5 | RCONST ); // opstack -=4 ; r2 = *opstack
-				switch ( ci->op ) {
-					case OP_ADD:  emit( PPC_ADD( rx[0], rx[2], rx[1] ) ); break;
-					case OP_SUB:  emit( PPC_SUB( rx[0], rx[2], rx[1] ) ); break;
-					case OP_MULI: // emit( PPC_MULLW( rx[0], rx[2], rx[1] ) ); break;
-					case OP_MULU: emit( PPC_MULLW( rx[0], rx[2], rx[1] ) ); break; // unsigned multiply - same instruction for low word
-					case OP_DIVI: emit( PPC_DIVW( rx[0], rx[2], rx[1] ) ); break;
-					case OP_DIVU: emit( PPC_DIVWU( rx[0], rx[2], rx[1] ) ); break;
-					case OP_BAND: emit( PPC_AND( rx[0], rx[2], rx[1] ) ); break;
-					case OP_BOR:  emit( PPC_OR( rx[0], rx[2], rx[1] ) ); break;
-					case OP_BXOR: emit( PPC_XOR( rx[0], rx[2], rx[1] ) ); break;
-					case OP_LSH:  emit( PPC_SLW( rx[0], rx[2], rx[1] ) ); break;
-					case OP_RSHI: emit( PPC_SRAW( rx[0], rx[2], rx[1] ) ); break;
-					case OP_RSHU: emit( PPC_SRW( rx[0], rx[2], rx[1] ) ); break;
-					case OP_MODI: {
-						rx[3] = alloc_rx( R6 | TEMP );
-#if USE_ISA_3_0
-						emit( PPC_MODSW( rx[0], rx[2], rx[1] ) );	// R3 = a % b (single instruction)
-#else
-						emit( PPC_DIVW( rx[3], rx[2], rx[1] ) );	// R6 = a / b (signed)
-						emit( PPC_MULLW( rx[3], rx[3], rx[1] ) );	// R6 = (a/b) * b
-						emit( PPC_SUB( rx[0], rx[2], rx[3] ) );		// R3 = a - (a/b)*b
-#endif
-						unmask_rx( rx[3] );
-						break;
-					}
-					case OP_MODU: {
-						rx[3] = alloc_rx( R6 | TEMP );
-#if USE_ISA_3_0
-						emit( PPC_MODUW( rx[0], rx[2], rx[1] ) );	// R3 = a % b (single instruction)
-#else
-						emit( PPC_DIVWU( rx[3], rx[2], rx[1] ) );	// R6 = a / b (signed)
-						emit( PPC_MULLW( rx[3], rx[3], rx[1] ) );	// R6 = (a/b) * b
-						emit( PPC_SUB( rx[0], rx[2], rx[3] ) );		// R3 = a - (a/b)*b
-#endif
-						unmask_rx( rx[3] );
-						break;
-					}
-				} // switch (ci->op)
-				unmask_rx( rx[2] );
-				if ( rx[1] != rx[0] ) {
-					unmask_rx( rx[1] );
+				if ( i_const ) {
+					EMIT_FALSE_CONST();
+
+					signed short int hi, lo;
+					hi = i_const->arg.ss[ 0 ];
+					lo = i_const->arg.ss[ 1 ];
+					if ( lo < 0 )
+						hi += 1;
+
+					if ( hi != 0 )
+						in( iADDIS, rSECOND, rSECOND, hi );
+					if ( lo != 0 )
+						in( iADDI, rSECOND, rSECOND, lo );
+
+					// if both are zero no instruction will be written
+					if ( hi == 0 && lo == 0 )
+						force_emit = 1;
+				} else {
+					MAYBE_EMIT_CONST();
+					in( iADD, rSECOND, rSECOND, rFIRST );
 				}
-				store_rx_opstack( rx[0] ); // *opstack = r3
+				gpr_pos--;
 				break;
 
-			// ---- Float arithmetic ----
+			case OP_SUB:
+				MAYBE_EMIT_CONST();
+				in( iSUB, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
+			case OP_DIVI:
+				MAYBE_EMIT_CONST();
+				in( iDIVW, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
+			case OP_DIVU:
+				MAYBE_EMIT_CONST();
+				in( iDIVWU, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
+			case OP_MODI:
+				MAYBE_EMIT_CONST();
+				in( iDIVW, r0, rSECOND, rFIRST );
+				in( iMULLW, r0, r0, rFIRST );
+				in( iSUB, rSECOND, rSECOND, r0 );
+				gpr_pos--;
+				break;
+
+			case OP_MODU:
+				MAYBE_EMIT_CONST();
+				in( iDIVWU, r0, rSECOND, rFIRST );
+				in( iMULLW, r0, r0, rFIRST );
+				in( iSUB, rSECOND, rSECOND, r0 );
+				gpr_pos--;
+				break;
+
+			case OP_MULI:
+			case OP_MULU:
+				MAYBE_EMIT_CONST();
+				in( iMULLW, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
+			case OP_BAND:
+				MAYBE_EMIT_CONST();
+				in( iAND, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
+			case OP_BOR:
+				MAYBE_EMIT_CONST();
+				in( iOR, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
+			case OP_BXOR:
+				MAYBE_EMIT_CONST();
+				in( iXOR, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
+			case OP_BCOM:
+				MAYBE_EMIT_CONST();
+				in( iNOT, rFIRST, rFIRST );
+				break;
+
+			case OP_LSH:
+				MAYBE_EMIT_CONST();
+				in( iSLW, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
+			case OP_RSHI:
+				MAYBE_EMIT_CONST();
+				in( iSRAW, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
+			case OP_RSHU:
+				MAYBE_EMIT_CONST();
+				in( iSRW, rSECOND, rSECOND, rFIRST );
+				gpr_pos--;
+				break;
+
 			case OP_NEGF:
-				//sx[1] = sx[0] = load_sx_opstack( F0 );	// F0 = F1 = *opstack
-				load_sx_opstack2( &sx[0], F0, &sx[1], F1 );
-				emit( PPC_FNEG( sx[0], sx[1] ) );			// F0 = -F1
-				if ( sx[1] != sx[0] ) {
-					unmask_sx( sx[1] );
-				}
-				store_sx_opstack( sx[0] );					// *opStack = F0
+				MAYBE_EMIT_CONST();
+				in( iFNEG, fFIRST, fFIRST );
 				break;
 
 			case OP_ADDF:
-			case OP_SUBF:
-			case OP_MULF:
-			case OP_DIVF:
-				//sx[0] = sx[1] = load_sx_opstack( F0 ); dec_opstack();	// F0 = F1 = *opstack
-				load_sx_opstack2( &sx[0], F0, &sx[1], F1 ); dec_opstack();
-				sx[2] = load_sx_opstack( F2 | RCONST );	// opstack -= 4; F2 = *opstack
-				switch ( ci->op ) {
-					case OP_ADDF: emit( PPC_FADDS( sx[0], sx[2], sx[1] ) ); break;
-					case OP_SUBF: emit( PPC_FSUBS( sx[0], sx[2], sx[1] ) ); break;
-					case OP_MULF: emit( PPC_FMULS( sx[0], sx[2], sx[1] ) ); break;
-					case OP_DIVF: emit( PPC_FDIVS( sx[0], sx[2], sx[1] ) ); break;
-				}
-				if ( sx[1] != sx[0] ) {
-					unmask_sx( sx[1] );
-				}
-				unmask_sx( sx[2] );
-				store_sx_opstack( sx[0] ); // *opStack = F0
+				MAYBE_EMIT_CONST();
+				in( iFADDS, fSECOND, fSECOND, fFIRST );
+				fpr_pos--;
 				break;
 
-			// ---- Type conversion ----
+			case OP_SUBF:
+				MAYBE_EMIT_CONST();
+				in( iFSUBS, fSECOND, fSECOND, fFIRST );
+				fpr_pos--;
+				break;
+
+			case OP_DIVF:
+				MAYBE_EMIT_CONST();
+				in( iFDIVS, fSECOND, fSECOND, fFIRST );
+				fpr_pos--;
+				break;
+
+			case OP_MULF:
+				MAYBE_EMIT_CONST();
+				in( iFMULS, fSECOND, fSECOND, fFIRST );
+				fpr_pos--;
+				break;
+
 			case OP_CVIF:
-				// Convert integer to float
-				sx[0] = alloc_sx( F0 );	// f0 - destination register
-				rx[0] = load_rx_opstack( R3 | RCONST );			// r3 = *opstack
-#if USE_ISA_2_07
-				// ISA 2.07 (POWER8): use mtvsrwa to move GPR directly to VSR,
-				// avoiding the memory round-trip through the stack scratch area.
-				// mtvsrwa sign-extends the 32-bit GPR value to 64-bit in the VSR.
-				emit( PPC_MTVSRWA( sx[0], rx[0]) );     // F0(VSR) = sign-extend(R3)
-				emit( PPC_FCFIDS( sx[0], sx[0] ) );     // F0 = convert int64 -> float
-#else
-				rx[1] = alloc_rx( R4 | TEMP );
-				emit( PPC_EXTSW( rx[1], rx[0] ) );				// sign-extend (r3) to 64-bit (r4)
-				emit( PPC_STD( rx[1], ENTER_SCRATCH, SP ) );	// store int64 (r4) to stack scratch
-				emit( PPC_LFD( sx[0], ENTER_SCRATCH, SP ) );	// load as double (reinterpret int64 bits)
-				emit( PPC_FCFIDS( sx[0], sx[0] ) );				// convert int64 -> float single
-				unmask_rx( rx[1] );
-#endif
-				unmask_rx( rx[0] );
-				store_sx_opstack( sx[0] );						// *opstack = f0
+				MAYBE_EMIT_CONST();
+				fpr_pos++;
+				in( iXORIS, rFIRST, rFIRST, 0x8000 );
+				in( iLIS, r0, 0x4330 );
+				in( iSTW, rFIRST, stack_temp + 4, r1 );
+				in( iSTW, r0, stack_temp, r1 );
+				in( iLFS, fTMP, VM_Data_Offset( floatBase ), rVMDATA );
+				in( iLFD, fFIRST, stack_temp, r1 );
+				in( iFSUB, fFIRST, fFIRST, fTMP );
+				in( iFRSP, fFIRST, fFIRST );
+				gpr_pos--;
 				break;
 
 			case OP_CVFI:
-				rx[0] = alloc_rx( R3 );
-				sx[0] = load_sx_opstack( F0 | RCONST );		// f0 = *opstack
-#if USE_ISA_2_07
-				// ISA 2.07 (POWER8): use xscvdpsxws + mfvsrwz to avoid memory round-trip.
-				// This also eliminates the BE/LE offset difference since there is no
-				// intermediate memory store.
-				sx[1] = alloc_sx( F1 | TEMP );				// f0 = *opstack
-				unmask_sx( sx[1] );
-				emit( PPC_XSCVDPSXWS( sx[1], sx[0] ) );     // convert double -> signed int32 in VSR
-				emit( PPC_MFVSRWZ( rx[0], sx[1] ) );		// move low 32 bits of VSR -> GPR
-#else  // !USE_ISA_2_07
-				// Fallback: memory round-trip via stack scratch area
-				sx[1] = alloc_sx( F1 | TEMP );		 			// allocate scratch
-				emit( PPC_FCTIWZ( sx[1], sx[0] ) );             // convert to int32 (in FPR)
-				emit( PPC_STFD( sx[1], ENTER_SCRATCH, SP ) );	// store doubleword to scratch
-				// fctiwz places the 32-bit int in the low-order word of the doubleword.
-				// On little-endian, the low-order word is at the base address (offset+0).
-				// On big-endian, the low-order word is at offset+4.
-				unmask_sx( sx[1] );
-#ifdef PPC64_ELFv1
-				emit( PPC_LWZ( rx[0], ENTER_SCRATCH + 4, SP ) );	// load int32 (BE: offset+4)
+				MAYBE_EMIT_CONST();
+				gpr_pos++;
+				in( iFCTIWZ, fFIRST, fFIRST );
+				in( iSTFD, fFIRST, stack_temp, r1 );
+				in( iLWZ, rFIRST, stack_temp + 4, r1 );
+				fpr_pos--;
+				break;
+		}
+
+		i_const = NULL;
+
+		if ( i_now->op != OP_CONST ) {
+			// emit the instructions if it isn't OP_CONST
+			emitEnd();
+		} else {
+			// mark in what register the value should be saved
+			if ( RET_INT )
+				i_now->regPos = ++gpr_pos;
+			else
+				i_now->regPos = ++fpr_pos;
+
+#if OPTIMIZE_HOLE
+			i_const = i_now;
 #else
-				emit( PPC_LWZ( rx[0], ENTER_SCRATCH, SP ) );		// load int32 (LE: offset+0)
+			PPC_EmitConst( i_now );
 #endif
-#endif // !USE_ISA_2_07
-				unmask_sx( sx[0] );
-				store_rx_opstack( rx[0] );							// *opstack = r3
-				break;
-
-			default:
-				Com_Error( ERR_DROP, "VM: bad opcode %02x at instruction %i", ci->op, ip - 1 );
-				break;
-
-		} // switch ( ci->op )
-	} // while ip
-
-	flush_opstack();
-
-	if ( jumpSizeChanged != 0 ) {
-		// in case if there were no proc/leave
-		pass = PASS_EXPAND;
-		goto __recompile;
-	}
-
-#ifdef FUNC_ALIGN
-	emitAlign( FUNC_ALIGN );
-#endif
-
-	// Emit helper functions
-	emitCallFunc( vm );
-
-#ifdef FUNC_ALIGN
-	emitAlign( FUNC_ALIGN );
-#endif
-
-	funcOffset[ FUNC_BCPY ] = compiledOfs;
-	emitBlockCopyFunc( vm );
-
-	funcOffset[ FUNC_BADJ ] = compiledOfs;
-	emitFuncEntry( BadJump );
-
-	funcOffset[ FUNC_OUTJ ] = compiledOfs;
-	emitFuncEntry( OutJump );
-
-	funcOffset[ FUNC_OSOF ] = compiledOfs;
-	emitFuncEntry( ErrBadOpStack );
-
-	funcOffset[ FUNC_PSOF ] = compiledOfs;
-	emitFuncEntry( ErrBadProgramStack );
-
-#ifndef NDEBUG
-	funcOffset[ FUNC_HIBITSET ] = compiledOfs;
-	emitFuncEntry( ErrHighBitsSet );
-#endif
-
-	} // pass
-
-	if ( vm->codeBase.ptr == NULL ) {
-		uint32_t allocSize = compiledOfs;
-
-		vm->codeBase.ptr = mmap( NULL, allocSize, PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0 );
-		if ( vm->codeBase.ptr == MAP_FAILED ) {
-			VM_FreeBuffers();
-			Com_Printf( S_COLOR_WARNING "%s(%s): mmap failed\n", __func__, vm->name );
-			return qfalse;
 		}
-
-		vm->codeLength = allocSize;
-		vm->codeSize = compiledOfs;
-		code = (uint32_t*)vm->codeBase.ptr;
-		pass = NUM_PASSES - 1;  // repeat last pass
-		goto __recompile;
 	}
+	if ( i_const )
+		DIE( "left (unused) OP_CONST" );
 
-	// Offset all instruction pointers for the final code location
-	for ( i = 0; i < header->instructionCount; i++ ) {
-		if ( !inst[i].jused ) {
-			vm->instructionPointers[ i ] = (intptr_t)BadJump;
-			continue;
+	{
+		// free opcode information, don't free first dummy one
+		source_instruction_t *i_next = i_first->next;
+		while ( i_next ) {
+			i_now = i_next;
+			i_next = i_now->next;
+			PPC_Free( i_now );
 		}
-		vm->instructionPointers[ i ] += (intptr_t)vm->codeBase.ptr;
 	}
-
-	VM_FreeBuffers();
-
-	if ( mprotect( vm->codeBase.ptr, vm->codeLength, PROT_READ | PROT_EXEC ) ) {
-		VM_Destroy_Compiled( vm );
-		Com_Printf( S_COLOR_WARNING "%s(%s): mprotect failed\n", __func__, vm->name );
-		return qfalse;
-	}
-
-	// Synchronize instruction cache
-	__builtin___clear_cache( vm->codeBase.ptr, vm->codeBase.ptr + vm->codeLength );
-
-	vm->destroy = VM_Destroy_Compiled;
-
-	Com_Printf( "VM file %s compiled to %i bytes of code (dataMask=0x%x stackBottom=%d programStack=%d)\n",
-		vm->name, vm->codeLength, vm->dataMask, vm->stackBottom, vm->programStack );
-
-	return qtrue;
 }
 
 
-// =========================================================================
-// VM_CallCompiled
-// =========================================================================
-
-int32_t VM_CallCompiled( vm_t *vm, int nargs, int32_t *args )
+/*
+ * check which jumps are short enough to use signed 16bit immediate branch
+ */
+static void
+PPC_ShrinkJumps( void )
 {
-	int32_t		opStack[ MAX_OPSTACK_SIZE ];
-	int32_t		stackOnEntry;
-	int32_t		*image;
-	int			i;
+	symbolic_jump_t *sj_now = sj_first;
+	while ( (sj_now = sj_now->nextJump) ) {
+		if ( sj_now->bo == branchAlways )
+			// non-conditional branch has 26bit immediate
+			sj_now->parent->length = 1;
 
-	// we might be called recursively, so this might not be the very top
-	stackOnEntry = vm->programStack;
+		else {
+			dest_instruction_t *di = di_pointers[ sj_now->jump_to ];
+			dest_instruction_t *ji = sj_now->parent;
+			long int jump_length = 0;
+			if ( ! di )
+				DIE( "No instruction to jump to" );
+			if ( ji->count > di->count ) {
+				do {
+					jump_length += di->length;
+				} while ( ( di = di->next ) != ji );
+			} else {
+				jump_length = 1;
+				while ( ( ji = ji->next ) != di )
+					jump_length += ji->length;
+			}
+			if ( jump_length < 0x2000 )
+				// jump is short, use normal instruction
+				sj_now->parent->length = 1;
+		}
+	}
+}
 
-	vm->programStack -= ( MAX_VMMAIN_CALL_ARGS + 2 ) * sizeof( int32_t );
+/*
+ * puts all the data in one place, it consists of many different tasks
+ */
+static void
+PPC_ComputeCode( vm_t *vm )
+{
+	dest_instruction_t *di_now = di_first;
 
-	// set up the stack frame
-	image = (int32_t*)( vm->dataBase + vm->programStack );
-	for ( i = 0; i < nargs; i++ ) {
-		image[ i + 2 ] = args[ i ];
+	unsigned long int codeInstructions = 0;
+	// count total instruciton number
+	while ( (di_now = di_now->next ) )
+		codeInstructions += di_now->length;
+
+	size_t codeLength = sizeof( vm_data_t )
+		+ sizeof( unsigned int ) * data_acc
+		+ sizeof( ppc_instruction_t ) * codeInstructions;
+
+	// get the memory for the generated code, smarter ppcs need the
+	// mem to be marked as executable (whill change later)
+	unsigned char *dataAndCode = mmap( NULL, codeLength,
+		PROT_READ|PROT_WRITE, MAP_SHARED|MAP_ANONYMOUS, -1, 0 );
+
+	if (dataAndCode == MAP_FAILED)
+		DIE( "Not enough memory" );
+
+	ppc_instruction_t *codeNow, *codeBegin;
+	codeNow = codeBegin = (ppc_instruction_t *)( dataAndCode + VM_Data_Offset( data[ data_acc ] ) );
+
+	ppc_instruction_t nop = IN( iNOP );
+
+	// copy instructions to the destination
+	// fills the jump instructions with nops
+	// saves pointers of all instructions
+	di_now = di_first;
+	while ( (di_now = di_now->next ) ) {
+		unsigned long int i_count = di_now->i_count;
+		if ( i_count != FALSE_ICOUNT ) {
+			if ( ! di_pointers[ i_count ] )
+				di_pointers[ i_count ] = (void *) codeNow;
+		}
+
+		if ( di_now->jump == NULL ) {
+			memcpy( codeNow, &(di_now->code[0]), di_now->length * sizeof( ppc_instruction_t ) );
+			codeNow += di_now->length;
+		} else {
+			long int i;
+			symbolic_jump_t *sj;
+			for ( i = 0; i < di_now->length; i++ )
+				codeNow[ i ] = nop;
+			codeNow += di_now->length;
+
+			sj = di_now->jump;
+			// save position of jumping instruction
+			sj->parent = (void *)(codeNow - 1);
+		}
 	}
 
-#ifdef DEBUG_VM
-	opStack[0] = 0xDEADC0DE;
-#endif
-	opStack[1] = 0;
+	// compute the jumps and write corresponding instructions
+	symbolic_jump_t *sj_now = sj_first;
+	while ( (sj_now = sj_now->nextJump ) ) {
+		ppc_instruction_t *jumpFrom = (void *) sj_now->parent;
+		ppc_instruction_t *jumpTo = (void *) di_pointers[ sj_now->jump_to ];
+		signed long int jumpLength = jumpTo - jumpFrom;
 
-	vm->opStack = opStack;
-	vm->opStackTop = opStack + ARRAY_LEN( opStack ) - 1;
+		// if jump is short, just write it
+		if ( jumpLength >= - 8192 && jumpLength < 8192 ) {
+			powerpc_iname_t branchConditional = sj_now->ext & branchExtLink ? iBCL : iBC;
+			*jumpFrom = IN( branchConditional, sj_now->bo, sj_now->bi, jumpLength * 4 );
+			continue;
+		}
 
-#ifdef PPC64_ELFv1
-	// ELFv1: vm->codeBase.ptr is raw code, not a function descriptor.
-	// Use inline asm to branch directly to JIT code, bypassing the
-	// ELFv1 function descriptor mechanism which expects a descriptor
-	// at the target address rather than raw code.
-	{
-		register void *entry = vm->codeBase.ptr;
-		__asm__ __volatile__ (
-			"std  2, 40(1)\n\t"  // save TOC (R2) to standard TOC save slot
-			"mtctr %0\n\t"       // load JIT entry into CTR
-			"bctrl\n\t"          // branch to JIT code
-			"ld   2, 40(1)\n\t"  // restore TOC after return
-			:
-			: "r" (entry)
-			: "ctr", "lr", "cr0", "cr1", "cr5", "cr6", "cr7",
-			  "r0", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12",
-			  "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7",
-			  "fr8", "fr9", "fr10", "fr11", "fr12", "fr13",
-			  "memory"
-		);
+		// jump isn't short so write it as two instructions
+		//
+		// the letter one is a non-conditional branch instruction which
+		// accepts immediate values big enough (26 bits)
+		*jumpFrom = IN( (sj_now->ext & branchExtLink ? iBL : iB), jumpLength * 4 );
+		if ( sj_now->bo == branchAlways )
+			continue;
+
+		// there should have been additional space prepared for this case
+		if ( jumpFrom[ -1 ] != nop )
+			DIE( "additional space for long jump not prepared" );
+
+		// invert instruction condition
+		long int bo = 0;
+		switch ( sj_now->bo ) {
+			case branchTrue:
+				bo = branchFalse;
+				break;
+			case branchFalse:
+				bo = branchTrue;
+				break;
+			default:
+				DIE( "unrecognized branch type" );
+				break;
+		}
+
+		// the former instruction is an inverted conditional branch which
+		// jumps over the non-conditional one
+		jumpFrom[ -1 ] = IN( iBC, bo, sj_now->bi, +2*4 );
 	}
+
+	vm->codeBase = dataAndCode;
+	vm->codeLength = codeLength;
+
+	vm_data_t *data = (vm_data_t *)dataAndCode;
+
+#if ELF64
+	// prepare Official Procedure Descriptor for the generated code
+	// and retrieve real function pointer for helper functions
+
+	opd_t *ac = (void *)VM_AsmCall, *bc = (void *)VM_BlockCopy;
+	data->opd.function = codeBegin;
+	// trick it into using the same TOC
+	// this way we won't have to switch TOC before calling AsmCall or BlockCopy
+	data->opd.toc = ac->toc;
+	data->opd.env = ac->env;
+
+	data->AsmCall = ac->function;
+	data->BlockCopy = bc->function;
 #else
-	vm->codeBase.func(); // go into generated code
+	data->AsmCall = VM_AsmCall;
+	data->BlockCopy = VM_BlockCopy;
 #endif
 
-#ifdef DEBUG_VM
-	if ( opStack[0] != 0xDEADC0DE ) {
-		Com_Error( ERR_DROP, "%s(%s): opStack corrupted in compiled code", __func__, vm->name );
+	data->dataMask = vm->dataMask;
+	data->iPointers = (ppc_instruction_t *)vm->instructionPointers;
+	data->dataLength = VM_Data_Offset( data[ data_acc ] );
+	data->codeLength = ( codeNow - codeBegin ) * sizeof( ppc_instruction_t );
+	data->floatBase = 0x59800004;
+
+
+	/* write dynamic data (float constants) */
+	{
+		local_data_t *d_next, *d_now = data_first;
+		long int accumulated = 0;
+
+		do {
+			long int i;
+			for ( i = 0; i < d_now->count; i++ )
+				data->data[ accumulated + i ] = d_now->data[ i ];
+
+			accumulated += d_now->count;
+			d_next = d_now->next;
+			PPC_Free( d_now );
+
+			if ( !d_next )
+				break;
+			d_now = d_next;
+		} while (1);
+		data_first = NULL;
 	}
 
-	if ( vm->programStack != (int32_t)( stackOnEntry - ( MAX_VMMAIN_CALL_ARGS + 2 ) * sizeof( int32_t ) ) ) {
-		Com_Error( ERR_DROP, "%s(%s): programStack corrupted in compiled code", __func__, vm->name );
+	/* free most of the compilation memory */
+	{
+		di_now = di_first->next;
+		PPC_Free( di_first );
+		PPC_Free( sj_first );
+
+		while ( di_now ) {
+			di_first = di_now->next;
+			if ( di_now->jump )
+				PPC_Free( di_now->jump );
+			PPC_Free( di_now );
+			di_now = di_first;
+		}
+	}
+}
+
+static void
+VM_Destroy_Compiled( vm_t *self )
+{
+	if ( self->codeBase ) {
+		if ( munmap( self->codeBase, self->codeLength ) )
+			Com_Printf( S_COLOR_RED "Memory unmap failed, possible memory leak\n" );
+	}
+	self->codeBase = NULL;
+}
+
+void
+VM_Compile( vm_t *vm, vmHeader_t *header )
+{
+	long int pc = 0;
+	unsigned long int i_count;
+	char* code;
+	struct timeval tvstart = {0, 0};
+	source_instruction_t *i_first /* dummy */, *i_last = NULL, *i_now;
+
+	vm->compiled = qfalse;
+
+	gettimeofday(&tvstart, NULL);
+
+	PPC_MakeFastMask( vm->dataMask );
+
+	i_first = PPC_Malloc( sizeof( source_instruction_t ) );
+	i_first->next = NULL;
+
+	// realloc instructionPointers with correct size
+	// use Z_Malloc so vm.c will be able to free the memory
+	if ( sizeof( void * ) != sizeof( int ) ) {
+		Z_Free( vm->instructionPointers );
+		vm->instructionPointers = Z_Malloc( header->instructionCount * sizeof( void * ) );
+	}
+	di_pointers = (void *)vm->instructionPointers;
+	memset( di_pointers, 0, header->instructionCount * sizeof( void * ) );
+
+
+	PPC_CompileInit();
+
+	/*
+	 * read the input program
+	 * divide it into functions and send each function to compiler
+	 */
+	code = (char *)header + header->codeOffset;
+	for ( i_count = 0; i_count < header->instructionCount; ++i_count )
+	{
+		unsigned char op = code[ pc++ ];
+
+		if ( op == OP_ENTER ) {
+			if ( i_first->next )
+				VM_CompileFunction( i_first );
+			i_first->next = NULL;
+			i_last = i_first;
+		}
+
+		i_now = PPC_Malloc( sizeof( source_instruction_t ) );
+		i_now->op = op;
+		i_now->i_count = i_count;
+		i_now->arg.i = 0;
+		i_now->regA1 = 0;
+		i_now->regA2 = 0;
+		i_now->regR = 0;
+		i_now->regPos = 0;
+		i_now->next = NULL;
+
+		if ( vm_opInfo[op] & opImm4 ) {
+			union {
+				unsigned char b[4];
+				unsigned int i;
+			} c = { { code[ pc + 3 ], code[ pc + 2 ], code[ pc + 1 ], code[ pc + 0 ] }, };
+
+			i_now->arg.i = c.i;
+			pc += 4;
+		} else if ( vm_opInfo[op] & opImm1 ) {
+			i_now->arg.b = code[ pc++ ];
+		}
+
+		i_last->next = i_now;
+		i_last = i_now;
+	}
+	VM_CompileFunction( i_first );
+	PPC_Free( i_first );
+
+	PPC_ShrinkJumps();
+	memset( di_pointers, 0, header->instructionCount * sizeof( void * ) );
+	PPC_ComputeCode( vm );
+
+	/* check for uninitialized pointers */
+#ifdef DEBUG_VM
+	long int i;
+	for ( i = 0; i < header->instructionCount; i++ )
+		if ( di_pointers[ i ] == 0 )
+			Com_Printf( S_COLOR_RED "Pointer %ld not initialized !\n", i );
+#endif
+
+	/* mark memory as executable and not writeable */
+	if ( mprotect( vm->codeBase, vm->codeLength, PROT_READ|PROT_EXEC ) ) {
+
+		// it has failed, make sure memory is unmapped before throwing the error
+		VM_Destroy_Compiled( vm );
+		DIE( "mprotect failed" );
+	}
+
+	vm->destroy = VM_Destroy_Compiled;
+	vm->compiled = qtrue;
+
+	{
+		struct timeval tvdone = {0, 0};
+		struct timeval dur = {0, 0};
+		Com_Printf( "VM file %s compiled to %i bytes of code (%p - %p)\n",
+			vm->name, vm->codeLength, vm->codeBase, vm->codeBase+vm->codeLength );
+
+		gettimeofday(&tvdone, NULL);
+		timersub(&tvdone, &tvstart, &dur);
+		Com_Printf( "compilation took %lu.%06lu seconds\n",
+			(long unsigned int)dur.tv_sec, (long unsigned int)dur.tv_usec );
+	}
+}
+
+int
+VM_CallCompiled( vm_t *vm, int *args )
+{
+	int retVal;
+	int *argPointer;
+
+	vm_data_t *vm_dataAndCode = (void *)( vm->codeBase );
+	int programStack = vm->programStack;
+	int stackOnEntry = programStack;
+
+	byte *image = vm->dataBase;
+
+	currentVM = vm;
+
+	vm->currentlyInterpreting = qtrue;
+
+	programStack -= ( 8 + 4 * MAX_VMMAIN_ARGS );
+	argPointer = (int *)&image[ programStack + 8 ];
+	memcpy( argPointer, args, 4 * MAX_VMMAIN_ARGS );
+	argPointer[ -1 ] = 0;
+	argPointer[ -2 ] = -1;
+
+#ifdef VM_TIMES
+	struct tms start_time, stop_time;
+	clock_t time_diff;
+
+	times( &start_time );
+	time_outside_vm = 0;
+#endif
+
+	/* call generated code */
+	{
+		int ( *entry )( void *, int, void * );
+#ifdef __PPC64__
+		entry = (void *)&(vm_dataAndCode->opd);
+#else
+		entry = (void *)(vm->codeBase + vm_dataAndCode->dataLength);
+#endif
+		retVal = entry( vm->codeBase, programStack, vm->dataBase );
+	}
+
+#ifdef VM_TIMES
+	times( &stop_time );
+	time_diff = stop_time.tms_utime - start_time.tms_utime;
+	time_total_vm += time_diff - time_outside_vm;
+	if ( time_diff > 100 ) {
+		printf( "App clock: %ld, vm total: %ld, vm this: %ld, vm real: %ld, vm out: %ld\n"
+			"Inside VM %f%% of app time\n",
+			stop_time.tms_utime,
+			time_total_vm,
+			time_diff,
+			time_diff - time_outside_vm,
+			time_outside_vm,
+			(double)100 * time_total_vm / stop_time.tms_utime );
 	}
 #endif
 
 	vm->programStack = stackOnEntry;
+	vm->currentlyInterpreting = qfalse;
 
-	return opStack[1];
+	return retVal;
 }

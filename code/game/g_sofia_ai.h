@@ -9,5 +9,6 @@ qboolean G_SofiaAI_HasFriendlyInLineOfFire( gentity_t *attacker, vec3_t start, v
 void G_SofiaAI_QueueRadioAlert( int entNum, vec3_t pos );
 void G_SofiaAI_OnDamaged( gentity_t *victim, gentity_t *attacker );
 void G_SofiaAI_Tick( void );
+void G_SofiaAI_ApplyMoveInput( int entityNum, vec3_t dir, float *speed );
 
 #endif

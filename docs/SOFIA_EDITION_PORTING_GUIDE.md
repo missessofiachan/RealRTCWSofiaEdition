@@ -45,6 +45,9 @@ Each feature lives strictly in the engine layer that owns its authority, minimiz
 | `cg_players.c` | `CG_RunLerpFrame`, `CG_RunLerpFrameRate`, `CG_SetLerpFrameAnimationRate` | `SofiaAnim_SmoothBacklerp()`, `CG_SofiaMinTransitionTime()` | Applies Hermite/Perlin easing and `75ms` non-firing pose blend floor | 
 | `cg_weapons.c` | `CG_RunLerpFrame` | `SofiaAnim_SmoothBacklerp()` | Smooths first-person viewmodel animation transitions | 
 | `cl_input.c` / `cl_main.c` | `CL_MouseMove`, `CL_ReadyToSendPacket` | `cl_sofia_subtick` hooks | Bypasses mouse smoothing and flushes attack rising-edge packets immediately | 
+| `sdl_input.c` | `IN_ProcessEvents` | Fractional mouse coalescing | Accumulates `SDL_EVENT_MOUSE_MOTION` float deltas across the event batch and preserves sub-pixel remainders |
+| `common.c` | `Com_Frame` | `Com_SofiaPaceFrame()` (`com_sofiaFramePacing`) | Hybrid `CLOCK_MONOTONIC` + `nanosleep` + `1.5ms` spin-wait tail for jitter-free `com_maxfps` |
+| `ai_cast_think.c` | `AICast_UpdateInput` | `G_SofiaAI_ApplyMoveInput()` | Drives AI dodges, backpedals, bounding, and flanks through `Pmove` so real leg animations play without sliding |
 
 ### Centralized CVar Reference
 

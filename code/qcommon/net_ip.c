@@ -26,7 +26,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifdef _WIN32
 #	include <winsock2.h>
 #	include <ws2tcpip.h>
-#	include <iphlpapi.h>
 #	if WINVER < 0x501
 #		ifdef __MINGW32__
 			// wspiapi.h isn't available on MinGW, so if it's
@@ -36,16 +35,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #		else
 #			include <wspiapi.h>
 #		endif
-#	else // WINVER >= 0x501
-
-#if	1	// Windows2000 compatibility 
-#		include <ws2tcpip.h>
-#		include <wspiapi.h>
-#else
+#	else
 #		include <ws2spi.h>
-#endif	
-
-#endif // WINVER >= 0x501
+#	endif
 
 typedef int socklen_t;
 #	ifdef ADDRESS_FAMILY
@@ -54,22 +46,17 @@ typedef int socklen_t;
 typedef unsigned short sa_family_t;
 #	endif
 
-#	undef EAGAIN
-#	undef EADDRNOTAVAIL
-#	undef EAFNOSUPPORT
-#	undef ECONNRESET
-
-#	define EAGAIN			WSAEWOULDBLOCK
+#	define EAGAIN					WSAEWOULDBLOCK
 #	define EADDRNOTAVAIL	WSAEADDRNOTAVAIL
 #	define EAFNOSUPPORT		WSAEAFNOSUPPORT
-#	define ECONNRESET		WSAECONNRESET
+#	define ECONNRESET			WSAECONNRESET
 typedef u_long	ioctlarg_t;
 #	define socketError		WSAGetLastError( )
 
 static WSADATA	winsockdata;
 static qboolean	winsockInitialized = qfalse;
 
-#else // !_WIN32
+#else
 
 #	if MAC_OS_X_VERSION_MIN_REQUIRED == 1020
 		// needed for socklen_t on OSX 10.2
@@ -104,58 +91,6 @@ typedef int	ioctlarg_t;
 
 #endif
 
-typedef union {
-	struct sockaddr_in v4;
-	struct sockaddr_in6 v6;
-	struct sockaddr_storage ss;
-} sockaddr_t;
-
-#pragma pack(push,1)
-typedef struct socks5_request_s {
-	uint8_t version;
-	uint8_t command;
-	uint8_t reserved;
-	uint8_t addrtype;
-	union {
-		struct {
-			struct in_addr addr;
-			uint16_t port;
-		} v4;
-#ifdef USE_IPV6
-		struct {
-			struct in6_addr addr;
-			uint16_t port;
-		} v6;
-#endif
-		byte buffer[64];
-	} u;
-} socks5_request_t;
-
-typedef union socks5_udp_request_s {
-	struct {
-		uint8_t reserved[2];
-		uint8_t fragnum;
-		uint8_t addrtype;
-		union {
-			struct {
-				struct in_addr addr;
-				uint16_t port;
-				char data[2000];
-			} v4;
-#ifdef USE_IPV6
-			struct {
-				struct in6_addr addr;
-				uint16_t port;
-				char data[2000];
-			} v6;
-#endif
-		} u;
-	} s;
-	char buf[1];
-} socks5_udp_request_t;
-#pragma pack(pop)
-
-
 static qboolean usingSocks = qfalse;
 static int networkingEnabled = 0;
 
@@ -168,29 +103,25 @@ static cvar_t	*net_socksUsername;
 static cvar_t	*net_socksPassword;
 
 static cvar_t	*net_ip;
-static cvar_t	*net_port;
-#ifdef USE_IPV6
 static cvar_t	*net_ip6;
+static cvar_t	*net_port;
 static cvar_t	*net_port6;
 static cvar_t	*net_mcast6addr;
 static cvar_t	*net_mcast6iface;
-#endif
+
 static cvar_t	*net_dropsim;
 
-static sockaddr_t socksRelayAddr;
+static struct sockaddr	socksRelayAddr;
 
 static SOCKET	ip_socket = INVALID_SOCKET;
-static SOCKET	socks_socket = INVALID_SOCKET;
-
-#ifdef USE_IPV6
 static SOCKET	ip6_socket = INVALID_SOCKET;
+static SOCKET	socks_socket = INVALID_SOCKET;
 static SOCKET	multicast6_socket = INVALID_SOCKET;
 
 // Keep track of currently joined multicast group.
 static struct ipv6_mreq curgroup;
 // And the currently bound address.
 static struct sockaddr_in6 boundto;
-#endif
 
 #ifndef IF_NAMESIZE
   #define IF_NAMESIZE 16
@@ -207,14 +138,13 @@ typedef struct
 	
 	netadrtype_t type;
 	sa_family_t family;
-	sockaddr_t addr;
-	sockaddr_t netmask;
+	struct sockaddr_storage addr;
+	struct sockaddr_storage netmask;
 } nip_localaddr_t;
 
 static nip_localaddr_t localIP[MAX_IPS];
 static int numIP;
 
-static void	NET_Restart_f( void );
 
 //=============================================================================
 
@@ -224,7 +154,7 @@ static void	NET_Restart_f( void );
 NET_ErrorString
 ====================
 */
-static char *NET_ErrorString( void ) {
+char *NET_ErrorString( void ) {
 #ifdef _WIN32
 	//FIXME: replace with FormatMessage?
 	switch( socketError ) {
@@ -253,7 +183,7 @@ static char *NET_ErrorString( void ) {
 		case WSAENETDOWN: return "WSAENETDOWN";
 		case WSAENETUNREACH: return "WSAENETUNREACH";
 		case WSAENETRESET: return "WSAENETRESET";
-		case WSAECONNABORTED: return "WSWSAECONNABORTED";
+		case WSAECONNABORTED: return "WSWSAECONNABORTEDAEINTR";
 		case WSAECONNRESET: return "WSAECONNRESET";
 		case WSAENOBUFS: return "WSAENOBUFS";
 		case WSAEISCONN: return "WSAEISCONN";
@@ -279,63 +209,53 @@ static char *NET_ErrorString( void ) {
 #endif
 }
 
-
-static void NetadrToSockadr( const netadr_t *a, sockaddr_t *s ) {
-	switch ( a->type ) {
-		case NA_BROADCAST:
-			s->v4.sin_family = AF_INET;
-			s->v4.sin_port = a->port;
-			s->v4.sin_addr.s_addr = INADDR_BROADCAST;
-			break;
-		case NA_IP:
-			s->v4.sin_family = AF_INET;
-			memcpy( &s->v4.sin_addr.s_addr, a->ipv._4, sizeof( s->v4.sin_addr.s_addr ) );
-			s->v4.sin_port = a->port;
-			break;
-#ifdef USE_IPV6
-		case NA_IP6:
-			s->v6.sin6_family = AF_INET6;
-			memcpy( &s->v6.sin6_addr, a->ipv._6, sizeof( s->v6.sin6_addr ) );
-			s->v6.sin6_port = a->port;
-			s->v6.sin6_scope_id = a->scope_id;
-			break;
-		case NA_MULTICAST6:
-			s->v6.sin6_family = AF_INET6;
-			s->v6.sin6_addr = curgroup.ipv6mr_multiaddr;
-			s->v6.sin6_port = a->port;
-			break;
-#endif
-		default:
-			s->v4.sin_family = AF_UNSPEC;
-			s->v4.sin_port = 0;
-			s->v4.sin_addr.s_addr = INADDR_ANY;
-			break;
+static void NetadrToSockadr( netadr_t *a, struct sockaddr *s ) {
+	if( a->type == NA_BROADCAST ) {
+		((struct sockaddr_in *)s)->sin_family = AF_INET;
+		((struct sockaddr_in *)s)->sin_port = a->port;
+		((struct sockaddr_in *)s)->sin_addr.s_addr = INADDR_BROADCAST;
 	}
-}
-
-
-static void SockadrToNetadr( const sockaddr_t *s, netadr_t *a ) {
-	if ( s->ss.ss_family == AF_INET ) {
-		a->type = NA_IP;
-		memcpy( a->ipv._4, &s->v4.sin_addr.s_addr, sizeof( a->ipv._4 ) );
-		a->port = s->v4.sin_port;
+	else if( a->type == NA_IP ) {
+		((struct sockaddr_in *)s)->sin_family = AF_INET;
+		((struct sockaddr_in *)s)->sin_addr.s_addr = *(int *)&a->ip;
+		((struct sockaddr_in *)s)->sin_port = a->port;
 	}
-#ifdef USE_IPV6
-	else if ( s->ss.ss_family == AF_INET6 ) {
-		a->type = NA_IP6;
-		memcpy( a->ipv._6, &s->v6.sin6_addr, sizeof( a->ipv._6 ) );
-		a->port = s->v6.sin6_port;
-		a->scope_id = (uint32_t)s->v6.sin6_scope_id;
+	else if( a->type == NA_IP6 ) {
+		((struct sockaddr_in6 *)s)->sin6_family = AF_INET6;
+		((struct sockaddr_in6 *)s)->sin6_addr = * ((struct in6_addr *) &a->ip6);
+		((struct sockaddr_in6 *)s)->sin6_port = a->port;
+		((struct sockaddr_in6 *)s)->sin6_scope_id = a->scope_id;
 	}
-#endif
-}
-
-
-static const struct addrinfo *SearchAddrInfo( const struct addrinfo *hints, sa_family_t family )
-{
-	while ( hints )
+	else if(a->type == NA_MULTICAST6)
 	{
-		if ( hints->ai_family == family )
+		((struct sockaddr_in6 *)s)->sin6_family = AF_INET6;
+		((struct sockaddr_in6 *)s)->sin6_addr = curgroup.ipv6mr_multiaddr;
+		((struct sockaddr_in6 *)s)->sin6_port = a->port;
+	}
+}
+
+
+static void SockadrToNetadr( struct sockaddr *s, netadr_t *a ) {
+	if (s->sa_family == AF_INET) {
+		a->type = NA_IP;
+		*(int *)&a->ip = ((struct sockaddr_in *)s)->sin_addr.s_addr;
+		a->port = ((struct sockaddr_in *)s)->sin_port;
+	}
+	else if(s->sa_family == AF_INET6)
+	{
+		a->type = NA_IP6;
+		memcpy(a->ip6, &((struct sockaddr_in6 *)s)->sin6_addr, sizeof(a->ip6));
+		a->port = ((struct sockaddr_in6 *)s)->sin6_port;
+		a->scope_id = ((struct sockaddr_in6 *)s)->sin6_scope_id;
+	}
+}
+
+
+static struct addrinfo *SearchAddrInfo(struct addrinfo *hints, sa_family_t family)
+{
+	while(hints)
+	{
+		if(hints->ai_family == family)
 			return hints;
 
 		hints = hints->ai_next;
@@ -344,119 +264,92 @@ static const struct addrinfo *SearchAddrInfo( const struct addrinfo *hints, sa_f
 	return NULL;
 }
 
-
-/*
-=============
-gai_error_str
-
-wrapper over gai_strerror() to describe common error code(s)
-because in-game console can't properly render non-ascii characters
-on systems with locales other than US/UK
-=============
-*/
-static const char *gai_error_str( int ecode )
-{
-	switch ( ecode )
-	{
-		case EAI_NONAME:
-			return "Unknown host.";
-		default:
-			return gai_strerror( ecode );
-	}
-}
-
-
 /*
 =============
 Sys_StringToSockaddr
 =============
 */
-static qboolean Sys_StringToSockaddr( const char *s, sockaddr_t *sadr, int sadr_len, sa_family_t family, int type )
+static qboolean Sys_StringToSockaddr(const char *s, struct sockaddr *sadr, int sadr_len, sa_family_t family)
 {
-	struct addrinfo hint;
+	struct addrinfo hints;
 	struct addrinfo *res = NULL;
+	struct addrinfo *search = NULL;
+	struct addrinfo *hintsp;
 	int retval;
+	
+	memset(sadr, '\0', sizeof(*sadr));
+	memset(&hints, '\0', sizeof(hints));
 
-	memset( sadr, 0x0, sadr_len );
-	memset( &hint, 0x0, sizeof( hint ) );
+	hintsp = &hints;
+	hintsp->ai_family = family;
+	hintsp->ai_socktype = SOCK_DGRAM;
+	
+	retval = getaddrinfo(s, NULL, hintsp, &res);
 
-	hint.ai_family = family;
-	hint.ai_socktype = type;
-
-	retval = getaddrinfo( s, NULL, &hint, &res );
-
-	if ( retval == 0 )
+	if(!retval)
 	{
-		const struct addrinfo *search = NULL;
-
-		if ( family == AF_UNSPEC )
+		if(family == AF_UNSPEC)
 		{
 			// Decide here and now which protocol family to use
-#ifdef USE_IPV6
-			if ( net_enabled->integer & NET_PRIOV6 )
+			if(net_enabled->integer & NET_PRIOV6)
 			{
-				if ( net_enabled->integer & NET_ENABLEV6 )
-					search = SearchAddrInfo( res, AF_INET6 );
+				if(net_enabled->integer & NET_ENABLEV6)
+					search = SearchAddrInfo(res, AF_INET6);
 				
-				if ( !search && ( net_enabled->integer & NET_ENABLEV4 ) )
-					search = SearchAddrInfo( res, AF_INET );
+				if(!search && (net_enabled->integer & NET_ENABLEV4))
+					search = SearchAddrInfo(res, AF_INET);
 			}
 			else
-#endif
 			{
-				if ( net_enabled->integer & NET_ENABLEV4 )
-					search = SearchAddrInfo( res, AF_INET );
-#ifdef USE_IPV6
-				if ( !search && ( net_enabled->integer & NET_ENABLEV6 ) )
-					search = SearchAddrInfo( res, AF_INET6 );
-#endif
+				if(net_enabled->integer & NET_ENABLEV4)
+					search = SearchAddrInfo(res, AF_INET);
+				
+				if(!search && (net_enabled->integer & NET_ENABLEV6))
+					search = SearchAddrInfo(res, AF_INET6);
 			}
 		}
 		else
-			search = SearchAddrInfo( res, family );
+			search = SearchAddrInfo(res, family);
 
-		if ( search )
+		if(search)
 		{
-			size_t addrlen = MIN( search->ai_addrlen, sadr_len );
-
-			memcpy ( sadr, search->ai_addr, addrlen );
-			freeaddrinfo( res );
-
+			if(search->ai_addrlen > sadr_len)
+				search->ai_addrlen = sadr_len;
+				
+			memcpy(sadr, search->ai_addr, search->ai_addrlen);
+			freeaddrinfo(res);
+			
 			return qtrue;
 		}
 		else
-			Com_Printf( "%s: Error resolving %s: No address of required type found.\n", __func__, s );
+			Com_Printf("Sys_StringToSockaddr: Error resolving %s: No address of required type found.\n", s);
 	}
 	else
-		Com_Printf( "%s: Error resolving %s: %s\n", __func__, s, gai_error_str( retval ) );
-
-	if ( res )
-		freeaddrinfo( res );
-
+		Com_Printf("Sys_StringToSockaddr: Error resolving %s: %s\n", s, gai_strerror(retval));
+	
+	if(res)
+		freeaddrinfo(res);
+	
 	return qfalse;
 }
-
 
 /*
 =============
 Sys_SockaddrToString
 =============
 */
-static void Sys_SockaddrToString( char *dest, int destlen, const sockaddr_t *input )
+static void Sys_SockaddrToString(char *dest, int destlen, struct sockaddr *input)
 {
 	socklen_t inputlen;
 
-#ifdef USE_IPV6
-	if ( input->ss.ss_family == AF_INET6 )
+	if (input->sa_family == AF_INET6)
 		inputlen = sizeof(struct sockaddr_in6);
 	else
-#endif
 		inputlen = sizeof(struct sockaddr_in);
 
-	if ( getnameinfo( (const struct sockaddr *)input, inputlen, dest, destlen, NULL, 0, NI_NUMERICHOST ) && destlen > 0 )
+	if(getnameinfo(input, inputlen, dest, destlen, NULL, 0, NI_NUMERICHOST) && destlen > 0)
 		*dest = '\0';
 }
-
 
 /*
 =============
@@ -464,7 +357,7 @@ Sys_StringToAdr
 =============
 */
 qboolean Sys_StringToAdr( const char *s, netadr_t *a, netadrtype_t family ) {
-	sockaddr_t sadr;
+	struct sockaddr_storage sadr;
 	sa_family_t fam;
 	
 	switch(family)
@@ -472,24 +365,20 @@ qboolean Sys_StringToAdr( const char *s, netadr_t *a, netadrtype_t family ) {
 		case NA_IP:
 			fam = AF_INET;
 		break;
-#ifdef USE_IPV6
 		case NA_IP6:
 			fam = AF_INET6;
 		break;
-#endif
 		default:
 			fam = AF_UNSPEC;
 		break;
 	}
-
-	if ( !Sys_StringToSockaddr( s, &sadr, sizeof( sadr ), fam, SOCK_DGRAM ) ) {
+	if( !Sys_StringToSockaddr(s, (struct sockaddr *) &sadr, sizeof(sadr), fam ) ) {
 		return qfalse;
 	}
-
-	SockadrToNetadr( &sadr, a );
+	
+	SockadrToNetadr( (struct sockaddr *) &sadr, a );
 	return qtrue;
 }
-
 
 /*
 ===================
@@ -498,45 +387,43 @@ NET_CompareBaseAdrMask
 Compare without port, and up to the bit number given in netmask.
 ===================
 */
-qboolean NET_CompareBaseAdrMask( const netadr_t *a, const netadr_t *b, unsigned int netmask )
+qboolean NET_CompareBaseAdrMask(netadr_t a, netadr_t b, int netmask)
 {
 	byte cmpmask, *addra, *addrb;
 	int curbyte;
-
-	if (a->type != b->type)
+	
+	if (a.type != b.type)
 		return qfalse;
 
-	if (a->type == NA_LOOPBACK)
+	if (a.type == NA_LOOPBACK)
 		return qtrue;
 
-	if (a->type == NA_IP)
+	if(a.type == NA_IP)
 	{
-		addra = (byte *) &a->ipv._4;
-		addrb = (byte *) &b->ipv._4;
+		addra = (byte *) &a.ip;
+		addrb = (byte *) &b.ip;
 		
-		if (netmask > 32)
+		if(netmask < 0 || netmask > 32)
 			netmask = 32;
 	}
-#ifdef USE_IPV6
-	else if (a->type == NA_IP6)
+	else if(a.type == NA_IP6)
 	{
-		addra = (byte *) &a->ipv._6;
-		addrb = (byte *) &b->ipv._6;
+		addra = (byte *) &a.ip6;
+		addrb = (byte *) &b.ip6;
 		
-		if (netmask > 128)
+		if(netmask < 0 || netmask > 128)
 			netmask = 128;
 	}
-#endif
 	else
 	{
-		Com_Printf ("%s: bad address type\n", __func__);
+		Com_Printf ("NET_CompareBaseAdr: bad address type\n");
 		return qfalse;
 	}
 
 	curbyte = netmask >> 3;
 
 	if(curbyte && memcmp(addra, addrb, curbyte))
-		return qfalse;
+			return qfalse;
 
 	netmask &= 0x07;
 	if(netmask)
@@ -561,66 +448,56 @@ NET_CompareBaseAdr
 Compares without the port
 ===================
 */
-qboolean NET_CompareBaseAdr( const netadr_t *a, const netadr_t *b )
+qboolean NET_CompareBaseAdr (netadr_t a, netadr_t b)
 {
-	return NET_CompareBaseAdrMask( a, b, ~0U );
+	return NET_CompareBaseAdrMask(a, b, -1);
 }
 
-
-const char *NET_AdrToString( const netadr_t *a )
+const char	*NET_AdrToString (netadr_t a)
 {
-	static char s[NET_ADDRSTRMAXLEN];
+	static	char	s[NET_ADDRSTRMAXLEN];
 
-	if (a->type == NA_LOOPBACK)
-		strcpy( s, "loopback" );
-	else if (a->type == NA_BOT)
-		strcpy( s, "bot" );
-#ifdef USE_IPV6
-	else if (a->type == NA_IP || a->type == NA_IP6)
-#else
-	else if (a->type == NA_IP)
-#endif
+	if (a.type == NA_LOOPBACK)
+		Com_sprintf (s, sizeof(s), "loopback");
+	else if (a.type == NA_BOT)
+		Com_sprintf (s, sizeof(s), "bot");
+	else if (a.type == NA_IP || a.type == NA_IP6)
 	{
-		sockaddr_t sadr;
-		NetadrToSockadr( a, &sadr );
-		Sys_SockaddrToString( s, sizeof(s), &sadr );
+		struct sockaddr_storage sadr;
+	
+		memset(&sadr, 0, sizeof(sadr));
+		NetadrToSockadr(&a, (struct sockaddr *) &sadr);
+		Sys_SockaddrToString(s, sizeof(s), (struct sockaddr *) &sadr);
 	}
 
 	return s;
 }
 
-
-const char *NET_AdrToStringwPort( const netadr_t *a )
+const char	*NET_AdrToStringwPort (netadr_t a)
 {
-	static char s[NET_ADDRSTRMAXLEN + 8]; // including strlen("[]:65535")
+	static	char	s[NET_ADDRSTRMAXLEN];
 
-	if (a->type == NA_LOOPBACK)
-		strcpy( s, "loopback" );
-	else if (a->type == NA_BOT)
-		strcpy( s, "bot" );
-	else if(a->type == NA_IP)
-		Com_sprintf(s, sizeof(s), "%s:%hu", NET_AdrToString(a), ntohs(a->port));
-#ifdef USE_IPV6
-	else if(a->type == NA_IP6)
-		Com_sprintf(s, sizeof(s), "[%s]:%hu", NET_AdrToString(a), ntohs(a->port));
-#endif
+	if (a.type == NA_LOOPBACK)
+		Com_sprintf (s, sizeof(s), "loopback");
+	else if (a.type == NA_BOT)
+		Com_sprintf (s, sizeof(s), "bot");
+	else if(a.type == NA_IP)
+		Com_sprintf(s, sizeof(s), "%s:%hu", NET_AdrToString(a), ntohs(a.port));
+	else if(a.type == NA_IP6)
+		Com_sprintf(s, sizeof(s), "[%s]:%hu", NET_AdrToString(a), ntohs(a.port));
 
 	return s;
 }
 
 
-qboolean NET_CompareAdr( const netadr_t *a, const netadr_t *b )
+qboolean	NET_CompareAdr (netadr_t a, netadr_t b)
 {
-	if ( !NET_CompareBaseAdr( a, b ) )
+	if(!NET_CompareBaseAdr(a, b))
 		return qfalse;
-
-#ifdef USE_IPV6
-	if (a->type == NA_IP || a->type == NA_IP6)
-#else
-	if (a->type == NA_IP)
-#endif
+	
+	if (a.type == NA_IP || a.type == NA_IP6)
 	{
-		if (a->port == b->port)
+		if (a.port == b.port)
 			return qtrue;
 	}
 	else
@@ -630,9 +507,8 @@ qboolean NET_CompareAdr( const netadr_t *a, const netadr_t *b )
 }
 
 
-qboolean NET_IsLocalAddress( const netadr_t *adr ) 
-{
-	return adr->type == NA_LOOPBACK;
+qboolean	NET_IsLocalAddress( netadr_t adr ) {
+	return adr.type == NA_LOOPBACK;
 }
 
 //=============================================================================
@@ -644,18 +520,18 @@ NET_GetPacket
 Receive one packet
 ==================
 */
-static qboolean NET_GetPacket( netadr_t *net_from, msg_t *net_message, const fd_set *fdr )
+qboolean NET_GetPacket(netadr_t *net_from, msg_t *net_message, fd_set *fdr)
 {
 	int 	ret;
-	sockaddr_t	from;
+	struct sockaddr_storage from;
 	socklen_t	fromlen;
 	int		err;
-
+	
 	if(ip_socket != INVALID_SOCKET && FD_ISSET(ip_socket, fdr))
 	{
 		fromlen = sizeof(from);
 		ret = recvfrom( ip_socket, (void *)net_message->data, net_message->maxsize, 0, (struct sockaddr *) &from, &fromlen );
-
+		
 		if (ret == SOCKET_ERROR)
 		{
 			err = socketError;
@@ -665,42 +541,41 @@ static qboolean NET_GetPacket( netadr_t *net_from, msg_t *net_message, const fd_
 		}
 		else
 		{
-			memset( &from.v4.sin_zero, 0, sizeof( from.v4.sin_zero ) );
 
+			memset( ((struct sockaddr_in *)&from)->sin_zero, 0, 8 );
+		
 			if ( usingSocks && memcmp( &from, &socksRelayAddr, fromlen ) == 0 ) {
 				if ( ret < 10 || net_message->data[0] != 0 || net_message->data[1] != 0 || net_message->data[2] != 0 || net_message->data[3] != 1 ) {
 					return qfalse;
 				}
 				net_from->type = NA_IP;
-				net_from->ipv._4[0] = net_message->data[4];
-				net_from->ipv._4[1] = net_message->data[5];
-				net_from->ipv._4[2] = net_message->data[6];
-				net_from->ipv._4[3] = net_message->data[7];
-				net_from->port = *(uint16_t *)&net_message->data[8];
+				net_from->ip[0] = net_message->data[4];
+				net_from->ip[1] = net_message->data[5];
+				net_from->ip[2] = net_message->data[6];
+				net_from->ip[3] = net_message->data[7];
+				net_from->port = *(short *)&net_message->data[8];
 				net_message->readcount = 10;
 			}
 			else {
-				net_from->type = NA_BAD;
-				SockadrToNetadr( &from, net_from );
+				SockadrToNetadr( (struct sockaddr *) &from, net_from );
 				net_message->readcount = 0;
 			}
-
+		
 			if( ret >= net_message->maxsize ) {
-				Com_Printf( "Oversize packet from %s\n", NET_AdrToString( net_from ) );
+				Com_Printf( "Oversize packet from %s\n", NET_AdrToString (*net_from) );
 				return qfalse;
 			}
-
+			
 			net_message->cursize = ret;
 			return qtrue;
 		}
 	}
-
-#ifdef USE_IPV6
+	
 	if(ip6_socket != INVALID_SOCKET && FD_ISSET(ip6_socket, fdr))
 	{
 		fromlen = sizeof(from);
 		ret = recvfrom(ip6_socket, (void *)net_message->data, net_message->maxsize, 0, (struct sockaddr *) &from, &fromlen);
-
+		
 		if (ret == SOCKET_ERROR)
 		{
 			err = socketError;
@@ -710,13 +585,12 @@ static qboolean NET_GetPacket( netadr_t *net_from, msg_t *net_message, const fd_
 		}
 		else
 		{
-			net_from->type = NA_BAD;
-			SockadrToNetadr( &from, net_from );
+			SockadrToNetadr((struct sockaddr *) &from, net_from);
 			net_message->readcount = 0;
-
+		
 			if(ret >= net_message->maxsize)
 			{
-				Com_Printf( "Oversize packet from %s\n", NET_AdrToString( net_from ) );
+				Com_Printf( "Oversize packet from %s\n", NET_AdrToString (*net_from) );
 				return qfalse;
 			}
 			
@@ -729,7 +603,7 @@ static qboolean NET_GetPacket( netadr_t *net_from, msg_t *net_message, const fd_
 	{
 		fromlen = sizeof(from);
 		ret = recvfrom(multicast6_socket, (void *)net_message->data, net_message->maxsize, 0, (struct sockaddr *) &from, &fromlen);
-
+		
 		if (ret == SOCKET_ERROR)
 		{
 			err = socketError;
@@ -739,89 +613,71 @@ static qboolean NET_GetPacket( netadr_t *net_from, msg_t *net_message, const fd_
 		}
 		else
 		{
-			net_from->type = NA_BAD;
-			SockadrToNetadr( &from, net_from );
+			SockadrToNetadr((struct sockaddr *) &from, net_from);
 			net_message->readcount = 0;
-
+		
 			if(ret >= net_message->maxsize)
 			{
-				Com_Printf( "Oversize packet from %s\n", NET_AdrToString( net_from ) );
+				Com_Printf( "Oversize packet from %s\n", NET_AdrToString (*net_from) );
 				return qfalse;
 			}
-
+			
 			net_message->cursize = ret;
 			return qtrue;
 		}
 	}
-#endif // USE_IPV6
-
+	
+	
 	return qfalse;
 }
 
 //=============================================================================
 
+static char socksBuf[4096];
 
 /*
 ==================
 Sys_SendPacket
 ==================
 */
-void Sys_SendPacket( int length, const void *data, const netadr_t *to ) {
-	int ret = SOCKET_ERROR;
-	sockaddr_t addr;
+void Sys_SendPacket( int length, const void *data, netadr_t to ) {
+	int				ret = SOCKET_ERROR;
+	struct sockaddr_storage	addr;
 
-	switch ( to->type ) {
-		case NA_BROADCAST:
-		case NA_IP:
-#ifdef USE_IPV6
-		case NA_IP6:
-		case NA_MULTICAST6:
-#endif
-			break;
-		default:
-			Com_Error( ERR_FATAL, "Sys_SendPacket: bad address type %i", to->type );
-			return;
+	if( to.type != NA_BROADCAST && to.type != NA_IP && to.type != NA_IP6 && to.type != NA_MULTICAST6)
+	{
+		Com_Error( ERR_FATAL, "Sys_SendPacket: bad address type" );
+		return;
 	}
 
-#ifdef USE_IPV6
-	if( (ip_socket == INVALID_SOCKET && to->type == NA_IP) ||
-		(ip_socket == INVALID_SOCKET && to->type == NA_BROADCAST) ||
-		(ip6_socket == INVALID_SOCKET && to->type == NA_IP6) ||
-		(ip6_socket == INVALID_SOCKET && to->type == NA_MULTICAST6) )
+	if( (ip_socket == INVALID_SOCKET && to.type == NA_IP) ||
+		(ip_socket == INVALID_SOCKET && to.type == NA_BROADCAST) ||
+		(ip6_socket == INVALID_SOCKET && to.type == NA_IP6) ||
+		(ip6_socket == INVALID_SOCKET && to.type == NA_MULTICAST6) )
 		return;
 
-	if (to->type == NA_MULTICAST6 && (net_enabled->integer & NET_DISABLEMCAST))
+	if(to.type == NA_MULTICAST6 && (net_enabled->integer & NET_DISABLEMCAST))
 		return;
-#else
-	if ( ip_socket == INVALID_SOCKET && ( to->type == NA_IP || to->type == NA_BROADCAST ) )
-		return;
-#endif
 
-	NetadrToSockadr( to, &addr );
+	memset(&addr, 0, sizeof(addr));
+	NetadrToSockadr( &to, (struct sockaddr *) &addr );
 
-	if ( usingSocks && to->type == NA_IP ) {
-		socks5_udp_request_t cmd;
-
-		if ( length <= sizeof( cmd.s.u.v4.data ) ) {
-			cmd.s.reserved[0] = 0;
-			cmd.s.reserved[1] = 0;
-			cmd.s.fragnum = 0;  // not fragmented
-			cmd.s.addrtype = 1; // address type: IPV4
-			cmd.s.u.v4.addr.s_addr = addr.v4.sin_addr.s_addr;
-			cmd.s.u.v4.port = addr.v4.sin_port;
-			memcpy( cmd.s.u.v4.data, data, length );
-			ret = sendto( ip_socket, cmd.buf, length + 10, 0, ( struct sockaddr * ) &socksRelayAddr.v4, sizeof( socksRelayAddr.v4 ) );
-		}
+	if( usingSocks && to.type == NA_IP ) {
+		socksBuf[0] = 0;	// reserved
+		socksBuf[1] = 0;
+		socksBuf[2] = 0;	// fragment (not fragmented)
+		socksBuf[3] = 1;	// address type: IPV4
+		*(int *)&socksBuf[4] = ((struct sockaddr_in *)&addr)->sin_addr.s_addr;
+		*(short *)&socksBuf[8] = ((struct sockaddr_in *)&addr)->sin_port;
+		memcpy( &socksBuf[10], data, length );
+		ret = sendto( ip_socket, socksBuf, length+10, 0, &socksRelayAddr, sizeof(socksRelayAddr) );
 	}
 	else {
-		if ( addr.ss.ss_family == AF_INET )
+		if(addr.ss_family == AF_INET)
 			ret = sendto( ip_socket, data, length, 0, (struct sockaddr *) &addr, sizeof(struct sockaddr_in) );
-#ifdef USE_IPV6
-		else if ( addr.ss.ss_family == AF_INET6 )
+		else if(addr.ss_family == AF_INET6)
 			ret = sendto( ip6_socket, data, length, 0, (struct sockaddr *) &addr, sizeof(struct sockaddr_in6) );
-#endif
 	}
-
 	if( ret == SOCKET_ERROR ) {
 		int err = socketError;
 
@@ -831,7 +687,7 @@ void Sys_SendPacket( int length, const void *data, const netadr_t *to ) {
 		}
 
 		// some PPP links do not allow broadcasts and return an error
-		if( ( err == EADDRNOTAVAIL ) && ( to->type == NA_BROADCAST ) ) {
+		if( ( err == EADDRNOTAVAIL ) && ( ( to.type == NA_BROADCAST ) ) ) {
 			return;
 		}
 
@@ -849,107 +705,99 @@ Sys_IsLANAddress
 LAN clients will have their rate var ignored
 ==================
 */
-qboolean Sys_IsLANAddress( const netadr_t *adr ) {
+qboolean Sys_IsLANAddress( netadr_t adr ) {
 	int		index, run, addrsize;
 	qboolean differed;
-	const byte *compareadr, *comparemask, *compareip;
+	byte *compareadr, *comparemask, *compareip;
 
-	if( adr->type == NA_LOOPBACK ) {
+	if( adr.type == NA_LOOPBACK ) {
 		return qtrue;
 	}
 
-	if( adr->type == NA_IP )
+	if( adr.type == NA_IP )
 	{
 		// RFC1918:
 		// 10.0.0.0        -   10.255.255.255  (10/8 prefix)
 		// 172.16.0.0      -   172.31.255.255  (172.16/12 prefix)
 		// 192.168.0.0     -   192.168.255.255 (192.168/16 prefix)
-		if(adr->ipv._4[0] == 10)
+		if(adr.ip[0] == 10)
 			return qtrue;
-		if(adr->ipv._4[0] == 172 && (adr->ipv._4[1]&0xf0) == 16)
+		if(adr.ip[0] == 172 && (adr.ip[1]&0xf0) == 16)
 			return qtrue;
-		if(adr->ipv._4[0] == 192 && adr->ipv._4[1] == 168)
+		if(adr.ip[0] == 192 && adr.ip[1] == 168)
 			return qtrue;
 
-		if(adr->ipv._4[0] == 127)
+		if(adr.ip[0] == 127)
 			return qtrue;
 	}
-#ifdef USE_IPV6
-	else if(adr->type == NA_IP6)
+	else if(adr.type == NA_IP6)
 	{
-		if(adr->ipv._6[0] == 0xfe && (adr->ipv._6[1] & 0xc0) == 0x80)
+		if(adr.ip6[0] == 0xfe && (adr.ip6[1] & 0xc0) == 0x80)
 			return qtrue;
-		if((adr->ipv._6[0] & 0xfe) == 0xfc)
+		if((adr.ip6[0] & 0xfe) == 0xfc)
 			return qtrue;
 	}
-#endif
-
+	
 	// Now compare against the networks this computer is member of.
-	for ( index = 0; index < numIP; index++ )
+	for(index = 0; index < numIP; index++)
 	{
-		if ( localIP[index].type == adr->type )
+		if(localIP[index].type == adr.type)
 		{
-			if ( adr->type == NA_IP )
+			if(adr.type == NA_IP)
 			{
 				compareip = (byte *) &((struct sockaddr_in *) &localIP[index].addr)->sin_addr.s_addr;
 				comparemask = (byte *) &((struct sockaddr_in *) &localIP[index].netmask)->sin_addr.s_addr;
-				compareadr = adr->ipv._4;
+				compareadr = adr.ip;
 				
-				addrsize = sizeof(adr->ipv._4);
+				addrsize = sizeof(adr.ip);
 			}
-#ifdef USE_IPV6
-			else if ( adr->type == NA_IP6 || adr->type == NA_MULTICAST6 )
+			else
 			{
 				// TODO? should we check the scope_id here?
 
 				compareip = (byte *) &((struct sockaddr_in6 *) &localIP[index].addr)->sin6_addr;
 				comparemask = (byte *) &((struct sockaddr_in6 *) &localIP[index].netmask)->sin6_addr;
-				compareadr = adr->ipv._6;
+				compareadr = adr.ip6;
 				
-				addrsize = sizeof(adr->ipv._6);
+				addrsize = sizeof(adr.ip6);
 			}
-#endif
-			else
-				continue;
 
 			differed = qfalse;
-			for ( run = 0; run < addrsize; run++ )
+			for(run = 0; run < addrsize; run++)
 			{
-				if ((compareip[run] & comparemask[run]) != (compareadr[run] & comparemask[run]))
+				if((compareip[run] & comparemask[run]) != (compareadr[run] & comparemask[run]))
 				{
 					differed = qtrue;
 					break;
 				}
 			}
 			
-			if ( !differed )
+			if(!differed)
 				return qtrue;
+
 		}
 	}
 	
 	return qfalse;
 }
 
-
 /*
 ==================
 Sys_ShowIP
 ==================
 */
-void Sys_ShowIP( void ) {
+void Sys_ShowIP(void) {
 	int i;
 	char addrbuf[NET_ADDRSTRMAXLEN];
 
 	for(i = 0; i < numIP; i++)
 	{
-		Sys_SockaddrToString( addrbuf, sizeof(addrbuf), &localIP[i].addr );
+		Sys_SockaddrToString(addrbuf, sizeof(addrbuf), (struct sockaddr *) &localIP[i].addr);
 
 		if(localIP[i].type == NA_IP)
 			Com_Printf( "IP: %s\n", addrbuf);
-#ifdef USE_IPV6
 		else if(localIP[i].type == NA_IP6)
 			Com_Printf( "IP6: %s\n", addrbuf);
-#endif
 	}
 }
 
@@ -962,7 +810,7 @@ void Sys_ShowIP( void ) {
 NET_IPSocket
 ====================
 */
-static SOCKET NET_IPSocket( const char *net_interface, int port, int *err ) {
+SOCKET NET_IPSocket( char *net_interface, int port, int *err ) {
 	SOCKET				newsocket;
 	struct sockaddr_in	address;
 	ioctlarg_t			_true = 1;
@@ -1001,9 +849,9 @@ static SOCKET NET_IPSocket( const char *net_interface, int port, int *err ) {
 	}
 	else
 	{
-		if ( !Sys_StringToSockaddr( net_interface, (sockaddr_t *)&address, sizeof( address ), AF_INET, SOCK_DGRAM ) )
+		if(!Sys_StringToSockaddr( net_interface, (struct sockaddr *)&address, sizeof(address), AF_INET))
 		{
-			closesocket( newsocket );
+			closesocket(newsocket);
 			return INVALID_SOCKET;
 		}
 	}
@@ -1025,14 +873,12 @@ static SOCKET NET_IPSocket( const char *net_interface, int port, int *err ) {
 	return newsocket;
 }
 
-
 /*
 ====================
 NET_IP6Socket
 ====================
 */
-#ifdef USE_IPV6
-static SOCKET NET_IP6Socket( const char *net_interface, int port, struct sockaddr_in6 *bindto, int *err ) {
+SOCKET NET_IP6Socket( char *net_interface, int port, struct sockaddr_in6 *bindto, int *err ) {
 	SOCKET				newsocket;
 	struct sockaddr_in6	address;
 	ioctlarg_t			_true = 1;
@@ -1083,7 +929,7 @@ static SOCKET NET_IP6Socket( const char *net_interface, int port, struct sockadd
 	}
 	else
 	{
-		if ( !Sys_StringToSockaddr( net_interface, (sockaddr_t *)&address, sizeof(address), AF_INET6, SOCK_DGRAM ) )
+		if(!Sys_StringToSockaddr( net_interface, (struct sockaddr *)&address, sizeof(address), AF_INET6))
 		{
 			closesocket(newsocket);
 			return INVALID_SOCKET;
@@ -1110,23 +956,22 @@ static SOCKET NET_IP6Socket( const char *net_interface, int port, struct sockadd
 	return newsocket;
 }
 
-
 /*
 ====================
-NET_SetMulticast6
+NET_SetMulticast
 Set the current multicast group
 ====================
 */
-static void NET_SetMulticast6( void )
+void NET_SetMulticast6(void)
 {
 	struct sockaddr_in6 addr;
 
-	if ( !*net_mcast6addr->string || !Sys_StringToSockaddr( net_mcast6addr->string, (sockaddr_t *) &addr, sizeof( addr ), AF_INET6, SOCK_DGRAM ) )
+	if(!*net_mcast6addr->string || !Sys_StringToSockaddr(net_mcast6addr->string, (struct sockaddr *) &addr, sizeof(addr), AF_INET6))
 	{
 		Com_Printf("WARNING: NET_JoinMulticast6: Incorrect multicast address given, "
 			   "please set cvar %s to a sane value.\n", net_mcast6addr->name);
 		
-		Cvar_SetIntegerValue( net_enabled->name, net_enabled->integer | NET_DISABLEMCAST );
+		Cvar_SetValue(net_enabled->name, net_enabled->integer | NET_DISABLEMCAST);
 		
 		return;
 	}
@@ -1145,14 +990,13 @@ static void NET_SetMulticast6( void )
 		curgroup.ipv6mr_interface = 0;
 }
 
-
 /*
 ====================
 NET_JoinMulticast
 Join an ipv6 multicast group
 ====================
 */
-void NET_JoinMulticast6( void )
+void NET_JoinMulticast6(void)
 {
 	int err;
 	
@@ -1202,8 +1046,7 @@ void NET_JoinMulticast6( void )
 	}
 }
 
-
-void NET_LeaveMulticast6( void )
+void NET_LeaveMulticast6()
 {
 	if(multicast6_socket != INVALID_SOCKET)
 	{
@@ -1215,19 +1058,18 @@ void NET_LeaveMulticast6( void )
 		multicast6_socket = INVALID_SOCKET;
 	}
 }
-#endif // USE_IPV6
-
 
 /*
 ====================
 NET_OpenSocks
 ====================
 */
-static void NET_OpenSocks( int port ) {
+void NET_OpenSocks( int port ) {
 	struct sockaddr_in	address;
+	struct hostent		*h;
 	int					len;
-	unsigned char		buf[4 + 255 * 2];
-	socks5_request_t	cmd;
+	qboolean			rfc1929;
+	unsigned char		buf[64];
 
 	usingSocks = qfalse;
 
@@ -1238,55 +1080,69 @@ static void NET_OpenSocks( int port ) {
 		return;
 	}
 
-	if ( !Sys_StringToSockaddr( net_socksServer->string, (sockaddr_t*)&address, sizeof( address ), AF_INET, SOCK_STREAM ) ) {
-		Com_Printf( "WARNING: %s failed\n", __func__ );
+	h = gethostbyname( net_socksServer->string );
+	if ( h == NULL ) {
+		Com_Printf( "WARNING: NET_OpenSocks: gethostbyname: %s\n", NET_ErrorString() );
+		return;
+	}
+	if ( h->h_addrtype != AF_INET ) {
+		Com_Printf( "WARNING: NET_OpenSocks: gethostbyname: address type was not AF_INET\n" );
+		return;
+	}
+	address.sin_family = AF_INET;
+	address.sin_addr.s_addr = *(int *)h->h_addr_list[0];
+	address.sin_port = htons( (short)net_socksPort->integer );
+
+	if ( connect( socks_socket, (struct sockaddr *)&address, sizeof( address ) ) == SOCKET_ERROR ) {
+		Com_Printf( "NET_OpenSocks: connect: %s\n", NET_ErrorString() );
 		return;
 	}
 
-	address.sin_port = htons( net_socksPort->integer );
-
-	if ( connect( socks_socket, ( struct sockaddr * )&address, sizeof( struct sockaddr_in ) ) == SOCKET_ERROR ) {
-		Com_Printf( "%s: connect: %s\n", __func__, NET_ErrorString() );
-		return;
-	}
-
-	buf[0] = 5;	// SOCKS version
-
+	// send socks authentication handshake
 	if ( *net_socksUsername->string || *net_socksPassword->string ) {
-		// rfc1929 - send socks authentication handshake
-		buf[1] = 2; // method count
-		buf[2] = 0; // method id #00: no authentication
-		buf[3] = 2; // method id #02: username/password
+		rfc1929 = qtrue;
+	}
+	else {
+		rfc1929 = qfalse;
+	}
+
+	buf[0] = 5;		// SOCKS version
+	// method count
+	if ( rfc1929 ) {
+		buf[1] = 2;
 		len = 4;
-	} else {
-		buf[1] = 1; // method count
-		buf[2] = 0; // method id #00: no authentication
+	}
+	else {
+		buf[1] = 1;
 		len = 3;
 	}
-
+	buf[2] = 0;		// method #1 - method id #00: no authentication
+	if ( rfc1929 ) {
+		buf[2] = 2;		// method #2 - method id #02: username/password
+	}
 	if ( send( socks_socket, (void *)buf, len, 0 ) == SOCKET_ERROR ) {
-		Com_Printf( "%s: send: %s\n", __func__, NET_ErrorString() );
+		Com_Printf( "NET_OpenSocks: send: %s\n", NET_ErrorString() );
 		return;
 	}
 
 	// get the response
-	len = recv( socks_socket, (void *)buf, 32, 0 );
+	len = recv( socks_socket, (void *)buf, 64, 0 );
 	if ( len == SOCKET_ERROR ) {
-		Com_Printf( "%s: recv: %s\n", __func__, NET_ErrorString() );
+		Com_Printf( "NET_OpenSocks: recv: %s\n", NET_ErrorString() );
 		return;
 	}
 	if ( len != 2 || buf[0] != 5 ) {
-		Com_Printf( "%s: bad auth.method response\n", __func__ );
+		Com_Printf( "NET_OpenSocks: bad response\n" );
 		return;
 	}
-
-	switch ( buf[1] ) {
-		case 0: // no authentication
-		case 2: // username/password authentication
-			break;
-		default:
-			Com_Printf( "%s: unsupported auth.method\n", __func__ );
-			return;
+	switch( buf[1] ) {
+	case 0:	// no authentication
+		break;
+	case 2: // username/password authentication
+		break;
+	default:
+		Com_Printf( "NET_OpenSocks: request denied\n" );
+		return;
 	}
 
 	// do username/password authentication if needed
@@ -1297,12 +1153,7 @@ static void NET_OpenSocks( int port ) {
 		// build the request
 		ulen = strlen( net_socksUsername->string );
 		plen = strlen( net_socksPassword->string );
-		if ( ulen > 255 ) {
-			ulen = 255;
-		}
-		if ( plen > 255 ) {
-			plen = 255;
-		}
+
 		buf[0] = 1;		// username/password authentication version
 		buf[1] = ulen;
 		if ( ulen ) {
@@ -1315,60 +1166,61 @@ static void NET_OpenSocks( int port ) {
 
 		// send it
 		if ( send( socks_socket, (void *)buf, 3 + ulen + plen, 0 ) == SOCKET_ERROR ) {
-			Com_Printf( "%s: send: %s\n", __func__, NET_ErrorString() );
+			Com_Printf( "NET_OpenSocks: send: %s\n", NET_ErrorString() );
 			return;
 		}
 
 		// get the response
 		len = recv( socks_socket, (void *)buf, 64, 0 );
 		if ( len == SOCKET_ERROR ) {
-			Com_Printf( "%s: recv: %s\n", __func__, NET_ErrorString() );
+			Com_Printf( "NET_OpenSocks: recv: %s\n", NET_ErrorString() );
 			return;
 		}
 		if ( len != 2 || buf[0] != 1 ) {
-			Com_Printf( "%s: bad auth response\n", __func__ );
+			Com_Printf( "NET_OpenSocks: bad response\n" );
+			return;
+		}
+		if ( buf[1] != 0 ) {
+			Com_Printf( "NET_OpenSocks: authentication failed\n" );
 			return;
 		}
 	}
 
 	// send the UDP associate request
-	cmd.version = 5;  // SOCKS version
-	cmd.command = 3;  // UDP associate
-	cmd.reserved = 0; // reserved
-	cmd.addrtype = 1; // address type: IPV4
-	cmd.u.v4.addr.s_addr = INADDR_ANY;
-	cmd.u.v4.port = htons( port );
-	if ( send( socks_socket, (void *)&cmd, 10, 0 ) == SOCKET_ERROR ) {
-		Com_Printf( "%s: send: %s\n", __func__, NET_ErrorString() );
+	buf[0] = 5;		// SOCKS version
+	buf[1] = 3;		// command: UDP associate
+	buf[2] = 0;		// reserved
+	buf[3] = 1;		// address type: IPV4
+	*(int *)&buf[4] = INADDR_ANY;
+	*(short *)&buf[8] = htons( (short)port );		// port
+	if ( send( socks_socket, (void *)buf, 10, 0 ) == SOCKET_ERROR ) {
+		Com_Printf( "NET_OpenSocks: send: %s\n", NET_ErrorString() );
 		return;
 	}
 
 	// get the response
-	len = recv( socks_socket, (void *)&cmd, sizeof( cmd ), 0 );
-	if ( len == SOCKET_ERROR ) {
-		Com_Printf( "%s: recv: %s\n", __func__, NET_ErrorString() );
+	len = recv( socks_socket, (void *)buf, 64, 0 );
+	if( len == SOCKET_ERROR ) {
+		Com_Printf( "NET_OpenSocks: recv: %s\n", NET_ErrorString() );
 		return;
 	}
-	if ( len < 10 || cmd.version != 5 ) {
-		Com_Printf( "%s: bad response\n", __func__ );
+	if( len < 2 || buf[0] != 5 ) {
+		Com_Printf( "NET_OpenSocks: bad response\n" );
 		return;
 	}
-
 	// check completion code
-	if ( cmd.command != 0 ) {
-		Com_Printf( "%s: request denied: %i\n", __func__, cmd.command );
+	if( buf[1] != 0 ) {
+		Com_Printf( "NET_OpenSocks: request denied: %i\n", buf[1] );
 		return;
 	}
-	if ( cmd.addrtype != 1 ) {
-		Com_Printf( "%s: relay address is not IPV4: %i\n", __func__, cmd.addrtype );
+	if( buf[3] != 1 ) {
+		Com_Printf( "NET_OpenSocks: relay address is not IPV4: %i\n", buf[3] );
 		return;
 	}
-
-	memset( &socksRelayAddr, 0, sizeof( socksRelayAddr ) );
-
-	socksRelayAddr.v4.sin_family = AF_INET;
-	socksRelayAddr.v4.sin_addr.s_addr = cmd.u.v4.addr.s_addr;
-	socksRelayAddr.v4.sin_port = cmd.u.v4.port;
+	((struct sockaddr_in *)&socksRelayAddr)->sin_family = AF_INET;
+	((struct sockaddr_in *)&socksRelayAddr)->sin_addr.s_addr = *(int *)&buf[4];
+	((struct sockaddr_in *)&socksRelayAddr)->sin_port = *(short *)&buf[8];
+	memset( ((struct sockaddr_in *)&socksRelayAddr)->sin_zero, 0, 8 );
 
 	usingSocks = qtrue;
 }
@@ -1379,13 +1231,13 @@ static void NET_OpenSocks( int port ) {
 NET_AddLocalAddress
 =====================
 */
-static void NET_AddLocalAddress( const char *ifname, const struct sockaddr *addr, const struct sockaddr *netmask )
+static void NET_AddLocalAddress(char *ifname, struct sockaddr *addr, struct sockaddr *netmask)
 {
 	int addrlen;
 	sa_family_t family;
 	
 	// only add addresses that have all required info.
-	if (!addr || !netmask || !ifname)
+	if(!addr || !netmask || !ifname)
 		return;
 	
 	family = addr->sa_family;
@@ -1397,13 +1249,11 @@ static void NET_AddLocalAddress( const char *ifname, const struct sockaddr *addr
 			addrlen = sizeof(struct sockaddr_in);
 			localIP[numIP].type = NA_IP;
 		}
-#ifdef USE_IPV6
 		else if(family == AF_INET6)
 		{
 			addrlen = sizeof(struct sockaddr_in6);
 			localIP[numIP].type = NA_IP6;
 		}
-#endif
 		else
 			return;
 		
@@ -1418,177 +1268,108 @@ static void NET_AddLocalAddress( const char *ifname, const struct sockaddr *addr
 	}
 }
 
-
-#ifndef _WIN32
-static void NET_GetLocalAddress( void )
+#if defined(__linux__) || defined(MACOSX) || defined(__BSD__)
+static void NET_GetLocalAddress(void)
 {
-	char	hostname[256];
 	struct ifaddrs *ifap, *search;
 
 	numIP = 0;
 
-	if ( gethostname( hostname, sizeof( hostname ) ) )
-		return;
-
-	Com_Printf( "Hostname: %s\n", hostname );
-
-	if ( getifaddrs( &ifap ) != 0 )
-		Com_Printf( "NET_GetLocalAddress: Unable to get list of network interfaces: %s\n", NET_ErrorString() );
+	if(getifaddrs(&ifap))
+		Com_Printf("NET_GetLocalAddress: Unable to get list of network interfaces: %s\n", NET_ErrorString());
 	else
 	{
-		for( search = ifap; search; search = search->ifa_next )
+		for(search = ifap; search; search = search->ifa_next)
 		{
 			// Only add interfaces that are up.
-			if ( ifap->ifa_flags & IFF_UP )
-				NET_AddLocalAddress( search->ifa_name, search->ifa_addr, search->ifa_netmask );
+			if(ifap->ifa_flags & IFF_UP)
+				NET_AddLocalAddress(search->ifa_name, search->ifa_addr, search->ifa_netmask);
 		}
-
-		freeifaddrs( ifap );
-
+	
+		freeifaddrs(ifap);
+		
 		Sys_ShowIP();
 	}
 }
-#else // _WIN32
-
-static void NET_FindNetMask4( const struct sockaddr *addr, struct sockaddr *netmask )
-{
-	MIB_IPADDRTABLE *addrTable;
-	const struct sockaddr_in *s;
-	DWORD dwResult, i;
-	HANDLE hHeap;
-	ULONG size;
-
-	size = 0;
-	dwResult = GetIpAddrTable( NULL, &size, 0 );
-	if ( dwResult != ERROR_INSUFFICIENT_BUFFER ) {
-		return;  // keep original netmask
-	}
-
-	hHeap = GetProcessHeap();
-	if ( hHeap == NULL ) {
-		return;
-	}
-	addrTable = (MIB_IPADDRTABLE*)HeapAlloc( hHeap, 0, size );
-	if ( addrTable == NULL ) {
-		return;
-	}
-
-	dwResult = GetIpAddrTable( addrTable, &size, 0 );
-	if ( dwResult != NO_ERROR ) {
-		HeapFree( hHeap, 0, addrTable );
-		return;
-	}
-
-	s = (const struct sockaddr_in *)addr;
-
-	for ( i = 0; i < addrTable->dwNumEntries; i++ ) {
-		if ( memcmp( &s->sin_addr, &addrTable->table[i].dwAddr, sizeof( IN_ADDR ) ) == 0 ) {
-			struct sockaddr_in *o = (struct sockaddr_in *)netmask;
-			memcpy( &o->sin_addr, &addrTable->table[i].dwMask, sizeof( IN_ADDR ) );
-			break;
-		}
-	}
-
-	HeapFree( hHeap, 0, addrTable );
-}
-
-
+#else
 static void NET_GetLocalAddress( void ) {
-	char	hostname[256];
+	char				hostname[256];
 	struct addrinfo	hint;
 	struct addrinfo	*res = NULL;
 
 	numIP = 0;
 
-	if ( gethostname( hostname, sizeof( hostname ) ) == SOCKET_ERROR )
+	if(gethostname( hostname, 256 ) == SOCKET_ERROR)
 		return;
 
 	Com_Printf( "Hostname: %s\n", hostname );
-
+	
 	memset(&hint, 0, sizeof(hint));
-
+	
 	hint.ai_family = AF_UNSPEC;
 	hint.ai_socktype = SOCK_DGRAM;
-
-	if ( getaddrinfo( hostname, NULL, &hint, &res ) == 0 )
+	
+	if(!getaddrinfo(hostname, NULL, &hint, &res))
 	{
-		const struct addrinfo *search;
 		struct sockaddr_in mask4;
-#ifdef USE_IPV6
 		struct sockaddr_in6 mask6;
-#endif
-
+		struct addrinfo *search;
+	
 		/* On operating systems where it's more difficult to find out the configured interfaces, we'll just assume a
 		 * netmask with all bits set. */
-
-		memset(&mask4, 0x0, sizeof(mask4));
+	
+		memset(&mask4, 0, sizeof(mask4));
+		memset(&mask6, 0, sizeof(mask6));
 		mask4.sin_family = AF_INET;
 		memset(&mask4.sin_addr.s_addr, 0xFF, sizeof(mask4.sin_addr.s_addr));
-
-#ifdef USE_IPV6
-		memset(&mask6, 0x0, sizeof(mask6));
 		mask6.sin6_family = AF_INET6;
 		memset(&mask6.sin6_addr, 0xFF, sizeof(mask6.sin6_addr));
-#endif
 
 		// add all IPs from returned list.
-		for ( search = res; search; search = search->ai_next )
+		for(search = res; search; search = search->ai_next)
 		{
-			if ( search->ai_family == AF_INET ) {
-				NET_FindNetMask4( search->ai_addr, (struct sockaddr*)&mask4 );
-				NET_AddLocalAddress( "", search->ai_addr, (struct sockaddr*)&mask4 );
-				continue;
-			}
-#ifdef USE_IPV6
-			if ( search->ai_family == AF_INET6 ) {
-				// TODO: NET_FindNetMask6()
-				NET_AddLocalAddress( "", search->ai_addr, (struct sockaddr*)&mask6 );
-				continue;
-			}
-#endif
+			if(search->ai_family == AF_INET)
+				NET_AddLocalAddress("", search->ai_addr, (struct sockaddr *) &mask4);
+			else if(search->ai_family == AF_INET6)
+				NET_AddLocalAddress("", search->ai_addr, (struct sockaddr *) &mask6);
 		}
-
+	
 		Sys_ShowIP();
 	}
-
-	if ( res )
-		freeaddrinfo( res );
+	
+	if(res)
+		freeaddrinfo(res);
 }
-#endif // _WIN32
-
+#endif
 
 /*
 ====================
 NET_OpenIP
 ====================
 */
-static void NET_OpenIP( void ) {
+void NET_OpenIP( void ) {
 	int		i;
 	int		err;
 	int		port;
-#ifdef USE_IPV6
 	int		port6;
-#endif
 
 	port = net_port->integer;
-#ifdef USE_IPV6
 	port6 = net_port6->integer;
-#endif
 
 	NET_GetLocalAddress();
 
 	// automatically scan for a valid port, so multiple
 	// dedicated servers can be started without requiring
 	// a different net_port for each one
-#ifdef USE_IPV6
-	if ( net_enabled->integer & NET_ENABLEV6 )
+
+	if(net_enabled->integer & NET_ENABLEV6)
 	{
 		for( i = 0 ; i < 10 ; i++ )
 		{
 			ip6_socket = NET_IP6Socket(net_ip6->string, port6 + i, &boundto, &err);
 			if (ip6_socket != INVALID_SOCKET)
 			{
-				Cvar_SetIntegerValue( "net_port6", port6 + i );
+				Cvar_SetValue( "net_port6", port6 + i );
 				break;
 			}
 			else
@@ -1600,14 +1381,13 @@ static void NET_OpenIP( void ) {
 		if(ip6_socket == INVALID_SOCKET)
 			Com_Printf( "WARNING: Couldn't bind to a v6 ip address.\n");
 	}
-#endif
 
 	if(net_enabled->integer & NET_ENABLEV4)
 	{
 		for( i = 0 ; i < 10 ; i++ ) {
 			ip_socket = NET_IPSocket( net_ip->string, port + i, &err );
 			if (ip_socket != INVALID_SOCKET) {
-				Cvar_SetIntegerValue( "net_port", port + i );
+				Cvar_SetValue( "net_port", port + i );
 
 				if (net_socksEnabled->integer)
 					NET_OpenSocks( port + i );
@@ -1638,96 +1418,67 @@ NET_GetCvars
 static qboolean NET_GetCvars( void ) {
 	int modified;
 
-#if defined (DEDICATED) || !defined (USE_IPV6)
+#ifdef DEDICATED
 	// I want server owners to explicitly turn on ipv6 support.
-	net_enabled = Cvar_Get( "net_enabled", "1", CVAR_LATCH | CVAR_ARCHIVE_ND | CVAR_NORESTART );
+	net_enabled = Cvar_Get( "net_enabled", "1", CVAR_LATCH | CVAR_ARCHIVE );
 #else
 	/* End users have it enabled so they can connect to ipv6-only hosts, but ipv4 will be
 	 * used if available due to ping */
-	net_enabled = Cvar_Get( "net_enabled", "3", CVAR_LATCH | CVAR_ARCHIVE_ND | CVAR_NORESTART );
+	net_enabled = Cvar_Get( "net_enabled", "3", CVAR_LATCH | CVAR_ARCHIVE );
 #endif
-
-	Cvar_SetDescription( net_enabled, "Networking options, bitmask:\n"
-		" 1 - enable IPv4\n"
-#ifdef USE_IPV6
-		" 2 - enable IPv6\n"
-		" 4 - prioritize IPv6 connections over IPv4\n"
-		" 8 - disable IPv6 multicast"
-#endif
-		);
-
-	Cvar_CheckRange( net_enabled, NULL, NULL, CV_INTEGER );
 	modified = net_enabled->modified;
 	net_enabled->modified = qfalse;
 
 	net_ip = Cvar_Get( "net_ip", "0.0.0.0", CVAR_LATCH );
-	Cvar_SetDescription( net_ip, "Specifies network interface address client should use for outgoing UDP connections using IPv4." );
 	modified += net_ip->modified;
 	net_ip->modified = qfalse;
-
-	net_port = Cvar_Get( "net_port", va( "%i", PORT_SERVER ), CVAR_LATCH | CVAR_NORESTART );
-	Cvar_CheckRange( net_port, "0", "65535", CV_INTEGER );
-	Cvar_SetDescription( net_port, "The network port to use (IPv4)." );
+	
+	net_ip6 = Cvar_Get( "net_ip6", "::", CVAR_LATCH );
+	modified += net_ip6->modified;
+	net_ip6->modified = qfalse;
+	
+	net_port = Cvar_Get( "net_port", va( "%i", PORT_SERVER ), CVAR_LATCH );
 	modified += net_port->modified;
 	net_port->modified = qfalse;
 	
-#ifdef USE_IPV6
-	net_ip6 = Cvar_Get( "net_ip6", "::", CVAR_LATCH );
-	Cvar_SetDescription( net_ip6, "Specifies network interface address client should use for outgoing UDP connections using IPv6." );
-	modified += net_ip6->modified;
-	net_ip6->modified = qfalse;
-
-	net_port6 = Cvar_Get( "net_port6", va( "%i", PORT_SERVER ), CVAR_LATCH | CVAR_NORESTART );
-	Cvar_CheckRange( net_port6, "0", "65535", CV_INTEGER );
-	Cvar_SetDescription( net_port6, "The network port to use (IPv6)." );
+	net_port6 = Cvar_Get( "net_port6", va( "%i", PORT_SERVER ), CVAR_LATCH );
 	modified += net_port6->modified;
 	net_port6->modified = qfalse;
 
 	// Some cvars for configuring multicast options which facilitates scanning for servers on local subnets.
-	net_mcast6addr = Cvar_Get( "net_mcast6addr", NET_MULTICAST_IP6, CVAR_LATCH | CVAR_ARCHIVE_ND );
-	Cvar_SetDescription( net_mcast6addr, "Multicast address to use for scanning for IPv6 servers on the local network." );
+	net_mcast6addr = Cvar_Get( "net_mcast6addr", NET_MULTICAST_IP6, CVAR_LATCH | CVAR_ARCHIVE );
 	modified += net_mcast6addr->modified;
 	net_mcast6addr->modified = qfalse;
 
 #ifdef _WIN32
-	net_mcast6iface = Cvar_Get( "net_mcast6iface", "0", CVAR_LATCH | CVAR_ARCHIVE_ND );
+	net_mcast6iface = Cvar_Get( "net_mcast6iface", "0", CVAR_LATCH | CVAR_ARCHIVE );
 #else
-	net_mcast6iface = Cvar_Get( "net_mcast6iface", "", CVAR_LATCH | CVAR_ARCHIVE_ND );
+	net_mcast6iface = Cvar_Get( "net_mcast6iface", "", CVAR_LATCH | CVAR_ARCHIVE );
 #endif
-	Cvar_SetDescription( net_mcast6iface, "Outgoing interface to use for scan." );
 	modified += net_mcast6iface->modified;
 	net_mcast6iface->modified = qfalse;
-#endif // USE_IPV6
 
-	net_socksEnabled = Cvar_Get( "net_socksEnabled", "0", CVAR_LATCH | CVAR_ARCHIVE_ND );
-	Cvar_CheckRange( net_socksEnabled, "0", "1", CV_INTEGER );
-	Cvar_SetDescription( net_socksEnabled, "Toggle the use of network socks 5 protocol enabling firewall access (can only be set at initialization time from the OS command line)." );
+	net_socksEnabled = Cvar_Get( "net_socksEnabled", "0", CVAR_LATCH | CVAR_ARCHIVE );
 	modified += net_socksEnabled->modified;
 	net_socksEnabled->modified = qfalse;
 
-	net_socksServer = Cvar_Get( "net_socksServer", "", CVAR_LATCH | CVAR_ARCHIVE_ND );
-	Cvar_SetDescription( net_socksServer, "Set the address (name or IP number) of the SOCKS server (firewall machine), NOT a Q3ATEST server (can only be set at initialization time from the OS command line)." );
+	net_socksServer = Cvar_Get( "net_socksServer", "", CVAR_LATCH | CVAR_ARCHIVE );
 	modified += net_socksServer->modified;
 	net_socksServer->modified = qfalse;
 
-	net_socksPort = Cvar_Get( "net_socksPort", "1080", CVAR_LATCH | CVAR_ARCHIVE_ND );
-	Cvar_CheckRange( net_socksPort, "0", "65535", CV_INTEGER );
-	Cvar_SetDescription( net_socksPort, "Set proxy and/or firewall port, default is 1080 (can only be set at initialization time from the OS command line)." );
+	net_socksPort = Cvar_Get( "net_socksPort", "1080", CVAR_LATCH | CVAR_ARCHIVE );
 	modified += net_socksPort->modified;
 	net_socksPort->modified = qfalse;
 
-	net_socksUsername = Cvar_Get( "net_socksUsername", "", CVAR_LATCH | CVAR_ARCHIVE_ND );
-	Cvar_SetDescription( net_socksUsername, "Variable holds username for socks firewall. Supports no authentication and username/password authentication method (RFC-1929). It does NOT support GSS-API method (RFC-1961) authentication (can only be set at initialization time from the OS command line)." );
+	net_socksUsername = Cvar_Get( "net_socksUsername", "", CVAR_LATCH | CVAR_ARCHIVE );
 	modified += net_socksUsername->modified;
 	net_socksUsername->modified = qfalse;
 
-	net_socksPassword = Cvar_Get( "net_socksPassword", "", CVAR_LATCH | CVAR_ARCHIVE_ND );
-	Cvar_SetDescription( net_socksPassword, "Variable holds password for socks firewall access. Supports no authentication and username/password authentication method (RFC-1929). It does NOT support GSS-API method (RFC-1961) authentication (can only be set at initialization time from the OS command line)." );
+	net_socksPassword = Cvar_Get( "net_socksPassword", "", CVAR_LATCH | CVAR_ARCHIVE );
 	modified += net_socksPassword->modified;
 	net_socksPassword->modified = qfalse;
 
-	net_dropsim = Cvar_Get( "net_dropsim", "", CVAR_TEMP );
-	Cvar_SetDescription( net_dropsim, "Simulated packet drops." );
+	net_dropsim = Cvar_Get("net_dropsim", "", CVAR_TEMP);
 
 	return modified ? qtrue : qfalse;
 }
@@ -1738,18 +1489,16 @@ static qboolean NET_GetCvars( void ) {
 NET_Config
 ====================
 */
-static void NET_Config( qboolean enableNetworking ) {
+void NET_Config( qboolean enableNetworking ) {
 	qboolean	modified;
 	qboolean	stop;
 	qboolean	start;
-
-	NET_FlushPacketQueue( -99999 );
 
 	// get any latched changes to cvars
 	modified = NET_GetCvars();
 
 	if( !net_enabled->integer ) {
-		enableNetworking = qfalse;
+		enableNetworking = 0;
 	}
 
 	// if enable state is the same and no cvars were modified, we have nothing to do
@@ -1784,7 +1533,7 @@ static void NET_Config( qboolean enableNetworking ) {
 			closesocket( ip_socket );
 			ip_socket = INVALID_SOCKET;
 		}
-#ifdef USE_IPV6
+
 		if(multicast6_socket != INVALID_SOCKET)
 		{
 			if(multicast6_socket != ip6_socket)
@@ -1797,7 +1546,7 @@ static void NET_Config( qboolean enableNetworking ) {
 			closesocket( ip6_socket );
 			ip6_socket = INVALID_SOCKET;
 		}
-#endif
+
 		if ( socks_socket != INVALID_SOCKET ) {
 			closesocket( socks_socket );
 			socks_socket = INVALID_SOCKET;
@@ -1807,12 +1556,10 @@ static void NET_Config( qboolean enableNetworking ) {
 
 	if( start )
 	{
-		if ( net_enabled->integer )
+		if (net_enabled->integer)
 		{
 			NET_OpenIP();
-#ifdef USE_IPV6
 			NET_SetMulticast6();
-#endif
 		}
 	}
 }
@@ -1827,19 +1574,20 @@ void NET_Init( void ) {
 #ifdef _WIN32
 	int		r;
 
-	r = WSAStartup( MAKEWORD( 2, 0 ), &winsockdata );
+	r = WSAStartup( MAKEWORD( 1, 1 ), &winsockdata );
 	if( r ) {
-		Com_Printf( S_COLOR_YELLOW "WARNING: Winsock initialization failed, returned %d\n", r );
+		Com_Printf( "WARNING: Winsock initialization failed, returned %d\n", r );
 		return;
 	}
 
 	winsockInitialized = qtrue;
-	Com_DPrintf( "Winsock Initialized\n" );
+	Com_Printf( "Winsock Initialized\n" );
 #endif
 
 	NET_Config( qtrue );
 	
-	Cmd_AddCommand( "net_restart", NET_Restart_f );
+	Cmd_AddCommand ("net_restart", NET_Restart_f);
+	Cmd_AddCommand ("net_stop", NET_Shutdown);
 }
 
 
@@ -1861,7 +1609,6 @@ void NET_Shutdown( void ) {
 #endif
 }
 
-
 /*
 ====================
 NET_Event
@@ -1869,121 +1616,95 @@ NET_Event
 Called from NET_Sleep which uses select() to determine which sockets have seen action.
 ====================
 */
-static void NET_Event( const fd_set *fdr )
+
+void NET_Event(fd_set *fdr)
 {
-	byte bufData[ MAX_MSGLEN_BUF ];
-	netadr_t from;
+	byte bufData[MAX_MSGLEN + 1];
+	netadr_t from = {0};
 	msg_t netmsg;
 	
-	while( 1 )
+	while(1)
 	{
-		MSG_Init( &netmsg, bufData, MAX_MSGLEN );
+		MSG_Init(&netmsg, bufData, sizeof(bufData));
 
-		if ( NET_GetPacket( &from, &netmsg, fdr ) )
+		if(NET_GetPacket(&from, &netmsg, fdr))
 		{
-			if ( net_dropsim->value > 0.0f && net_dropsim->value <= 100.0f )
+			if(net_dropsim->value > 0.0f && net_dropsim->value <= 100.0f)
 			{
 				// com_dropsim->value percent of incoming packets get dropped.
-				if ( rand() < (int) (((double) RAND_MAX) / 100.0 * (double) net_dropsim->value) )
-					continue; // drop this packet
+				if(rand() < (int) (((double) RAND_MAX) / 100.0 * (double) net_dropsim->value))
+					continue;          // drop this packet
 			}
 
-#ifdef DEDICATED
-			Com_RunAndTimeServerPacket( &from, &netmsg );
-#else
-			if ( com_sv_running->integer || com_dedicated->integer )
-				Com_RunAndTimeServerPacket( &from, &netmsg );
+			if(com_sv_running->integer)
+				Com_RunAndTimeServerPacket(&from, &netmsg);
 			else
-				CL_PacketEvent( &from, &netmsg );
-#endif
+				CL_PacketEvent(from, &netmsg);
 		}
 		else
 			break;
 	}
 }
 
-
 /*
 ====================
 NET_Sleep
 
 Sleeps msec or until something happens on the network
-
-Returns qfalse on network event or qtrue in all other cases
 ====================
 */
-qboolean NET_Sleep( int timeout )
+void NET_Sleep(int msec)
 {
-	struct timeval tv;
+	struct timeval timeout;
 	fd_set fdr;
 	int retval;
 	SOCKET highestfd = INVALID_SOCKET;
 
-	if ( timeout < 0 )
-		timeout = 0;
+	if(msec < 0)
+		msec = 0;
 
-	FD_ZERO( &fdr );
+	FD_ZERO(&fdr);
 
-	if ( ip_socket != INVALID_SOCKET )
+	if(ip_socket != INVALID_SOCKET)
 	{
-		FD_SET( ip_socket, &fdr );
+		FD_SET(ip_socket, &fdr);
 
 		highestfd = ip_socket;
 	}
-
-#ifdef USE_IPV6
-	if ( ip6_socket != INVALID_SOCKET )
+	if(ip6_socket != INVALID_SOCKET)
 	{
-		FD_SET( ip6_socket, &fdr );
+		FD_SET(ip6_socket, &fdr);
 
-		if ( highestfd == INVALID_SOCKET || ip6_socket > highestfd )
+		if(highestfd == INVALID_SOCKET || ip6_socket > highestfd)
 			highestfd = ip6_socket;
 	}
-#endif
 
-	if ( highestfd == INVALID_SOCKET )
-	{
 #ifdef _WIN32
+	if(highestfd == INVALID_SOCKET)
+	{
 		// windows ain't happy when select is called without valid FDs
-		Sleep( timeout / 1000 );
-		return qtrue;
-#else
-		struct timespec req;
-		req.tv_sec = timeout / 1000000;
-		req.tv_nsec = ( timeout % 1000000 ) * 1000;
-		nanosleep( &req, NULL );
-		return qtrue;
+		SleepEx(msec, 0);
+		return;
+	}
 #endif
-	}
 
-	tv.tv_sec = timeout / 1000000;
-	tv.tv_usec = timeout - tv.tv_sec * 1000000;
+	timeout.tv_sec = msec/1000;
+	timeout.tv_usec = (msec%1000)*1000;
 
-	retval = select( highestfd + 1, &fdr, NULL, NULL, &tv );
+	retval = select(highestfd + 1, &fdr, NULL, NULL, &timeout);
 
-	if ( retval > 0 ) {
-		NET_Event( &fdr );
-		return qfalse;
-	}
-
-	if ( retval == SOCKET_ERROR ) {
-#ifndef _WIN32
-		if ( socketError != EINTR )
-#endif
-		Com_Printf( S_COLOR_YELLOW "Warning: select() syscall failed: %s\n", 
-			NET_ErrorString() );
-	}
-
-	return qtrue;
+	if(retval == SOCKET_ERROR)
+		Com_Printf("Warning: select() syscall failed: %s\n", NET_ErrorString());
+	else if(retval > 0)
+		NET_Event(&fdr);
 }
-
 
 /*
 ====================
 NET_Restart_f
 ====================
 */
-static void NET_Restart_f( void )
+void NET_Restart_f(void)
 {
-	NET_Config( qtrue );
+	NET_Config(qtrue);
 }

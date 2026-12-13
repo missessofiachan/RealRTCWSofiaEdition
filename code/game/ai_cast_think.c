@@ -45,6 +45,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "../botlib/botai.h"          //bot ai interface
 
 #include "ai_cast.h"
+#include "g_sofia_ai.h"
 
 /*
 The lowest level of Cast AI thinking.
@@ -359,6 +360,7 @@ void AICast_UpdateInput( cast_state_t *cs, int time ) {
 	if ( cs->pauseTime > level.time ) {
 		trap_EA_View( bs->client, cs->viewangles );
 		trap_EA_GetInput( bs->client, (float) time / 1000, &bi );
+	G_SofiaAI_ApplyMoveInput( cs->entityNum, bi.dir, &bi.speed );
 		AICast_InputToUserCommand( cs, &bi, &cs->lastucmd, bs->cur_ps.delta_angles );
 		g_entities[cs->bs->entitynum].client->ps.pm_flags &= ~PMF_RESPAWNED;
 		//
@@ -371,6 +373,7 @@ void AICast_UpdateInput( cast_state_t *cs, int time ) {
 	}
 	//
 	trap_EA_GetInput( bs->client, (float) time / 1000, &bi );
+	G_SofiaAI_ApplyMoveInput( cs->entityNum, bi.dir, &bi.speed );
 	//
 	// restrict the speed according to the character and their current speedScale
 	// HACK, don't slow down while crouching

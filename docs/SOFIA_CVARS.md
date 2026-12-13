@@ -43,3 +43,4 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | CVar | Default | Values | Description |
 | :--- | :---: | :--- | :--- |
 | `cg_sofiaSmoothAnim` | `1` | `0` = vanilla linear<br>`1` = smoothstep + 75ms pose cross-fade<br>`2` = smootherstep | Purely client-side keyframe easing & pose transition blending (zero combat/hitbox impact). |
+| `com_sofiaFramePacing` | `1` | `0` = vanilla ms pacing, `1` = microsecond hybrid sleep+spin | Eliminates 1ms timer jitter on `com_maxfps` on Linux. |

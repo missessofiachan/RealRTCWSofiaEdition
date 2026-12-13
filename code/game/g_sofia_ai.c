@@ -6,7 +6,16 @@ typedef struct {
 	float suppression;
 	int radioStartTime;
 	vec3_t radioPos;
+	vec3_t moveDir;
+	float moveSpeed;
+	int moveUntil;
 } sofiaAIState_t;
+
+static void SofiaAI_SetMoveIntent( sofiaAIState_t *st, const vec3_t dir, float speed, int durationMs ) {
+	VectorCopy( dir, st->moveDir );
+	st->moveSpeed = speed;
+	st->moveUntil = level.time + durationMs;
+}
 
 static sofiaAIState_t g_sofiaAIState[MAX_GENTITIES];
 static int g_sofiaDoorState[MAX_GENTITIES];
@@ -220,7 +229,8 @@ void G_SofiaAI_Tick( void ) {
 					VectorSubtract( ent->r.currentOrigin, grenades[g], away );
 					away[2] = 0.0f;
 					VectorNormalize( away );
-					VectorMA( ent->client->ps.velocity, 240.0f, away, ent->client->ps.velocity );
+					VectorMA( ent->client->ps.velocity, 0.0f, away, ent->client->ps.velocity );
+					SofiaAI_SetMoveIntent( st, away, 240.0f, 250 );
 					dodged = qtrue;
 					break;
 				}
@@ -230,14 +240,14 @@ void G_SofiaAI_Tick( void ) {
 				VectorSubtract( ent->r.currentOrigin, pl->r.currentOrigin, away );
 				away[2] = 0.0f;
 				VectorNormalize( away );
-				VectorMA( ent->client->ps.velocity, 180.0f, away, ent->client->ps.velocity );
+				SofiaAI_SetMoveIntent( st, away, 180.0f, 250 );
 			} else if ( !dodged && ent->client->ps.weapon > 0 &&
 			            SofiaAI_ShouldTakeReloadCover( ent->client->ps.ammoclip[ent->client->ps.weapon] ) ) {
 				vec3_t away;
 				VectorSubtract( ent->r.currentOrigin, pl->r.currentOrigin, away );
 				away[2] = 0.0f;
 				VectorNormalize( away );
-				VectorMA( ent->client->ps.velocity, 120.0f, away, ent->client->ps.velocity );
+				SofiaAI_SetMoveIntent( st, away, 120.0f, 250 );
 			} else if ( !dodged && SofiaAI_IsPinned( st->suppression ) ) {
 				ent->client->ps.pm_flags |= PMF_DUCKED;
 			} else if ( !dodged && st->suppression >= 0.35f && st->suppression < 0.75f ) {
@@ -245,7 +255,10 @@ void G_SofiaAI_Tick( void ) {
 				VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, dir );
 				right[0] = -dir[1]; right[1] = dir[0]; right[2] = 0.0f;
 				VectorNormalize( right );
-				VectorMA( ent->client->ps.velocity, ( i % 2 ? 95.0f : -95.0f ), right, ent->client->ps.velocity );
+				if ( i % 2 == 0 ) {
+					VectorNegate( right, right );
+				}
+				SofiaAI_SetMoveIntent( st, right, 95.0f, 250 );
 			} else if ( !dodged && ( ent->client->ps.ammoclip[WP_GRENADE_LAUNCHER] > 0 || ent->client->ps.ammoclip[WP_GRENADE_PINEAPPLE] > 0 ) &&
 			            SofiaAI_ShouldFlushGrenade( g_campTimeMs, VectorDistance( ent->r.currentOrigin, g_campOrigin ), level.time - g_lastFlushTime ) &&
 			            SofiaAI_TryClaimGrenade( &slots ) ) {
@@ -272,7 +285,7 @@ void G_SofiaAI_Tick( void ) {
 				VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, fwd );
 				fwd[2] = 0.0f;
 				VectorNormalize( fwd );
-				VectorMA( ent->client->ps.velocity, 90.0f, fwd, ent->client->ps.velocity );
+				SofiaAI_SetMoveIntent( st, fwd, 90.0f, 250 );
 				squadIdx++;
 			} else if ( !dodged && SofiaAI_AssignSquadRole( squadIdx++ ) == SOFIA_ROLE_FLANK && SofiaAI_TryClaimFlank( &slots ) ) {
 				vec3_t right, dir;
@@ -280,7 +293,10 @@ void G_SofiaAI_Tick( void ) {
 				VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, dir );
 				right[0] = -dir[1]; right[1] = dir[0]; right[2] = 0.0f;
 				VectorNormalize( right );
-				VectorMA( ent->client->ps.velocity, ( squadIdx % 4 < 2 ? flankSpd : -flankSpd ), right, ent->client->ps.velocity );
+				if ( squadIdx % 4 >= 2 ) {
+					VectorNegate( right, right );
+				}
+				SofiaAI_SetMoveIntent( st, right, flankSpd, 250 );
 			}
 		}
 	}
@@ -326,5 +342,25 @@ void G_SofiaAI_Tick( void ) {
 				AICast_AudibleEvent( i, searchPos, 512.0f );
 			}
 		}
+	}
+}
+
+void G_SofiaAI_ApplyMoveInput( int entityNum, vec3_t dir, float *speed ) {
+	sofiaAIState_t *st;
+
+	G_SofiaAIEnsureCvar();
+	if ( !g_sofiaAI.integer || entityNum < 0 || entityNum >= MAX_GENTITIES ) {
+		return;
+	}
+
+	st = &g_sofiaAIState[entityNum];
+	if ( st->moveUntil <= level.time || st->moveSpeed <= 0.0f ) {
+		return;
+	}
+
+	/* Urgent dodges/backpedals override; tactical repositions only fill idle movement */
+	if ( *speed < 1.0f || st->moveSpeed >= 180.0f ) {
+		VectorCopy( st->moveDir, dir );
+		*speed = st->moveSpeed;
 	}
 }
