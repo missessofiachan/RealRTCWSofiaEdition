@@ -44,7 +44,7 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | :--- | :---: | :--- | :--- |
 | `cg_sofiaSmoothAnim` | `1` | `0` = vanilla linear<br>`1` = smoothstep + 75ms pose cross-fade<br>`2` = smootherstep | Purely client-side keyframe easing & pose transition blending (zero combat/hitbox impact). |
 | `com_sofiaFramePacing` | `1` | `0` = vanilla ms pacing, `1` = microsecond hybrid sleep+spin | Eliminates 1ms timer jitter on `com_maxfps` on Linux. |
-| `com_affinityMask` | `0` | `0` = OS default, bitmask = pin main thread to CPU cores | Pins the main engine thread to specific CPU cores on Linux (`sched_setaffinity`). |
+| `com_affinityMask` | `0` | `0` = OS default, `auto` = auto-pin to P-cores, bitmask = manual CPU mask | Pins the main engine thread to P-cores (`auto`) or specific CPU cores on Linux (`sched_setaffinity`). |
 
 > **Tip:** Pairing `com_affinityMask` (pinning to P-cores / a single CCD) with `com_sofiaFramePacing 1` prevents the Linux scheduler from migrating the `1.5ms` `CLOCK_MONOTONIC` spin-wait tail onto E-cores mid-frame.
 | `r_mergeLightmaps` | `1` | `0` = vanilla 128x128 lightmaps, `1` = merged 2048x2048 atlases | Packs BSP lightmaps into large atlases to cut texture-bind state changes (`vid_restart` to toggle). |

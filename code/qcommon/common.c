@@ -2746,8 +2746,56 @@ Com_Frame
 #ifdef __linux__
 #include <time.h>
 
+static long Com_ReadSysfsLong( const char *path ) {
+	FILE *f = fopen( path, "r" );
+	long val = -1;
+	if ( f ) {
+		if ( fscanf( f, "%ld", &val ) != 1 ) {
+			val = -1;
+		}
+		fclose( f );
+	}
+	return val;
+}
+
 static void Com_ApplyAffinityMask( void ) {
-	if ( com_affinityMask && com_affinityMask->integer > 0 ) {
+	if ( com_affinityMask && Q_stricmp( com_affinityMask->string, "auto" ) == 0 ) {
+		long vals[128];
+		long minVal = -1, maxVal = -1;
+		int cpu, count = 0;
+
+		for ( cpu = 0; cpu < 128 && cpu < CPU_SETSIZE; cpu++ ) {
+			char path[128];
+			long v;
+			Com_sprintf( path, sizeof( path ), "/sys/devices/system/cpu/cpu%d/cpu_capacity", cpu );
+			v = Com_ReadSysfsLong( path );
+			if ( v <= 0 ) {
+				Com_sprintf( path, sizeof( path ), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", cpu );
+				v = Com_ReadSysfsLong( path );
+			}
+			vals[cpu] = v;
+			if ( v > 0 ) {
+				if ( minVal < 0 || v < minVal ) minVal = v;
+				if ( maxVal < 0 || v > maxVal ) maxVal = v;
+			}
+		}
+
+		if ( maxVal > 0 && minVal > 0 && maxVal > minVal ) {
+			cpu_set_t mask;
+			long thresh = ( maxVal * 9 ) / 10;
+			CPU_ZERO( &mask );
+			for ( cpu = 0; cpu < 128 && cpu < CPU_SETSIZE; cpu++ ) {
+				if ( vals[cpu] >= thresh ) {
+					CPU_SET( cpu, &mask );
+					count++;
+				}
+			}
+			if ( count > 0 ) {
+				sched_setaffinity( 0, sizeof( mask ), &mask );
+				Com_Printf( "Sofia Affinity: auto-pinned main thread to %d P-core threads\n", count );
+			}
+		}
+	} else if ( com_affinityMask && com_affinityMask->integer > 0 ) {
 		cpu_set_t mask;
 		int cpu;
 		CPU_ZERO( &mask );
