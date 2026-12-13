@@ -2082,7 +2082,7 @@ Q3ROBJ = \
   $(B)/renderer/tr_world.o \
 
 ifeq ($(USE_BLOOM),1)
-  Q3ROBJ += $(B)/renderer/tr_bloom.o 
+  Q3ROBJ += $(B)/renderer/tr_bloom.o $(B)/renderer/tr_sofia_vbo.o 
 endif
 
   Q3ROBJ += $(B)/renderer/sdl_gamma.o

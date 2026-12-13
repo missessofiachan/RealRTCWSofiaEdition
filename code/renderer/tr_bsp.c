@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // tr_map.c
 
 #include "tr_local.h"
+#include "tr_sofia_vbo.h"
 
 // Fix for potential lightgrid mismatches while building with MSYS2
 #pragma GCC optimize ("no-fast-math")
@@ -2594,5 +2595,6 @@ void RE_LoadWorldMap( const char *name ) {
 
 //----(SA)	end
 	ri.FS_FreeFile( buffer.v );
+	R_SofiaVBO_BuildWorld( &s_worldData );
 }
 

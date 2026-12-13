@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "tr_local.h"
+#include "tr_sofia_vbo.h"
 #include "qgl.h"
 
 backEndData_t  *backEndData;
@@ -1044,6 +1045,10 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 		oldNumIndex = tess.numIndexes;
 
 		// add the triangles for this surface
+		if ( entityNum == REFENTITYNUM_WORLD && *drawSurf->surface == SF_FACE &&
+		     RB_SofiaVBO_TryDrawFace( (const srfSurfaceFace_t *)drawSurf->surface, shader, dlighted, fogNum ) ) {
+			continue;
+		}
 		rb_surfaceTable[ *drawSurf->surface ]( drawSurf->surface );
 
 		// RF, convert the newly created vertexes into dust particles, and overwrite
