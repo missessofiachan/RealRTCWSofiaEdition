@@ -51,7 +51,7 @@ Each feature lives strictly in the engine layer that owns its authority, minimiz
 | `tr_bsp.c` | `R_LoadLightmaps`, `ParseFace`, `ParseMesh` | `r_mergeLightmaps` atlas packing | Packs `128x128` lightmaps into `2048x2048` atlases and remaps `(s, t)` UVs |
 | `tr_bsp.c` / `tr_backend.c` | `RE_LoadWorldMap`, `RB_RenderDrawSurfList` | `R_SofiaVBO_BuildWorld()`, `RB_SofiaVBO_TryDrawFace()` | Caches static `SF_FACE` BSP geometry in GPU VBOs (`r_vbo 1`) |
 | `tr_init.c` / `cl_cgame.c` / `cg_sofia_stealth.c` | `GetRefAPI`, `CG_R_LIGHTFORPOINT`, `CG_DrawSofiaStealthHud` | `R_LightForPoint` → `sofia_light` → `SofiaStealth_LightFactor()` | Samples BSP lightgrid luminance at player origin for Thief-style shadow stealth |
-| `common.c` / `files.c` / `q_math.c` | `Com_ApplyAffinityMask`, `FS_LoadZipFile`, `Q_rsqrt`/`VectorNormalize` | `com_affinityMask auto`, `MAX_FILEHASH_SIZE 4096`, `sqrtf`/`fabsf` | Auto-pins main thread to Linux P-cores, speeds up heavy Workshop `.pk3` lookups, and removes x86_64 int/float stalls |
+| `common.c` / `files.c` / `q_math.c` | `Com_ApplyAffinityMask`, `FS_LoadZipFile`, `Q_rsqrt`/`VectorNormalize` | `com_affinityMask auto`, `MAX_FILEHASH_SIZE 4096`, `fs_pk3Cache` (`pk3cache.dat`), `sqrtf`/`fabsf` | Auto-pins main thread to Linux P-cores, caches `.pk3` metadata on disk for fast startup, speeds up heavy Workshop `.pk3` lookups, and removes x86_64 int/float stalls |
 
 ### Centralized CVar Reference
 

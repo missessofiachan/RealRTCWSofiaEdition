@@ -2912,6 +2912,188 @@ Creates a new pak_t in the search chain for the contents
 of a zip file.
 =================
 */
+#ifndef _WIN32
+#include <sys/stat.h>
+
+#define SOFIA_PK3CACHE_MAGIC 0x5346504B /* 'SFPK' */
+#define SOFIA_PK3CACHE_VER   1
+
+typedef struct pk3CacheEntry_s {
+	char path[MAX_OSPATH];
+	int64_t size;
+	int64_t mtime;
+	int numfiles;
+	int checksum;
+	int pure_checksum;
+	int nameBufLen;
+	uint64_t *pos;
+	uint32_t *flen;
+	char *names;
+	struct pk3CacheEntry_s *next;
+} pk3CacheEntry_t;
+
+static cvar_t *fs_pk3Cache = NULL;
+static pk3CacheEntry_t *fs_pk3CacheList = NULL;
+static qboolean fs_pk3CacheLoaded = qfalse;
+static qboolean fs_pk3CacheDirty = qfalse;
+
+static void FS_PK3Cache_Load( void ) {
+	char path[MAX_OSPATH];
+	FILE *f;
+	uint32_t magic, ver, count, i;
+
+	if ( fs_pk3CacheLoaded || !fs_homepath || !fs_homepath->string[0] ) {
+		return;
+	}
+	fs_pk3CacheLoaded = qtrue;
+
+	Com_sprintf( path, sizeof( path ), "%s%cpk3cache.dat", fs_homepath->string, PATH_SEP );
+	f = fopen( path, "rb" );
+	if ( !f ) {
+		return;
+	}
+
+	if ( fread( &magic, sizeof( magic ), 1, f ) != 1 || magic != SOFIA_PK3CACHE_MAGIC ||
+	     fread( &ver, sizeof( ver ), 1, f ) != 1 || ver != SOFIA_PK3CACHE_VER ||
+	     fread( &count, sizeof( count ), 1, f ) != 1 || count > 4096 ) {
+		fclose( f );
+		return;
+	}
+
+	for ( i = 0; i < count; i++ ) {
+		pk3CacheEntry_t *e = (pk3CacheEntry_t *)calloc( 1, sizeof( pk3CacheEntry_t ) );
+		if ( !e ) {
+			break;
+		}
+		if ( fread( e->path, MAX_OSPATH, 1, f ) != 1 ||
+		     fread( &e->size, sizeof( e->size ), 1, f ) != 1 ||
+		     fread( &e->mtime, sizeof( e->mtime ), 1, f ) != 1 ||
+		     fread( &e->numfiles, sizeof( e->numfiles ), 1, f ) != 1 ||
+		     fread( &e->checksum, sizeof( e->checksum ), 1, f ) != 1 ||
+		     fread( &e->pure_checksum, sizeof( e->pure_checksum ), 1, f ) != 1 ||
+		     fread( &e->nameBufLen, sizeof( e->nameBufLen ), 1, f ) != 1 ||
+		     e->numfiles <= 0 || e->numfiles > 100000 || e->nameBufLen <= 0 || e->nameBufLen > 16 * 1024 * 1024 ) {
+			free( e );
+			break;
+		}
+		e->pos = (uint64_t *)malloc( (size_t)e->numfiles * sizeof( uint64_t ) );
+		e->flen = (uint32_t *)malloc( (size_t)e->numfiles * sizeof( uint32_t ) );
+		e->names = (char *)malloc( (size_t)e->nameBufLen );
+		if ( !e->pos || !e->flen || !e->names ||
+		     fread( e->pos, sizeof( uint64_t ), (size_t)e->numfiles, f ) != (size_t)e->numfiles ||
+		     fread( e->flen, sizeof( uint32_t ), (size_t)e->numfiles, f ) != (size_t)e->numfiles ||
+		     fread( e->names, 1, (size_t)e->nameBufLen, f ) != (size_t)e->nameBufLen ) {
+			free( e->pos );
+			free( e->flen );
+			free( e->names );
+			free( e );
+			break;
+		}
+		e->next = fs_pk3CacheList;
+		fs_pk3CacheList = e;
+	}
+
+	fclose( f );
+}
+
+static void FS_PK3Cache_Save( void ) {
+	char path[MAX_OSPATH], tmpPath[MAX_OSPATH];
+	FILE *f;
+	uint32_t magic = SOFIA_PK3CACHE_MAGIC, ver = SOFIA_PK3CACHE_VER, count = 0;
+	pk3CacheEntry_t *e;
+
+	if ( !fs_pk3CacheDirty || !fs_pk3Cache || !fs_pk3Cache->integer || !fs_homepath || !fs_homepath->string[0] ) {
+		return;
+	}
+
+	for ( e = fs_pk3CacheList; e; e = e->next ) {
+		count++;
+	}
+
+	Com_sprintf( tmpPath, sizeof( tmpPath ), "%s%cpk3cache.dat.tmp", fs_homepath->string, PATH_SEP );
+	Com_sprintf( path, sizeof( path ), "%s%cpk3cache.dat", fs_homepath->string, PATH_SEP );
+	f = fopen( tmpPath, "wb" );
+	if ( !f ) {
+		return;
+	}
+
+	fwrite( &magic, sizeof( magic ), 1, f );
+	fwrite( &ver, sizeof( ver ), 1, f );
+	fwrite( &count, sizeof( count ), 1, f );
+
+	for ( e = fs_pk3CacheList; e; e = e->next ) {
+		fwrite( e->path, MAX_OSPATH, 1, f );
+		fwrite( &e->size, sizeof( e->size ), 1, f );
+		fwrite( &e->mtime, sizeof( e->mtime ), 1, f );
+		fwrite( &e->numfiles, sizeof( e->numfiles ), 1, f );
+		fwrite( &e->checksum, sizeof( e->checksum ), 1, f );
+		fwrite( &e->pure_checksum, sizeof( e->pure_checksum ), 1, f );
+		fwrite( &e->nameBufLen, sizeof( e->nameBufLen ), 1, f );
+		fwrite( e->pos, sizeof( uint64_t ), (size_t)e->numfiles, f );
+		fwrite( e->flen, sizeof( uint32_t ), (size_t)e->numfiles, f );
+		fwrite( e->names, 1, (size_t)e->nameBufLen, f );
+	}
+
+	fclose( f );
+	rename( tmpPath, path );
+	fs_pk3CacheDirty = qfalse;
+}
+
+static const pk3CacheEntry_t *FS_PK3Cache_Find( const char *zipfile, int64_t size, int64_t mtime ) {
+	pk3CacheEntry_t *e;
+	for ( e = fs_pk3CacheList; e; e = e->next ) {
+		if ( e->size == size && e->mtime == mtime && strcmp( e->path, zipfile ) == 0 ) {
+			return e;
+		}
+	}
+	return NULL;
+}
+
+static void FS_PK3Cache_Store( const char *zipfile, int64_t size, int64_t mtime,
+                               const pack_t *pack, const fileInPack_t *buildBuffer, int nameBufLen ) {
+	pk3CacheEntry_t *e;
+	int i;
+	const char *nameBase = ( (const char *)buildBuffer ) + pack->numfiles * sizeof( fileInPack_t );
+
+	for ( e = fs_pk3CacheList; e; e = e->next ) {
+		if ( strcmp( e->path, zipfile ) == 0 ) {
+			free( e->pos );
+			free( e->flen );
+			free( e->names );
+			break;
+		}
+	}
+	if ( !e ) {
+		e = (pk3CacheEntry_t *)calloc( 1, sizeof( pk3CacheEntry_t ) );
+		if ( !e ) {
+			return;
+		}
+		Q_strncpyz( e->path, zipfile, sizeof( e->path ) );
+		e->next = fs_pk3CacheList;
+		fs_pk3CacheList = e;
+	}
+
+	e->size = size;
+	e->mtime = mtime;
+	e->numfiles = pack->numfiles;
+	e->checksum = pack->checksum;
+	e->pure_checksum = pack->pure_checksum;
+	e->nameBufLen = nameBufLen;
+	e->pos = (uint64_t *)malloc( (size_t)pack->numfiles * sizeof( uint64_t ) );
+	e->flen = (uint32_t *)malloc( (size_t)pack->numfiles * sizeof( uint32_t ) );
+	e->names = (char *)malloc( (size_t)nameBufLen );
+	if ( !e->pos || !e->flen || !e->names ) {
+		return;
+	}
+	Com_Memcpy( e->names, nameBase, nameBufLen );
+	for ( i = 0; i < pack->numfiles; i++ ) {
+		e->pos[i] = (uint64_t)buildBuffer[i].pos;
+		e->flen[i] = (uint32_t)buildBuffer[i].len;
+	}
+	fs_pk3CacheDirty = qtrue;
+}
+#endif
+
 static pack_t *FS_LoadZipFile(const char *zipfile, const char *basename)
 {
 	fileInPack_t    *buildBuffer;
@@ -2935,6 +3117,58 @@ static pack_t *FS_LoadZipFile(const char *zipfile, const char *basename)
 	if ( err != UNZ_OK ) {
 		return NULL;
 	}
+
+#ifndef _WIN32
+	if ( fs_pk3Cache && fs_pk3Cache->integer && fs_checksumFeed == 0 ) {
+		struct stat st;
+		if ( stat( zipfile, &st ) == 0 ) {
+			const pk3CacheEntry_t *ce;
+			FS_PK3Cache_Load();
+			ce = FS_PK3Cache_Find( zipfile, (int64_t)st.st_size, (int64_t)st.st_mtime );
+			if ( ce && ce->numfiles == (int)gi.number_entry && ce->numfiles > 0 ) {
+				int hashSz;
+				const char *np;
+				buildBuffer = Z_Malloc( ( ce->numfiles * sizeof( fileInPack_t ) ) + ce->nameBufLen );
+				namePtr = ( (char *) buildBuffer ) + ce->numfiles * sizeof( fileInPack_t );
+				Com_Memcpy( namePtr, ce->names, ce->nameBufLen );
+
+				for ( hashSz = 1; hashSz <= MAX_FILEHASH_SIZE; hashSz <<= 1 ) {
+					if ( hashSz > ce->numfiles ) {
+						break;
+					}
+				}
+				pack = Z_Malloc( sizeof( pack_t ) + hashSz * sizeof( fileInPack_t * ) );
+				pack->hashSize = hashSz;
+				pack->hashTable = ( fileInPack_t ** )( ( (char *) pack ) + sizeof( pack_t ) );
+				for ( i = 0; i < pack->hashSize; i++ ) {
+					pack->hashTable[i] = NULL;
+				}
+				Q_strncpyz( pack->pakFilename, zipfile, sizeof( pack->pakFilename ) );
+				Q_strncpyz( pack->pakBasename, basename, sizeof( pack->pakBasename ) );
+				if ( strlen( pack->pakBasename ) > 4 && !Q_stricmp( pack->pakBasename + strlen( pack->pakBasename ) - 4, ".pk3" ) ) {
+					pack->pakBasename[strlen( pack->pakBasename ) - 4] = 0;
+				}
+				pack->handle = uf;
+				pack->numfiles = ce->numfiles;
+				pack->checksum = ce->checksum;
+				pack->pure_checksum = ce->pure_checksum;
+				pack->buildBuffer = buildBuffer;
+
+				np = namePtr;
+				for ( i = 0; i < ce->numfiles; i++ ) {
+					hash = FS_HashFileName( np, pack->hashSize );
+					buildBuffer[i].name = (char *)np;
+					buildBuffer[i].pos = (unsigned long)ce->pos[i];
+					buildBuffer[i].len = (unsigned long)ce->flen[i];
+					buildBuffer[i].next = pack->hashTable[hash];
+					pack->hashTable[hash] = &buildBuffer[i];
+					np += strlen( np ) + 1;
+				}
+				return pack;
+			}
+		}
+	}
+#endif
 
 	fs_packFiles += gi.number_entry;
 
@@ -3012,6 +3246,16 @@ static pack_t *FS_LoadZipFile(const char *zipfile, const char *basename)
 	Z_Free( fs_headerLongs );
 
 	pack->buildBuffer = buildBuffer;
+
+#ifndef _WIN32
+	if ( fs_pk3Cache && fs_pk3Cache->integer && fs_checksumFeed == 0 && pack->numfiles > 0 ) {
+		struct stat st;
+		if ( stat( zipfile, &st ) == 0 ) {
+			FS_PK3Cache_Store( zipfile, (int64_t)st.st_size, (int64_t)st.st_mtime, pack, buildBuffer, len );
+		}
+	}
+#endif
+
 	return pack;
 }
 
@@ -4279,6 +4523,9 @@ Frees all resources.
 ================
 */
 void FS_Shutdown( qboolean closemfp ) {
+#ifndef _WIN32
+	FS_PK3Cache_Save();
+#endif
 	searchpath_t    *p, *next;
 	int i;
 
@@ -4386,6 +4633,7 @@ static void FS_Startup( const char *gameName )
 		homePath = fs_basepath->string;
 	}
 	fs_homepath = Cvar_Get ("fs_homepath", homePath, CVAR_INIT|CVAR_PROTECTED );
+	fs_pk3Cache = Cvar_Get ("fs_pk3Cache", "1", CVAR_ARCHIVE );
 	fs_gamedirvar = Cvar_Get( "fs_game", "", CVAR_INIT | CVAR_SYSTEMINFO );
 
 	if (!gameName[0]) {

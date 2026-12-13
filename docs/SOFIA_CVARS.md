@@ -49,3 +49,4 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 > **Tip:** Pairing `com_affinityMask` (pinning to P-cores / a single CCD) with `com_sofiaFramePacing 1` prevents the Linux scheduler from migrating the `1.5ms` `CLOCK_MONOTONIC` spin-wait tail onto E-cores mid-frame.
 | `r_mergeLightmaps` | `1` | `0` = vanilla 128x128 lightmaps, `1` = merged 2048x2048 atlases | Packs BSP lightmaps into large atlases to cut texture-bind state changes (`vid_restart` to toggle). |
 | `r_vbo` | `1` | `0` = vanilla client-side arrays, `1` = static BSP world VBO caching | Caches static BSP world faces in GPU VBOs (`GL_STATIC_DRAW`) (`vid_restart` to toggle). |
+| `fs_pk3Cache` | `1` | `0` = disabled, `1` = disk cache (`pk3cache.dat`) | Caches `.pk3` central-directory metadata and checksums on disk to speed up startup and `FS_Restart`. |
