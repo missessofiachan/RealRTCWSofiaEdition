@@ -4,7 +4,7 @@ All Sofia Edition features are isolated into standalone `*_sofia_*.{h,c}` module
 
 ---
 
-## 1. Tier 1 StealthCat (`g_sofia_stealth_math.h`, `g_sofia_stealth.{h,c}`, `cg_sofia_stealth.{h,c}`)
+## 1. Stealth (`g_sofia_stealth_math.h`, `g_sofia_stealth.{h,c}`, `cg_sofia_stealth.{h,c}`)
 *CVars: `g_sofiaStealth` (`1`), `cg_sofiaStealthHud` (`0`)*
 
 - **Gradual Suspicion (`0.0 → 1.0`)**: `G_SofiaStealth_FilterSight()` intercepts `AICast_CheckVisibility` (`ai_cast_sight.c`) and fills a per-guard suspicion meter based on distance and player visibility. Guards only enter full combat when suspicion hits `1.0`.
@@ -13,9 +13,16 @@ All Sofia Edition features are isolated into standalone `*_sofia_*.{h,c}` module
 - **Stealth Re-Entry & High-Alert Memory**: When LOS is broken, suspicion decays (`-0.04/s`). After `30s` out of sight with suspicion near `0`, `AICast_SofiaDeescalate()` drops `cs->aiState` from `AISTATE_COMBAT` back to `AISTATE_ALERT` (`enemyNum = -1`), while `wasAlerted` keeps future re-detection `1.5x` faster.
 - **Directional Detection Arc**: Every `100ms`, guards with `suspicion > 0.05` send relative yaw + suspicion (`sofia_stealth`) to `cgame`, drawing subtle amber→red ticks in a `28px` ring around the crosshair.
 
+### Porting Notes (Other Source Ports)
+| Concept | id Tech 3 (RealRTCW) | Source Engine | Unity / Unreal |
+| :--- | :--- | :--- | :--- |
+| Light sampling | `trap_R_LightForPoint` | `engine->GetLightForPoint` | Lightmap / Probe sample |
+| Noise event | `AICast_AudibleEvent` | `CSoundEnt::InsertSound` | `AISense_Hearing` |
+| Sight / LOS | `AICast_SightUpdate` | `CAI_BaseNPC::FInViewCone` | `AISense_Sight` |
+
 ---
 
-## 2. Tier 1 & 2 Combat Intelligence AI (`g_sofia_ai_math.h`, `g_sofia_ai.{h,c}`)
+## 2. Combat Intelligence AI (`g_sofia_ai_math.h`, `g_sofia_ai.{h,c}`)
 *CVar: `g_sofiaAI` (`1`)*
 
 - **Suppression & Pinning**: Every player shot traces its segment against enemy AIs (`G_SofiaAI_OnBulletTrace` in `g_weapon.c`); near-misses within `96` units add `0.12–0.35` suppression. Suppression widens AI spread up to `2.5x`, causes lateral jinking at `0.35–0.75`, and at `>= 0.75` **pins** the guard (forcing `PMF_DUCKED` crouch and holding fire in `Bullet_Fire`).
@@ -53,7 +60,17 @@ All Sofia Edition features are isolated into standalone `*_sofia_*.{h,c}` module
 
 ---
 
-## 4. Subtick Aim & Off-Thread Discord RPC (`cl_sofia_subtick.{h,c}`, `cl_sofia_discord.{h,c}`)
+## 4. Visual Animation Smoothing (`cg_sofia_anim_math.h`, `cg_sofia_anim.{h,c}`)
+*CVar: `cg_sofiaSmoothAnim` (`1`)*
+
+Purely client-side visual interpolation in `cgame` with **zero** impact on server hitboxes, fire rates, or combat timers:
+- **Smoothstep / Smootherstep `backlerp` Easing** (`SofiaAnim_SmoothBacklerp`): Replaces linear `backlerp` between low-FPS MD3/MDS keyframes with Hermite smoothstep (`mode == 1`: `b*b*(3 - 2*b)`) or Ken Perlin smootherstep (`mode >= 2`), eliminating velocity kinks on characters and first-person viewmodels.
+- **Pose Cross-Fade** (`CG_SofiaMinTransitionTime`): Enforces a minimum `75ms` transition blend on non-firing pose switches in `CG_SetLerpFrameAnimationRate` while leaving `ANIMFL_FIRINGANIM` snappy.
+- **Porting**: Wrap `lf->backlerp` in `CG_RunLerpFrame`, `CG_RunLerpFrameRate`, head animation (`cg_players.c`), and weapon `CG_RunLerpFrame` (`cg_weapons.c`).
+
+---
+
+## 5. Subtick Aim & Off-Thread Discord RPC (`cl_sofia_subtick.{h,c}`, `cl_sofia_discord.{h,c}`)
 *CVars: `cl_subtickAim` (`0`), `cl_sofiaDiscordRPC` (`1`)*
 
 - **Subtick Aim**: Bypasses `m_filter` smoothing in `CL_MouseMove` and flushes `BUTTON_ATTACK` rising-edge packets immediately in `CL_ReadyToSendPacket`.
@@ -61,16 +78,17 @@ All Sofia Edition features are isolated into standalone `*_sofia_*.{h,c}` module
 
 ---
 
-## 5. Native Linux Steamshim & Portable Builds (`steamshim_parent_linux.c`, `build.sh`)
+## 6. Native Linux Steamshim & Portable Builds (`steamshim_parent_linux.c`, `build.sh`)
 
 - **Zero-SDK Steamshim**: `dlopen("libsteam_api.so")` + flat C API (`SteamAPI_Init`, `SteamAPI_RunCallbacks`, `SteamAPI_ISteamUserStats_*`, `SteamAPI_ISteamFriends_SetRichPresence`).
 - **Portable Immutable-OS Binary**: `-fuse-ld=mold -O3 -march=native -mtune=native -flto=auto`, static `libmimalloc.a` (`--whole-archive`), non-system `.so`s bundled in `./lib/`, and `patchelf --set-rpath '$ORIGIN/lib'`.
 
 ---
 
-## 6. Standalone Unit Tests
+## 7. Standalone Unit Tests
 
 ```bash
 gcc -O2 -Wall -Wextra -Werror tests/test_sofia_stealth.c -o /tmp/test_sofia_stealth && /tmp/test_sofia_stealth
 gcc -O2 -Wall -Wextra -Werror tests/test_sofia_ai.c -o /tmp/test_sofia_ai && /tmp/test_sofia_ai
+gcc -O2 -Wall -Wextra -Werror tests/test_sofia_anim.c -o /tmp/test_sofia_anim && /tmp/test_sofia_anim
 ```

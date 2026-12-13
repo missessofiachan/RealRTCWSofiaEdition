@@ -127,6 +127,7 @@ vmCvar_t cg_sofiaTreasureOverlay;
 vmCvar_t cg_sofiaSecretOverlay;
 vmCvar_t cg_sofiaNavOverlay;
 vmCvar_t cg_sofiaStealthHud;
+vmCvar_t cg_sofiaSmoothAnim;
 vmCvar_t cg_drawCrosshairBinoc;
 vmCvar_t cg_drawCrosshairNames;
 vmCvar_t cg_drawCrosshairPickups;
@@ -392,6 +393,7 @@ cvarTable_t cvarTable[] = {
 	{&cg_sofiaSecretOverlay, "cg_sofiaSecretOverlay", "0", CVAR_ARCHIVE},
 	{&cg_sofiaNavOverlay, "cg_sofiaNavOverlay", "0", CVAR_ARCHIVE},
 	{&cg_sofiaStealthHud, "cg_sofiaStealthHud", "0", CVAR_ARCHIVE},
+	{&cg_sofiaSmoothAnim, "cg_sofiaSmoothAnim", "1", CVAR_ARCHIVE},
 	{&cg_drawCrosshairBinoc, "cg_drawCrosshairBinoc", "0", CVAR_ARCHIVE},
 	{&cg_drawCrosshairNames, "cg_drawCrosshairNames", "1", CVAR_ARCHIVE},
 	{&cg_drawCrosshairPickups, "cg_drawCrosshairPickups", "1", CVAR_ARCHIVE},

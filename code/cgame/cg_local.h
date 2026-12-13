@@ -1849,6 +1849,7 @@ extern vmCvar_t cg_sofiaTreasureOverlay;
 extern vmCvar_t cg_sofiaSecretOverlay;
 extern vmCvar_t cg_sofiaNavOverlay;
 extern vmCvar_t cg_sofiaStealthHud;
+extern vmCvar_t cg_sofiaSmoothAnim;
 
 #include "cg_sofia_overlay.h"
 #include "cg_sofia_stealth.h"

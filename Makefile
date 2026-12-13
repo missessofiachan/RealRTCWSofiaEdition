@@ -2632,6 +2632,7 @@ Q3CGOBJ_ = \
   $(B)/$(BASEGAME)/cgame/cg_draw.o \
   $(B)/$(BASEGAME)/cgame/cg_sofia_overlay.o \
   $(B)/$(BASEGAME)/cgame/cg_sofia_stealth.o \
+  $(B)/$(BASEGAME)/cgame/cg_sofia_anim.o \
   $(B)/$(BASEGAME)/cgame/cg_drawtools.o \
   $(B)/$(BASEGAME)/cgame/cg_effects.o \
   $(B)/$(BASEGAME)/cgame/cg_ents.o \

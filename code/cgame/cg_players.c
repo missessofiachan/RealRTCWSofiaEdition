@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 static char text[100000];
 
 #include "cg_local.h"
+#include "cg_sofia_anim.h"
 
 #define SWING_RIGHT 1
 #define SWING_LEFT  2
@@ -1770,7 +1771,7 @@ void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float
 	if ( lf->frameTime == lf->oldFrameTime ) {
 		lf->backlerp = 0;
 	} else {
-		lf->backlerp = 1.0 - (float)( cg.time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime );
+		lf->backlerp = CG_SofiaSmoothBacklerp( 1.0f - (float)( cg.time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime ) );
 	}
 }
 
@@ -1852,6 +1853,8 @@ void CG_SetLerpFrameAnimationRate( centity_t *cent, clientInfo_t *ci, lerpFrame_
 			}
 		}
 	}
+
+	lf->animationTime = CG_SofiaMinTransitionTime( lf->frameTime, lf->animationTime, ( anim->flags & ANIMFL_FIRINGANIM ) ? qtrue : qfalse );
 
 	// if first anim, go immediately
 	if ( firstAnim ) {
@@ -2119,7 +2122,7 @@ void CG_RunLerpFrameRate( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, c
 	if ( lf->frameTime == lf->oldFrameTime ) {
 		lf->backlerp = 0;
 	} else {
-		lf->backlerp = 1.0 - (float)( cg.time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime );
+		lf->backlerp = CG_SofiaSmoothBacklerp( 1.0f - (float)( cg.time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime ) );
 	}
 }
 
@@ -4824,7 +4827,7 @@ void CG_Player( centity_t *cent ) {
 
 		head.frame = cent->pe.head.frame;
 		head.oldframe = cent->pe.head.oldFrame;
-		head.backlerp = 1.0 - (float)( cg.time - cent->pe.head.oldFrameTime ) / ( cent->pe.head.frameTime - cent->pe.head.oldFrameTime );
+		head.backlerp = CG_SofiaSmoothBacklerp( 1.0f - (float)( cg.time - cent->pe.head.oldFrameTime ) / ( cent->pe.head.frameTime - cent->pe.head.oldFrameTime ) );
 
 	} else {    // dead
 		head.frame = 0;

@@ -38,3 +38,8 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 ```bash
 ./launcher # %command%
 ```
+
+### Visual Animation Smoothing
+| CVar | Default | Values | Description |
+| :--- | :---: | :--- | :--- |
+| `cg_sofiaSmoothAnim` | `1` | `0` = vanilla linear<br>`1` = smoothstep + 75ms pose cross-fade<br>`2` = smootherstep | Purely client-side keyframe easing & pose transition blending (zero combat/hitbox impact). |
