@@ -97,6 +97,7 @@ cvar_t  *r_drawworld;
 cvar_t  *r_drawfoliage;     // ydnar
 cvar_t  *r_speeds;
 cvar_t  *r_fullbright;
+cvar_t  *r_mergeLightmaps;
 cvar_t  *r_novis;
 cvar_t  *r_nocull;
 cvar_t  *r_facePlaneCull;
@@ -1309,6 +1310,7 @@ void R_Register( void ) {
 	r_displayRefresh = ri.Cvar_Get( "r_displayRefresh", "0", CVAR_LATCH );
 	ri.Cvar_CheckRange( r_displayRefresh, 0, 200, qtrue );
 	r_fullbright = ri.Cvar_Get( "r_fullbright", "0", CVAR_LATCH );
+	r_mergeLightmaps = ri.Cvar_Get( "r_mergeLightmaps", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_mapOverBrightBits = ri.Cvar_Get( "r_mapOverBrightBits", "2", CVAR_LATCH );
 	r_intensity = ri.Cvar_Get( "r_intensity", "1", CVAR_LATCH );
 	r_singleShader = ri.Cvar_Get( "r_singleShader", "0", CVAR_CHEAT | CVAR_LATCH );

@@ -235,7 +235,7 @@ static const unsigned int sp_sppak_checksums[] = {
 
 #define MAX_ZPATH           256
 #define MAX_SEARCH_PATHS    4096
-#define MAX_FILEHASH_SIZE   1024
+#define MAX_FILEHASH_SIZE   4096
 
 typedef struct fileInPack_s {
 	char                    *name;      // name of the file

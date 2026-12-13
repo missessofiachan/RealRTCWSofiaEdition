@@ -47,3 +47,4 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `com_affinityMask` | `0` | `0` = OS default, bitmask = pin main thread to CPU cores | Pins the main engine thread to specific CPU cores on Linux (`sched_setaffinity`). |
 
 > **Tip:** Pairing `com_affinityMask` (pinning to P-cores / a single CCD) with `com_sofiaFramePacing 1` prevents the Linux scheduler from migrating the `1.5ms` `CLOCK_MONOTONIC` spin-wait tail onto E-cores mid-frame.
+| `r_mergeLightmaps` | `1` | `0` = vanilla 128x128 lightmaps, `1` = merged 2048x2048 atlases | Packs BSP lightmaps into large atlases to cut texture-bind state changes (`vid_restart` to toggle). |

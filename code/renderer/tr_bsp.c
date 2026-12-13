@@ -142,6 +142,32 @@ R_LoadLightmaps
 ===============
 */
 #define LIGHTMAP_SIZE   128
+
+static int r_lmAtlasCols = 1;
+static int r_lmAtlasRows = 1;
+static int r_lmRawCount = 0;
+
+static int R_RemapLightmapNum( int lightmapNum ) {
+	int perAtlas = r_lmAtlasCols * r_lmAtlasRows;
+	if ( !r_mergeLightmaps->integer || lightmapNum < 0 || perAtlas <= 1 ) {
+		return lightmapNum;
+	}
+	return lightmapNum / perAtlas;
+}
+
+static void R_RemapLightmapST( int rawLightmapNum, float *s, float *t ) {
+	int perAtlas = r_lmAtlasCols * r_lmAtlasRows;
+	int localIdx, tx, ty;
+	if ( !r_mergeLightmaps->integer || rawLightmapNum < 0 || perAtlas <= 1 ) {
+		return;
+	}
+	localIdx = rawLightmapNum % perAtlas;
+	tx = localIdx % r_lmAtlasCols;
+	ty = localIdx / r_lmAtlasCols;
+	*s = ( *s + (float)tx ) / (float)r_lmAtlasCols;
+	*t = ( *t + (float)ty ) / (float)r_lmAtlasRows;
+}
+
 static void R_LoadLightmaps( lump_t *l ) {
 	byte        *buf, *buf_p;
 	int len;
@@ -160,15 +186,103 @@ static void R_LoadLightmaps( lump_t *l ) {
 	R_IssuePendingRenderCommands();
 
 	// create all the lightmaps
-	tr.numLightmaps = len / ( LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3 );
+	r_lmRawCount = len / ( LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3 );
+	tr.numLightmaps = r_lmRawCount;
 	if ( tr.numLightmaps == 1 ) {
 		//FIXME: HACK: maps with only one lightmap turn up fullbright for some reason.
 		//this avoids this, but isn't the correct solution.
 		tr.numLightmaps++;
 	}
 
+	r_lmAtlasCols = 1;
+	r_lmAtlasRows = 1;
+
 	// if we are in r_vertexLight mode, we don't need the lightmaps at all
 	if ( r_vertexLight->integer || glConfig.hardwareType == GLHW_PERMEDIA2 ) {
+		return;
+	}
+
+	if ( r_mergeLightmaps->integer && r_lmRawCount > 1 ) {
+		int atlasSize = ( glConfig.maxTextureSize >= 2048 ) ? 2048 : ( glConfig.maxTextureSize >= 1024 ? 1024 : 512 );
+		int perAtlas, numAtlases, a;
+		byte *atlasBuf;
+
+		while ( atlasSize / 2 >= LIGHTMAP_SIZE ) {
+			int halfCols = ( atlasSize / 2 ) / LIGHTMAP_SIZE;
+			if ( halfCols * halfCols >= r_lmRawCount ) {
+				atlasSize /= 2;
+			} else {
+				break;
+			}
+		}
+
+		r_lmAtlasCols = atlasSize / LIGHTMAP_SIZE;
+		r_lmAtlasRows = atlasSize / LIGHTMAP_SIZE;
+		perAtlas = r_lmAtlasCols * r_lmAtlasRows;
+		numAtlases = ( r_lmRawCount + perAtlas - 1 ) / perAtlas;
+		tr.numLightmaps = numAtlases;
+
+		tr.lightmaps = ri.Hunk_Alloc( tr.numLightmaps * sizeof(image_t *), h_low );
+		atlasBuf = ri.Hunk_AllocateTempMemory( atlasSize * atlasSize * 4 );
+
+		for ( a = 0; a < numAtlases; a++ ) {
+			int slot;
+			Com_Memset( atlasBuf, 0, atlasSize * atlasSize * 4 );
+			for ( slot = 0; slot < perAtlas; slot++ ) {
+				int rawIdx = a * perAtlas + slot;
+				int tx, ty, y, x;
+				if ( rawIdx >= r_lmRawCount ) {
+					break;
+				}
+				tx = ( slot % r_lmAtlasCols ) * LIGHTMAP_SIZE;
+				ty = ( slot / r_lmAtlasCols ) * LIGHTMAP_SIZE;
+				buf_p = buf + rawIdx * LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3;
+
+				if ( r_lightmap->integer == 2 ) {
+					for ( j = 0; j < LIGHTMAP_SIZE * LIGHTMAP_SIZE; j++ ) {
+						float r = buf_p[j * 3 + 0];
+						float g = buf_p[j * 3 + 1];
+						float b = buf_p[j * 3 + 2];
+						float intensity = 0.33f * r + 0.685f * g + 0.063f * b;
+						float out[3] = {0.0, 0.0, 0.0};
+						if ( intensity > 255 ) {
+							intensity = 1.0f;
+						} else {
+							intensity /= 255.0f;
+						}
+						if ( intensity > maxIntensity ) {
+							maxIntensity = intensity;
+						}
+						HSVtoRGB( intensity, 1.00, 0.50, out );
+						image[j * 4 + 0] = out[0] * 255;
+						image[j * 4 + 1] = out[1] * 255;
+						image[j * 4 + 2] = out[2] * 255;
+						image[j * 4 + 3] = 255;
+						sumIntensity += intensity;
+					}
+				} else {
+					for ( j = 0; j < LIGHTMAP_SIZE * LIGHTMAP_SIZE; j++ ) {
+						R_ColorShiftLightingBytes( &buf_p[j * 3], &image[j * 4] );
+						image[j * 4 + 3] = 255;
+					}
+				}
+
+				for ( y = 0; y < LIGHTMAP_SIZE; y++ ) {
+					byte *dst = atlasBuf + ( ( ty + y ) * atlasSize + tx ) * 4;
+					const byte *src = image + y * LIGHTMAP_SIZE * 4;
+					Com_Memcpy( dst, src, LIGHTMAP_SIZE * 4 );
+					(void)x;
+				}
+			}
+			tr.lightmaps[a] = R_CreateImage( va( "*lightmap%d", a ), atlasBuf,
+				atlasSize, atlasSize, IMGTYPE_COLORALPHA,
+				IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, 0 );
+		}
+
+		ri.Hunk_FreeTempMemory( atlasBuf );
+		if ( r_lightmap->integer == 2 ) {
+			ri.Printf( PRINT_ALL, "Brightest lightmap value: %d\n", ( int ) ( maxIntensity * 255 ) );
+		}
 		return;
 	}
 
@@ -401,7 +515,7 @@ static void ParseFace( dsurface_t *ds, drawVert_t *verts, msurface_t *surf, int 
 	surf->fogIndex = LittleLong( ds->fogNum ) + 1;
 
 	// get shader value
-	surf->shader = ShaderForShaderNum( ds->shaderNum, lightmapNum );
+	surf->shader = ShaderForShaderNum( ds->shaderNum, R_RemapLightmapNum( lightmapNum ) );
 	if ( r_singleShader->integer && !surf->shader->isSky ) {
 		surf->shader = tr.defaultShader;
 	}
@@ -437,6 +551,7 @@ static void ParseFace( dsurface_t *ds, drawVert_t *verts, msurface_t *surf, int 
 			cv->points[i][3 + j] = LittleFloat( verts[i].st[j] );
 			cv->points[i][5 + j] = LittleFloat( verts[i].lightmap[j] );
 		}
+		R_RemapLightmapST( lightmapNum, &cv->points[i][5], &cv->points[i][6] );
 		R_ColorShiftLightingBytes( verts[i].color, (byte *)&cv->points[i][7] );
 	}
 
@@ -478,7 +593,7 @@ static void ParseMesh( dsurface_t *ds, drawVert_t *verts, msurface_t *surf ) {
 	surf->fogIndex = LittleLong( ds->fogNum ) + 1;
 
 	// get shader value
-	surf->shader = ShaderForShaderNum( ds->shaderNum, lightmapNum );
+	surf->shader = ShaderForShaderNum( ds->shaderNum, R_RemapLightmapNum( lightmapNum ) );
 	if ( r_singleShader->integer && !surf->shader->isSky ) {
 		surf->shader = tr.defaultShader;
 	}
@@ -504,6 +619,7 @@ static void ParseMesh( dsurface_t *ds, drawVert_t *verts, msurface_t *surf ) {
 			points[i].st[j] = LittleFloat( verts[i].st[j] );
 			points[i].lightmap[j] = LittleFloat( verts[i].lightmap[j] );
 		}
+		R_RemapLightmapST( lightmapNum, &points[i].lightmap[0], &points[i].lightmap[1] );
 		R_ColorShiftLightingBytes( verts[i].color, points[i].color );
 	}
 
