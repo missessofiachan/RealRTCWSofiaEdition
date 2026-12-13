@@ -13,6 +13,7 @@ typedef struct {
 static sofiaStealthState_t g_stealth[MAX_GENTITIES];
 static int g_lastMuzzleFlashTime = -10000;
 static int g_lastGunfireTime[MAX_GENTITIES];
+static float g_sofiaPlayerLight = 1.0f;
 static vmCvar_t g_sofiaStealth;
 static qboolean g_sofiaStealthCvarInit = qfalse;
 
@@ -29,6 +30,7 @@ void G_SofiaStealthInit( void ) {
 	memset( g_stealth, 0, sizeof( g_stealth ) );
 	memset( g_lastGunfireTime, 0, sizeof( g_lastGunfireTime ) );
 	g_lastMuzzleFlashTime = -10000;
+	g_sofiaPlayerLight = 1.0f;
 	G_SofiaStealthEnsureCvar();
 }
 
@@ -113,8 +115,9 @@ static float G_SofiaStealth_GetPlayerVisibility( gentity_t *pl ) {
 	}
 	crouched = ( pl->client->ps.pm_flags & PMF_DUCKED ) ? 1 : 0;
 	speed = VectorLength( pl->client->ps.velocity );
+	light = SofiaStealth_LightFactor( g_sofiaPlayerLight );
 	if ( crouched ) {
-		light = 0.45f;
+		light *= 0.65f;
 	}
 	light = SofiaStealth_ApplyMuzzleFlash( light, level.time - g_lastMuzzleFlashTime, 1500 );
 	return SofiaStealth_CalcVisibility( light, crouched, speed );
@@ -231,4 +234,13 @@ void G_SofiaStealth_Tick( void ) {
 	}
 
 	trap_SendServerCommand( -1, va( "sofia_stealth %s", buf ) );
+}
+
+void G_SofiaStealth_SetPlayerLight( float light01 ) {
+	if ( light01 < 0.0f ) {
+		light01 = 0.0f;
+	} else if ( light01 > 1.0f ) {
+		light01 = 1.0f;
+	}
+	g_sofiaPlayerLight = light01;
 }

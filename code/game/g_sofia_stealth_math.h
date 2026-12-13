@@ -69,3 +69,12 @@ static inline float SofiaStealth_HighAlertFillMult( int wasAlerted ) {
 }
 
 #endif
+
+static inline float SofiaStealth_LightFactor( float light01 ) {
+	if ( light01 < 0.0f ) {
+		light01 = 0.0f;
+	} else if ( light01 > 1.0f ) {
+		light01 = 1.0f;
+	}
+	return 0.30f + 0.70f * light01;
+}

@@ -1851,6 +1851,8 @@ extern vmCvar_t cg_sofiaNavOverlay;
 extern vmCvar_t cg_sofiaStealthHud;
 extern vmCvar_t cg_sofiaSmoothAnim;
 
+int trap_R_LightForPoint( vec3_t point, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir );
+
 #include "cg_sofia_overlay.h"
 #include "cg_sofia_stealth.h"
 extern vmCvar_t cg_drawCrosshairBinoc;

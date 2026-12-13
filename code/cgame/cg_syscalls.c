@@ -559,3 +559,7 @@ void *trap_Alloc( int size ) {
 qhandle_t trap_R_RegisterSmartSkin( const char *name, const char *mapName, qboolean upgraded ) {
 	return syscall( CG_R_REGISTERSMARTSKIN, name, mapName, upgraded );
 }
+
+int trap_R_LightForPoint( vec3_t point, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir ) {
+	return syscall( CG_R_LIGHTFORPOINT, point, ambientLight, directedLight, lightDir );
+}

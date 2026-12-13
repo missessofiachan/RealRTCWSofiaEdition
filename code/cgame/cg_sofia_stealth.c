@@ -28,6 +28,32 @@ void CG_ParseSofiaStealth( void ) {
 
 void CG_DrawSofiaStealthHud( void ) {
 	int i;
+	static int lastLightSample = 0;
+	static int lastLightSent = -1;
+	static int lastLightSendTime = 0;
+
+	if ( cg.snap && cg.time - lastLightSample >= 150 ) {
+		vec3_t samplePos, ambient, directed, dir;
+		lastLightSample = cg.time;
+		VectorCopy( cg.snap->ps.origin, samplePos );
+		samplePos[2] += 24.0f;
+		if ( trap_R_LightForPoint( samplePos, ambient, directed, dir ) ) {
+			float r = ambient[0] + directed[0] * 0.5f;
+			float g = ambient[1] + directed[1] * 0.5f;
+			float b = ambient[2] + directed[2] * 0.5f;
+			float lum = ( 0.2126f * r + 0.7152f * g + 0.0722f * b ) / 255.0f;
+			int pct;
+			if ( lum < 0.0f ) lum = 0.0f;
+			if ( lum > 1.0f ) lum = 1.0f;
+			pct = (int)( lum * 100.0f + 0.5f );
+			if ( lastLightSent < 0 || abs( pct - lastLightSent ) >= 3 || cg.time - lastLightSendTime >= 1000 ) {
+				lastLightSent = pct;
+				lastLightSendTime = cg.time;
+				trap_SendClientCommand( va( "sofia_light %d", pct ) );
+			}
+		}
+	}
+
 	if ( !cg_sofiaStealthHud.integer || cg_numStealthArcs <= 0 ) {
 		return;
 	}

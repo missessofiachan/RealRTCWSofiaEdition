@@ -1664,6 +1664,7 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	re.RegisterShader   = RE_RegisterShader;
 	re.RegisterShaderNoMip = RE_RegisterShaderNoMip;
 	re.LoadWorld        = RE_LoadWorldMap;
+	re.LightForPoint    = R_LightForPoint;
 	re.SetWorldVisData  = RE_SetWorldVisData;
 	re.EndRegistration  = RE_EndRegistration;
 
