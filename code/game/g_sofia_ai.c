@@ -83,8 +83,8 @@ static void SofiaAI_SyncTimers( void ) {
 	g_lastLevelTime = level.time;
 }
 
-static qboolean SofiaAI_IsBossOrSpecial( const gentity_t *ent ) {
-	if ( !g_sofiaExemptBosses.integer || !ent ) {
+static qboolean SofiaAI_IsMindlessOrBeast( const gentity_t *ent ) {
+	if ( !ent ) {
 		return qfalse;
 	}
 	switch ( ent->aiCharacter ) {
@@ -95,11 +95,6 @@ static qboolean SofiaAI_IsBossOrSpecial( const gentity_t *ent ) {
 		case AICHAR_WARZOMBIE:
 		case AICHAR_LOPER:
 		case AICHAR_LOPER_SPECIAL:
-		case AICHAR_PROTOSOLDIER:
-		case AICHAR_SUPERSOLDIER:
-		case AICHAR_SUPERSOLDIER_LAB:
-		case AICHAR_HEINRICH:
-		case AICHAR_HELGA:
 		case AICHAR_DOG:
 		case AICHAR_XSHEPHERD:
 		case AICHAR_FLESH:
@@ -107,6 +102,26 @@ static qboolean SofiaAI_IsBossOrSpecial( const gentity_t *ent ) {
 		default:
 			return qfalse;
 	}
+}
+
+static qboolean SofiaAI_IsBossOrSpecial( const gentity_t *ent ) {
+	if ( !g_sofiaExemptBosses.integer || !ent ) {
+		return qfalse;
+	}
+	switch ( ent->aiCharacter ) {
+		case AICHAR_PROTOSOLDIER:
+		case AICHAR_SUPERSOLDIER:
+		case AICHAR_SUPERSOLDIER_LAB:
+		case AICHAR_HEINRICH:
+		case AICHAR_HELGA:
+			return qtrue;
+		default:
+			return qfalse;
+	}
+}
+
+static qboolean SofiaAI_IsNonTactical( const gentity_t *ent ) {
+	return ( SofiaAI_IsMindlessOrBeast( ent ) || SofiaAI_IsBossOrSpecial( ent ) ) ? qtrue : qfalse;
 }
 
 static qboolean SofiaAI_IsActionAllowed( int entNum ) {
@@ -303,7 +318,7 @@ void G_SofiaAI_OnBulletTrace( int attackerNum, vec3_t start, vec3_t end ) {
 		if ( !ent->inuse || !ent->client || ent->health <= 0 ) {
 			continue;
 		}
-		if ( ent->aiTeam == g_entities[0].aiTeam || SofiaAI_IsBossOrSpecial( ent ) ) {
+		if ( ent->aiTeam == g_entities[0].aiTeam || SofiaAI_IsNonTactical( ent ) ) {
 			continue;
 		}
 
@@ -343,7 +358,7 @@ float G_SofiaAI_GetSpreadMult( int entNum ) {
 	float mult;
 
 	G_SofiaAIEnsureCvar();
-	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES ) {
+	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES || SofiaAI_IsNonTactical( &g_entities[entNum] ) ) {
 		return 1.0f;
 	}
 	mult = SofiaAI_SpreadMultiplier( g_sofiaAIState[entNum].suppression );
@@ -358,7 +373,7 @@ qboolean G_SofiaAI_IsPinned( int entNum ) {
 	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES ) {
 		return qfalse;
 	}
-	if ( !g_entities[entNum].inuse || SofiaAI_IsBossOrSpecial( &g_entities[entNum] ) ) {
+	if ( !g_entities[entNum].inuse || SofiaAI_IsNonTactical( &g_entities[entNum] ) ) {
 		return qfalse;
 	}
 	return g_sofiaAIState[entNum].pinned;
@@ -369,7 +384,7 @@ qboolean G_SofiaAI_HasFriendlyInLineOfFire( gentity_t *attacker, vec3_t start, v
 	gentity_t *hit;
 
 	G_SofiaAIEnsureCvar();
-	if ( !g_sofiaAI.integer || !attacker || attacker->s.number == 0 ) {
+	if ( !g_sofiaAI.integer || !attacker || attacker->s.number == 0 || SofiaAI_IsNonTactical( attacker ) ) {
 		return qfalse;
 	}
 	trap_Trace( &tr, start, NULL, NULL, end, attacker->s.number, MASK_SHOT );
@@ -386,6 +401,9 @@ void G_SofiaAI_QueueRadioAlert( int entNum, vec3_t pos ) {
 	G_SofiaAIEnsureCvar();
 	SofiaAI_SyncTimers();
 	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES ) {
+		return;
+	}
+	if ( SofiaAI_IsMindlessOrBeast( &g_entities[entNum] ) ) {
 		return;
 	}
 	if ( g_sofiaAIState[entNum].radioStartTime == 0 ) {
@@ -475,7 +493,7 @@ void G_SofiaAI_Tick( void ) {
 		}
 
 		if ( plAlive && ent->client && ent->health > 0 && ent->aiTeam != pl->aiTeam &&
-		     !SofiaAI_IsBossOrSpecial( ent ) && SofiaAI_IsInCombat( i ) ) {
+		     !SofiaAI_IsNonTactical( ent ) && SofiaAI_IsInCombat( i ) ) {
 			float distToPl = VectorDistance( ent->r.currentOrigin, pl->r.currentOrigin );
 			if ( distToPl < nearestCombatDist ) {
 				nearestCombatDist = distToPl;
@@ -537,7 +555,7 @@ void G_SofiaAI_Tick( void ) {
 		}
 
 		if ( ent->client && plAlive && ent->aiTeam != pl->aiTeam &&
-		     !SofiaAI_IsBossOrSpecial( ent ) && SofiaAI_IsActionAllowed( i ) ) {
+		     !SofiaAI_IsNonTactical( ent ) && SofiaAI_IsActionAllowed( i ) ) {
 			qboolean dodged = qfalse;
 			float distToPl;
 
@@ -737,7 +755,7 @@ void G_SofiaAI_Tick( void ) {
 				if ( g_sofiaAIState[i].pinned || !SofiaAI_IsActionAllowed( i ) ) {
 					continue;
 				}
-				if ( !isSurv && VectorDistance( ent->r.currentOrigin, g_survivalLkp ) > 700.0f ) {
+				if ( !isSurv && ( SofiaAI_IsMindlessOrBeast( ent ) || VectorDistance( ent->r.currentOrigin, g_survivalLkp ) > 700.0f ) ) {
 					continue;
 				}
 
@@ -772,7 +790,7 @@ void G_SofiaAI_ApplyMoveInput( int entityNum, vec3_t dir, float *speed ) {
 	if ( !g_sofiaAI.integer || !speed || entityNum <= 0 || entityNum >= MAX_GENTITIES ) {
 		return;
 	}
-	if ( !g_entities[entityNum].inuse || SofiaAI_IsBossOrSpecial( &g_entities[entityNum] ) ) {
+	if ( !g_entities[entityNum].inuse || SofiaAI_IsNonTactical( &g_entities[entityNum] ) ) {
 		return;
 	}
 
