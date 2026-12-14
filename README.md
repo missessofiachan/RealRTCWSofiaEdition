@@ -1,78 +1,79 @@
 # RealRTCW — Sofia Edition
 
-**RealRTCW — Sofia Edition** is a modular, native-Linux and tactical-AI fork of **RealRTCW**, a community-driven single-player overhaul for **Return to Castle Wolfenstein** built on **iortcw** and **rtcw-sp**.
+A modular, native-Linux, tactical-AI, and modern-acoustics fork of [RealRTCW](https://www.moddb.com/mods/realrtcw-realism-mod), built on `iortcw` and `rtcw-sp` with selected `Quake3e` engine improvements.
 
-Sofia Edition modernizes the engine core with **Quake3e** improvements, adds an immutable-OS-friendly native Linux toolchain, and overhauls stealth, combat AI, and world-space navigation—while staying true to the classic RTCW experience.
+Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine with microsecond frame pacing, a vendor-agnostic Reflex-style low-latency pipeline, OpenAL Soft EFX occlusion and reverb, an immutable-OS-friendly Linux build setup, and overhauled stealth, combat AI, and world-space navigation—while preserving savegame, collision, and native module compatibility with upstream RealRTCW.
 
-> **Documentation:** See [SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for console commands, [SOFIA_EDITION_PORTING_GUIDE.md](docs/SOFIA_EDITION_PORTING_GUIDE.md) for architecture and porting details, [PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) for the repository layout, and [UPSTREAM_MERGE_TOUCHPOINTS.md](docs/UPSTREAM_MERGE_TOUCHPOINTS.md) for non-Sofia files touched for upstream merges.
+## Documentation
 
----
+| File | Contents |
+| :--- | :--- |
+| [docs/SOFIA_CVARS.md](docs/SOFIA_CVARS.md) | Console variable (`CVar`) reference and defaults |
+| [docs/SOFIA_EDITION_PORTING_GUIDE.md](docs/SOFIA_EDITION_PORTING_GUIDE.md) | Architecture notes, math specifications, and porting guide |
+| [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) | Repository layout and `code/sofia/` module breakdown |
+| [docs/UPSTREAM_MERGE_TOUCHPOINTS.md](docs/UPSTREAM_MERGE_TOUCHPOINTS.md) | Non-Sofia upstream files touched for rebases |
 
-## 🚀 Sofia Edition Highlights
+## Sofia Edition Changes
 
-### Engine & Core (`qcommon` & Platform)
-- **Microsecond Frame Pacing, Mouse Coalescing & P-Core Affinity:** Hybrid `CLOCK_MONOTONIC` + `nanosleep` frame pacing (`com_sofiaFramePacing`), fractional `SDL_EVENT_MOUSE_MOTION` coalescing (`sdl_input.c`), `com_affinityMask` (`auto` Linux P-core pinning via `cpu_capacity`/`cpuinfo_max_freq` or manual bitmask), `sqrtf`/`fabsf` math fast-paths (`q_math.c`), raised `.pk3` hash/directory limits (`files.c`: `MAX_FILEHASH_SIZE 4096`, `MAX_FOUND_FILES 0x4000`, `pk3cache.dat` via `fs_pk3Cache`), and **OpenGL Renderer Upgrades** (**Merged Lightmap Atlases** `r_mergeLightmaps` + **Static World VBO Caching** `r_vbo` + **Offscreen HDR/MSAA FBO Pipeline** `r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`) while preserving full RTCW `qcommon` savegame, collision, and module compatibility.
-- **Portable Native Linux Build (`build.sh`):** Immutable-OS-friendly build pipeline (`Bazzite` / `Distrobox`), linking with `mold` and statically linked `mimalloc`, compiled with `-O3 -march=native -flto=auto`, `$ORIGIN/lib` RPATH bundling, and Wayland HiDPI 4K scaling.
-- **Native Steam Workshop & Zero-SDK Steamshim:** Resolves Linux `steamapps/workshop/content/1379630` directly and launches via `./launcher # %command%` for native Steam Achievements and Rich Presence.
-- **Visual Animation Smoothing (`cg_sofiaSmoothAnim`), Reflex Low-Latency Pipeline & Subtick Aim / Discord RPC:** Client-side smoothstep/smootherstep `backlerp` easing + `75ms` pose cross-fading, vendor-agnostic `GL_ARB_sync` + JIT pre-input sleep (`cl_sofiaLowLatency`, `cl_sofiaVrrAutoCap`, `cl_sofiaSpZeroLag`, `cl_sofiaLateLatch`), zero-smoothing attack-edge packet flush (`cl_subtickAim`), and non-blocking background `pthread` Discord Rich Presence (`cl_sofiaDiscordRPC`).
+### Input, Latency & Frame Pacing
+* **Low-latency pipeline (`cl_sofiaLowLatency`):** Vendor-agnostic `GL_ARB_sync` fence ring and Just-In-Time (JIT) pre-input sleep, automatic VRR frame-rate capping (`cl_sofiaVrrAutoCap`), SP loopback zero-lag command pumping (`cl_sofiaSpZeroLag`), and visual-only pre-render camera late-latch (`cl_sofiaLateLatch`).
+* **Frame pacing & CPU affinity:** Hybrid `CLOCK_MONOTONIC` + `nanosleep` frame pacing (`com_sofiaFramePacing`) paired with `com_affinityMask` (`auto` Linux P-core pinning via `cpu_capacity`/`cpuinfo_max_freq` or a manual bitmask).
+* **Subtick aim & mouse coalescing:** Fractional `SDL_EVENT_MOUSE_MOTION` coalescing (`sdl_input.c`) with sub-frame left-click splitting and zero-smoothing attack-edge packet flushing (`cl_subtickAim`).
+
+### Renderer & Core Engine
+* **OpenGL renderer upgrades:** Merged lightmap atlases (`r_mergeLightmaps`), static world VBO caching (`r_vbo`), and an offscreen HDR/MSAA FBO pipeline (`r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`) for per-window Wayland/OBS gamma and reduced banding without rewriting RTCW shaders.
+* **Client-side animation smoothing (`cg_sofiaSmoothAnim`):** Hermite smoothstep and Perlin smootherstep `backlerp` easing with a `75ms` non-firing pose cross-fade floor (zero impact on server hitboxes or fire rates).
+* **Core fast-paths & filesystem limits:** `sqrtf`/`fabsf` math replacements in `q_math.c` and raised `.pk3` hash/directory limits in `files.c` (`MAX_FILEHASH_SIZE 4096`, `MAX_FOUND_FILES 0x4000`, plus disk caching in `pk3cache.dat` via `fs_pk3Cache`).
 
 ### Tactical AI & Stealth
-- **Overhauled Stealth System:** Gradual suspicion (`-0.04/s` decay, `30s` re-entry), `1.5x` high-alert memory, BSP lightgrid shadow visibility (`R_LightForPoint`), crouch/speed/muzzle-flash visibility, surface-aware noise propagation, and balanced gunfire investigation (backed by standalone unit tests).
-- **Combat Intelligence AI:** Suppression and pinning, `2s` radio alert delay, friendly-fire hold, snap retaliation, grenade/melee dodging, reload cover, door sense, inventory-gated flushing grenades, cover-to-cover bounding, dynamic squad slots, and coordinated Last Known Position (LKP) pack searches (Survival & campaign-safe), with automatic tactical-AI exemption for mindless/beast enemies and optional boss/super-soldier exemption (`g_sofiaExemptBosses`).
-- **OpenAL EFX Sound Occlusion & HRTF:** 5-ray material-aware low-pass occlusion through world geometry and dynamic `SOLID_BMODEL` doors (`s_sofiaOcclusion`, `s_sofiaOcclusionStrength`, `s_sofiaOcclusionDoors`, `s_sofiaOcclusionDebug`) plus optional OpenAL Soft HRTF (`s_sofiaHRTF`).
-- **OpenAL EFX Geometry Reverb:** 14-ray dome-probed continuous EAXREVERB (`s_sofiaReverb`, `s_sofiaReverbStrength`, `s_sofiaReverbDebug`) coupled with per-source occlusion sends and underwater damping.
-- **OpenAL Soft Acoustics Suite:** Distance air absorption (`s_sofiaAirAbsorption`), doorway/corner diffraction (`s_sofiaDiffraction`), anti-repetition micro-variation (`s_sofiaMicroVar`), volumetric source radius (`s_sofiaSourceRadius`), output limiter (`s_sofiaLimiter`), and blast concussion ducking (`s_sofiaBlastDuck`).
+* **Stealth overhaul (`g_sofiaStealth`):** Gradual suspicion (`-0.04/s` decay, `30s` combat de-escalation), `1.5x` high-alert memory, BSP lightgrid shadow visibility (`R_LightForPoint`), crouch/speed/muzzle-flash visibility, surface-aware footstep noise propagation, and distance-scaled gunfire investigation—covered by standalone C unit tests in `tests/`.
+* **Combat AI (`g_sofiaAI`):** Bullet near-miss suppression and pinning (with hysteresis), `2s` radio alert delay, friendly-fire line-of-fire checks, snap retaliation on damage, grenade/melee dodging, reload cover, door sense, inventory-gated flushing grenades, cover-to-cover bounding, dynamic squad role slots, and coordinated Last Known Position (LKP) pack searches (scoped to `700` units in campaign, map-wide in Survival).
+* **Enemy exemptions:** Automatic tactical-AI exemption for mindless/beast enemies, plus optional boss/super-soldier exemption (`g_sofiaExemptBosses`).
 
-### UX & Navigation
-- **AAA World-Space Overlay:** Subtle pip-by-default, single-focus hover-to-reveal waypoints for Treasures, Secrets, Level Entry/Exit, and Named Objectives.
+### OpenAL Soft Acoustics
+* **EFX sound occlusion & HRTF:** 5-ray material-aware low-pass occlusion through world geometry and dynamic `SOLID_BMODEL` doors (`s_sofiaOcclusion`, `s_sofiaOcclusionStrength`, `s_sofiaOcclusionDoors`, `s_sofiaOcclusionDebug`) alongside optional OpenAL Soft HRTF (`s_sofiaHRTF`).
+* **EFX geometry reverb:** 14-ray dome-probed continuous `EAXREVERB` (`s_sofiaReverb`, `s_sofiaReverbStrength`, `s_sofiaReverbDebug`) coupled with per-source occlusion sends and underwater damping.
+* **Acoustics suite:** Distance air absorption (`s_sofiaAirAbsorption`), doorway/corner diffraction (`s_sofiaDiffraction`), anti-repetition pitch/gain micro-variation (`s_sofiaMicroVar`), volumetric source radius (`s_sofiaSourceRadius`), output limiter (`s_sofiaLimiter`), and blast concussion ducking (`s_sofiaBlastDuck`).
 
----
+### Navigation, HUD & Social
+* **World-space waypoints:** Subtle pip-by-default, single-focus hover-to-reveal markers for Treasures (`cg_sofiaTreasureOverlay`), Secrets (`cg_sofiaSecretOverlay`), and Level Entry/Exit + Objectives (`cg_sofiaNavOverlay`).
+* **Off-thread Discord Rich Presence (`cl_sofiaDiscordRPC`):** Non-blocking background `pthread` Unix-socket IPC client with automatic XDG/Flatpak socket discovery and map/wave formatting across Base, *Cursed Sands*, ET SP, *The Dark Army*, and Survival.
 
-## ✨ Upstream RealRTCW Features
+### Linux Build & Steam Integration
+* **Native Linux build script (`build.sh`):** Immutable-OS-friendly build pipeline (`Bazzite` / `Distrobox`), linking with `mold` and statically linked `mimalloc`, compiled with `-O3 -march=native -flto=auto`, `$ORIGIN/lib` `DT_RPATH` bundling, and Wayland HiDPI 4K scaling.
+* **Steam Workshop & zero-SDK Steamshim:** Resolves Linux `steamapps/workshop/content/1379630` directly and launches via `./launcher # %command%` for native Steam Achievements and Rich Presence.
 
-### Engine & Platform
-- Full **iortcw** feature set, including proper widescreen support
-- **SDL3** backend
-- **Steam integration** via *Steamshim* (by Ryan C. Gordon): Achievements, Stats, Workshop, and Rich Presence
-- **FFmpeg** video playback support
-- Increased engine limits
-- Custom **BSPC** and **BSPCUI** tools
-- Foliage rendering system & atmospheric environmental effects
-- Extended scripting functionality, automatic AI attribute system (`.aidefaults`), and expanded `.weap` file system
+## Building & Running
 
-### Gameplay & Content
-- Expanded weapon arsenal
-- Survival game mode
-- Restored console-port content and features
-- Modular HUD system
+```bash
+# Build and stage to Steam (runs inside Distrobox, verifies ldd on host)
+./build.sh
 
-### Usability & Quality of Life
-- Subtitles support & weapon wheel
-- Improved localization system
-- Enhanced controller/gamepad support with aim assist
-- `.pk3` gating via CVARs
-- Numerous bug fixes and general QoL improvements
+# Build and run standalone Sofia math unit tests (tests/test_sofia_*.c)
+./build.sh --test
 
----
+# Portable x86-64-v3 build (avoids host-specific SIMD instructions)
+./build.sh --portable
+```
 
-## 📄 Original README
+Set your Steam Launch Options to:
 
-The original id Software README that accompanied the RTCW source release is preserved as **`README.txt`** and can be found in the source tree for both the SP and MP codebases.
+```text
+./launcher # %command%
+```
 
----
+## Upstream RealRTCW Base
 
-## 📦 Upstream Availability
+Sofia Edition retains the upstream RealRTCW feature set:
+* **Engine & Platform:** Full `iortcw` feature set with widescreen support, SDL3 backend, Steam integration (Achievements, Stats, Workshop, Rich Presence), FFmpeg video playback, raised engine limits, custom `BSPC` / `BSPCUI` tools, foliage rendering, atmospheric effects, and extended scripting / `.aidefaults` / `.weap` systems.
+* **Gameplay & QoL:** Expanded weapon arsenal, Survival mode, restored console-port content, modular HUD, subtitles, weapon wheel, improved localization, gamepad aim assist, `.pk3` gating via CVars, and upstream bug fixes.
 
-- **ModDB:** https://www.moddb.com/mods/realrtcw-realism-mod
-- **Steam:** https://store.steampowered.com/app/1379630/RealRTCW/
-- **GOG:** https://www.gog.com/en/game/realrtcw
+### Upstream Links & Packages
+* **Steam:** https://store.steampowered.com/app/1379630/RealRTCW/
+* **GOG:** https://www.gog.com/en/game/realrtcw
+* **ModDB:** https://www.moddb.com/mods/realrtcw-realism-mod
+* **Arch Linux (AUR)** *(maintained by M0Rf30)*: https://aur.archlinux.org/packages/realrtcw/
+* **openSUSE:** https://build.opensuse.org/package/show/games/realrtcw
 
----
-
-## 🐧 Linux Packages (Upstream)
-
-- **Arch Linux (AUR)** – maintained by *M0Rf30*  
-  https://aur.archlinux.org/packages/realrtcw/
-- **openSUSE**  
-  https://build.opensuse.org/package/show/games/realrtcw
-  
+### Original id Software README
+The original id Software README from the RTCW source release is preserved as `README.txt` in the source tree.
