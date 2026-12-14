@@ -18,7 +18,7 @@ Sofia Edition modernizes the engine core with **Quake3e** improvements, adds an 
 
 ### Tactical AI & Stealth
 - **Overhauled Stealth System:** Gradual suspicion (`-0.04/s` decay, `30s` re-entry), `1.5x` high-alert memory, BSP lightgrid shadow visibility (`R_LightForPoint`), crouch/speed/muzzle-flash visibility, surface-aware noise propagation, and balanced gunfire investigation (backed by standalone unit tests).
-- **Combat Intelligence AI:** Suppression and pinning, `2s` radio alert delay, friendly-fire hold, snap retaliation, grenade/melee dodging, reload cover, door sense, inventory-gated flushing grenades, cover-to-cover bounding, dynamic squad slots, and coordinated Last Known Position (LKP) pack searches (Survival & campaign-safe).
+- **Combat Intelligence AI:** Suppression and pinning, `2s` radio alert delay, friendly-fire hold, snap retaliation, grenade/melee dodging, reload cover, door sense, inventory-gated flushing grenades, cover-to-cover bounding, dynamic squad slots, and coordinated Last Known Position (LKP) pack searches (Survival & campaign-safe), with automatic tactical-AI exemption for mindless/beast enemies and optional boss/super-soldier exemption (`g_sofiaExemptBosses`).
 
 ### UX & Navigation
 - **AAA World-Space Overlay:** Subtle pip-by-default, single-focus hover-to-reveal waypoints for Treasures, Secrets, Level Entry/Exit, and Named Objectives.
