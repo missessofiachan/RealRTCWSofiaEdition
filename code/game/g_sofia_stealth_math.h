@@ -7,6 +7,11 @@ static inline float SofiaStealth_Clamp01( float v ) {
 	return v;
 }
 
+static inline float SofiaStealth_LightFactor( float light01 ) {
+	float l = SofiaStealth_Clamp01( light01 );
+	return 0.30f + 0.70f * l;
+}
+
 static inline float SofiaStealth_CalcVisibility( float lightLevel, int isCrouched, float speed ) {
 	float l = lightLevel < 0.15f ? 0.15f : ( lightLevel > 1.0f ? 1.0f : lightLevel );
 	float stance = isCrouched ? 0.55f : 1.0f;
@@ -17,10 +22,24 @@ static inline float SofiaStealth_CalcVisibility( float lightLevel, int isCrouche
 	return vis;
 }
 
+/* Prevents point-blank shadow invisibility: ramps minimum visibility up to 0.85 inside 180u */
+static inline float SofiaStealth_ApplyProximityVis( float vis, float dist, float closeRadius ) {
+	float clamped = SofiaStealth_Clamp01( vis );
+	if ( closeRadius > 0.0f && dist >= 0.0f && dist < closeRadius ) {
+		float t = 1.0f - ( dist / closeRadius );
+		float proxMin = 0.12f + 0.73f * ( t * t );
+		if ( clamped < proxMin ) {
+			clamped = proxMin;
+		}
+	}
+	return clamped;
+}
+
 static inline float SofiaStealth_StepSuspicion( float cur, int hasLOS, float vis, float dist, float maxDist, float dt ) {
 	if ( dt <= 0.0f ) return SofiaStealth_Clamp01( cur );
 	if ( hasLOS && maxDist > 1.0f ) {
-		float distFactor = 1.0f - SofiaStealth_Clamp01( dist / maxDist ) * 0.7f;
+		float d = dist < 0.0f ? 0.0f : dist;
+		float distFactor = 1.0f - SofiaStealth_Clamp01( d / maxDist ) * 0.7f;
 		float fillRate = 1.4f * SofiaStealth_Clamp01( vis ) * distFactor;
 		return SofiaStealth_Clamp01( cur + fillRate * dt );
 	}
@@ -29,6 +48,9 @@ static inline float SofiaStealth_StepSuspicion( float cur, int hasLOS, float vis
 
 static inline float SofiaStealth_CalcNoiseRadius( float baseRadius, int isMetal, int isWood, int isSoft, int isCrouched, int wallBlocked ) {
 	float mult = 1.0f;
+	if ( baseRadius <= 0.0f ) {
+		return 0.0f;
+	}
 	if ( isMetal ) mult *= 1.30f;
 	else if ( isWood ) mult *= 1.10f;
 	else if ( isSoft ) mult *= 0.60f;
@@ -38,18 +60,22 @@ static inline float SofiaStealth_CalcNoiseRadius( float baseRadius, int isMetal,
 }
 
 static inline int SofiaStealth_ShouldDeescalate( float suspicion, int timeSinceSeenMs, int searchDurationMs ) {
+	if ( searchDurationMs <= 0 || timeSinceSeenMs < 0 ) {
+		return 0;
+	}
 	return ( suspicion <= 0.05f && timeSinceSeenMs >= searchDurationMs ) ? 1 : 0;
 }
 
 // TODO: Shootable lights (ApplyBrokenLights)
 
 static inline float SofiaStealth_ApplyMuzzleFlash( float baseLight, int timeSinceFlashMs, int flashDurationMs ) {
+	float b = SofiaStealth_Clamp01( baseLight );
 	float t;
 	if ( flashDurationMs <= 0 || timeSinceFlashMs < 0 || timeSinceFlashMs >= flashDurationMs ) {
-		return baseLight;
+		return b;
 	}
 	t = 1.0f - ( (float)timeSinceFlashMs / (float)flashDurationMs );
-	return baseLight + ( 1.0f - baseLight ) * t;
+	return SofiaStealth_Clamp01( b + ( 1.0f - b ) * t );
 }
 
 static inline float SofiaStealth_GunfireRadius( int isSilenced, int isHeavy, int wallBlocked ) {
@@ -61,7 +87,7 @@ static inline float SofiaStealth_GunfireRadius( int isSilenced, int isHeavy, int
 }
 
 static inline int SofiaStealth_IsCloseGunfire( int isSilenced, int wallBlocked, float dist ) {
-	return ( !isSilenced && !wallBlocked && dist < 250.0f ) ? 1 : 0;
+	return ( !isSilenced && !wallBlocked && dist >= 0.0f && dist < 250.0f ) ? 1 : 0;
 }
 
 static inline float SofiaStealth_HighAlertFillMult( int wasAlerted ) {
@@ -69,12 +95,3 @@ static inline float SofiaStealth_HighAlertFillMult( int wasAlerted ) {
 }
 
 #endif
-
-static inline float SofiaStealth_LightFactor( float light01 ) {
-	if ( light01 < 0.0f ) {
-		light01 = 0.0f;
-	} else if ( light01 > 1.0f ) {
-		light01 = 1.0f;
-	}
-	return 0.30f + 0.70f * light01;
-}

@@ -1,9 +1,30 @@
 #include "g_local.h"
+#include "../botlib/botlib.h"
+#include "../botlib/be_aas.h"
+#include "../botlib/be_ea.h"
+#include "../botlib/be_ai_gen.h"
+#include "../botlib/be_ai_goal.h"
+#include "../botlib/be_ai_move.h"
+#include "../botlib/botai.h"
+#include "ai_cast.h"
 #include "g_sofia_ai.h"
 #include "g_sofia_ai_math.h"
 
+#define SOFIA_TICK_INTERVAL_MS    100
+#define SOFIA_SURV_HUNT_INTERVAL  4000
+#define SOFIA_MAX_TRACKED_NADES   8
+#define SOFIA_COMBAT_SQUAD_RANGE  1200.0f
+#define SOFIA_DOOR_PLAYER_RANGE   192.0f
+#define SOFIA_MOVE_PROBE_DIST     48.0f
+#define SOFIA_LEDGE_DROP_LIMIT    72.0f
+#define SOFIA_FLUSH_MIN_DIST      220.0f
+#define SOFIA_MAX_SUPP_PER_FRAME  0.28f
+
 typedef struct {
 	float suppression;
+	qboolean pinned;
+	int lastSuppTime;
+	float tickSuppAdded;
 	int radioStartTime;
 	vec3_t radioPos;
 	vec3_t moveDir;
@@ -11,18 +32,58 @@ typedef struct {
 	int moveUntil;
 } sofiaAIState_t;
 
-static void SofiaAI_SetMoveIntent( sofiaAIState_t *st, const vec3_t dir, float speed, int durationMs ) {
-	VectorCopy( dir, st->moveDir );
-	st->moveSpeed = speed;
-	st->moveUntil = level.time + durationMs;
+static sofiaAIState_t g_sofiaAIState[MAX_GENTITIES];
+static int g_sofiaDoorState[MAX_GENTITIES];
+static qboolean g_doorsInitialized = qfalse;
+static sofiaPlaystyle_t g_sofiaPlayerStyle = SOFIA_STYLE_BALANCED;
+static float g_emaCombatDist = 500.0f;
+static float g_emaMoveRatio = 0.35f;
+static vec3_t g_campOrigin;
+static int g_campTimeMs = 0;
+static int g_lastFlushTime = -20000;
+static vec3_t g_survivalLkp;
+static int g_survivalLkpTime = 0;
+static int g_nextTick = 0;
+static int g_nextSurvHuntTick = 0;
+static int g_lastLevelTime = 0;
+
+static vmCvar_t g_sofiaAI;
+static vmCvar_t g_sofiaSurvivalHunt;
+static vmCvar_t g_sofiaExemptBosses;
+static qboolean g_sofiaAICvarInit = qfalse;
+
+static void G_SofiaAIEnsureCvar( void ) {
+	if ( !g_sofiaAICvarInit ) {
+		trap_Cvar_Register( &g_sofiaAI, "g_sofiaAI", "1", CVAR_ARCHIVE );
+		trap_Cvar_Register( &g_sofiaSurvivalHunt, "g_sofiaSurvivalHunt", "1", CVAR_ARCHIVE );
+		trap_Cvar_Register( &g_sofiaExemptBosses, "g_sofiaExemptBosses", "0", CVAR_ARCHIVE );
+		g_sofiaAICvarInit = qtrue;
+	}
 }
 
-static vmCvar_t g_sofiaExemptBosses;
-static void G_SofiaAIEnsureCvar( void );
+static void G_SofiaAIUpdateCvars( void ) {
+	G_SofiaAIEnsureCvar();
+	trap_Cvar_Update( &g_sofiaAI );
+	trap_Cvar_Update( &g_sofiaSurvivalHunt );
+	trap_Cvar_Update( &g_sofiaExemptBosses );
+}
+
+static void SofiaAI_SyncTimers( void ) {
+	if ( level.time < g_lastLevelTime ) {
+		/* Quickload or map restart moved level.time backward; clear stale state */
+		memset( g_sofiaAIState, 0, sizeof( g_sofiaAIState ) );
+		memset( g_sofiaDoorState, 0, sizeof( g_sofiaDoorState ) );
+		g_doorsInitialized = qfalse;
+		g_nextTick = 0;
+		g_nextSurvHuntTick = 0;
+		g_lastFlushTime = level.time - 20000;
+		g_survivalLkpTime = 0;
+		g_campTimeMs = 0;
+	}
+	g_lastLevelTime = level.time;
+}
 
 static qboolean SofiaAI_IsBossOrSpecial( const gentity_t *ent ) {
-	G_SofiaAIEnsureCvar();
-	trap_Cvar_Update( &g_sofiaExemptBosses );
 	if ( !g_sofiaExemptBosses.integer || !ent ) {
 		return qfalse;
 	}
@@ -48,83 +109,240 @@ static qboolean SofiaAI_IsBossOrSpecial( const gentity_t *ent ) {
 	}
 }
 
-static sofiaAIState_t g_sofiaAIState[MAX_GENTITIES];
-static int g_sofiaDoorState[MAX_GENTITIES];
-static sofiaPlaystyle_t g_sofiaPlayerStyle = SOFIA_STYLE_BALANCED;
-static vec3_t g_campOrigin;
-static int g_campTimeMs = 0;
-static int g_lastFlushTime = -20000;
-static vec3_t g_survivalLkp;
-static int g_survivalLkpTime = 0;
-static vmCvar_t g_sofiaAI;
-static vmCvar_t g_sofiaSurvivalHunt;
-static vmCvar_t g_sofiaExemptBosses;
-static qboolean g_sofiaAICvarInit = qfalse;
+static qboolean SofiaAI_IsActionAllowed( int entNum ) {
+	cast_state_t *cs = AICast_GetCastState( entNum );
+	if ( !cs || !cs->bs ) {
+		return qfalse;
+	}
+	if ( cs->aiFlags & AIFL_DENYACTION ) {
+		return qfalse;
+	}
+	return qtrue;
+}
 
-static void G_SofiaAIEnsureCvar( void ) {
-	if ( !g_sofiaAICvarInit ) {
-		trap_Cvar_Register( &g_sofiaAI, "g_sofiaAI", "1", CVAR_ARCHIVE );
-		trap_Cvar_Register( &g_sofiaSurvivalHunt, "g_sofiaSurvivalHunt", "1", CVAR_ARCHIVE );
-		trap_Cvar_Register( &g_sofiaExemptBosses, "g_sofiaExemptBosses", "0", CVAR_ARCHIVE );
-		g_sofiaAICvarInit = qtrue;
+static qboolean SofiaAI_IsInCombat( int entNum ) {
+	cast_state_t *cs = AICast_GetCastState( entNum );
+	if ( !cs || !cs->bs ) {
+		return qfalse;
+	}
+	if ( cs->aiState < AISTATE_COMBAT ) {
+		return qfalse;
+	}
+	if ( cs->aiFlags & AIFL_DENYACTION ) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
+static qboolean SofiaAI_IsTrackedGrenade( const gentity_t *ent ) {
+	if ( !ent || ent->s.eType != ET_MISSILE ) {
+		return qfalse;
+	}
+	switch ( ent->s.weapon ) {
+		case WP_GRENADE_LAUNCHER:
+		case WP_GRENADE_PINEAPPLE:
+		case WP_DYNAMITE:
+			return qtrue;
+		default:
+			return qfalse;
 	}
 }
 
-void G_SofiaAI_Init( void ) {
-	memset( g_sofiaAIState, 0, sizeof( g_sofiaAIState ) );
-	memset( g_sofiaDoorState, 0, sizeof( g_sofiaDoorState ) );
-	g_sofiaPlayerStyle = SOFIA_STYLE_BALANCED;
-	VectorClear( g_campOrigin );
-	g_campTimeMs = 0;
-	g_lastFlushTime = -20000;
-	VectorClear( g_survivalLkp );
-	g_survivalLkpTime = 0;
-	G_SofiaAIEnsureCvar();
+static float SofiaAI_GetPlayerPreferredDist( const gentity_t *pl ) {
+	int isSniper = 0;
+	int isShotgun = 0;
+	int isExplosive = 0;
+	int wp;
+
+	if ( !pl || !pl->client ) {
+		return SofiaAI_WeaponThreatRange( 0, 0, 0 );
+	}
+	wp = pl->client->ps.weapon;
+
+	switch ( wp ) {
+		case WP_SNIPERRIFLE:
+		case WP_SNOOPERSCOPE:
+		case WP_FG42SCOPE:
+			isSniper = 1;
+			break;
+
+		case WP_PANZERFAUST:
+		case WP_FLAMETHROWER:
+		case WP_GRENADE_LAUNCHER:
+		case WP_GRENADE_PINEAPPLE:
+		case WP_DYNAMITE:
+			isExplosive = 1;
+			break;
+
+		default:
+			break;
+	}
+
+	return SofiaAI_WeaponThreatRange( isSniper, isShotgun, isExplosive );
 }
 
-static float PointToSegmentDist( vec3_t p, vec3_t a, vec3_t b ) {
+static void SofiaAI_SetMoveIntent( sofiaAIState_t *st, const vec3_t dir, float speed, int durationMs ) {
+	VectorCopy( dir, st->moveDir );
+	st->moveSpeed = speed;
+	st->moveUntil = level.time + durationMs;
+}
+
+static qboolean SofiaAI_CanStepDir( gentity_t *ent, const vec3_t dir ) {
+	trace_t tr;
+	vec3_t start, end, dropEnd;
+
+	if ( !ent || DotProduct( dir, dir ) < 0.001f ) {
+		return qfalse;
+	}
+
+	VectorCopy( ent->r.currentOrigin, start );
+	start[2] += 18.0f; /* Step-height clearance */
+	VectorMA( start, SOFIA_MOVE_PROBE_DIST, dir, end );
+
+	trap_Trace( &tr, start, ent->r.mins, ent->r.maxs, end, ent->s.number, MASK_PLAYERSOLID );
+	if ( tr.startsolid || tr.fraction < 0.7f ) {
+		return qfalse;
+	}
+
+	/* Ensure solid footing below destination so AI does not dodge off rooftops or ledges */
+	VectorCopy( tr.endpos, dropEnd );
+	dropEnd[2] -= SOFIA_LEDGE_DROP_LIMIT;
+	trap_Trace( &tr, tr.endpos, NULL, NULL, dropEnd, ent->s.number, MASK_SOLID );
+	return ( tr.fraction < 1.0f ) ? qtrue : qfalse;
+}
+
+static qboolean SofiaAI_TrySetMoveIntent( gentity_t *ent, sofiaAIState_t *st, const vec3_t dir, float speed, int durationMs ) {
+	if ( !SofiaAI_CanStepDir( ent, dir ) ) {
+		return qfalse;
+	}
+	SofiaAI_SetMoveIntent( st, dir, speed, durationMs );
+	return qtrue;
+}
+
+static qboolean SofiaAI_NeedsReloadCover( const gentity_t *ent ) {
+	int wp, clipIdx, ammoIdx;
+
+	if ( !ent || !ent->client ) {
+		return qfalse;
+	}
+	wp = ent->client->ps.weapon;
+	if ( wp <= WP_NONE || wp >= MAX_WEAPONS ||
+	     wp == WP_KNIFE ||
+	     wp == WP_GRENADE_LAUNCHER ||
+	     wp == WP_GRENADE_PINEAPPLE ||
+	     wp == WP_DYNAMITE ) {
+		return qfalse;
+	}
+
+	clipIdx = BG_FindClipForWeapon( wp );
+	ammoIdx = BG_FindAmmoForWeapon( wp );
+	if ( clipIdx <= WP_NONE || clipIdx >= MAX_WEAPONS ||
+	     ammoIdx <= WP_NONE || ammoIdx >= MAX_WEAPONS ) {
+		return qfalse;
+	}
+	/* Do not backpedal permanently if reserve ammo is depleted */
+	if ( ent->client->ps.ammo[ammoIdx] <= 0 ) {
+		return qfalse;
+	}
+	return SofiaAI_ShouldTakeReloadCover( ent->client->ps.ammoclip[clipIdx] ) ? qtrue : qfalse;
+}
+
+static float PointToSegmentClosest( const vec3_t p, const vec3_t a, const vec3_t b, vec3_t closestOut ) {
 	vec3_t ab, ap, proj;
 	float abLenSq, t;
+
 	VectorSubtract( b, a, ab );
 	VectorSubtract( p, a, ap );
 	abLenSq = DotProduct( ab, ab );
 	if ( abLenSq <= 0.001f ) {
+		VectorCopy( a, closestOut );
 		return VectorLength( ap );
 	}
 	t = DotProduct( ap, ab ) / abLenSq;
 	if ( t < 0.0f ) t = 0.0f;
 	if ( t > 1.0f ) t = 1.0f;
 	VectorMA( a, t, ab, proj );
+	VectorCopy( proj, closestOut );
 	return VectorDistance( p, proj );
+}
+
+void G_SofiaAI_Init( void ) {
+	memset( g_sofiaAIState, 0, sizeof( g_sofiaAIState ) );
+	memset( g_sofiaDoorState, 0, sizeof( g_sofiaDoorState ) );
+	g_doorsInitialized = qfalse;
+	g_sofiaPlayerStyle = SOFIA_STYLE_BALANCED;
+	g_emaCombatDist = 500.0f;
+	g_emaMoveRatio = 0.35f;
+	VectorClear( g_campOrigin );
+	g_campTimeMs = 0;
+	g_lastFlushTime = -20000;
+	VectorClear( g_survivalLkp );
+	g_survivalLkpTime = 0;
+	g_nextTick = 0;
+	g_nextSurvHuntTick = 0;
+	g_lastLevelTime = 0;
+	G_SofiaAIUpdateCvars();
 }
 
 void G_SofiaAI_OnBulletTrace( int attackerNum, vec3_t start, vec3_t end ) {
 	int i;
-	G_SofiaAIEnsureCvar();
-	trap_Cvar_Update( &g_sofiaAI );
-	if ( !g_sofiaAI.integer || attackerNum != 0 ) {
+
+	G_SofiaAIUpdateCvars();
+	SofiaAI_SyncTimers();
+	if ( !g_sofiaAI.integer || attackerNum != 0 || !g_entities[0].inuse ) {
 		return;
 	}
+
 	for ( i = 1; i < level.num_entities; i++ ) {
 		gentity_t *ent = &g_entities[i];
+		sofiaAIState_t *st = &g_sofiaAIState[i];
+		vec3_t closest, torso;
+		trace_t tr;
 		float d;
+
 		if ( !ent->inuse || !ent->client || ent->health <= 0 ) {
 			continue;
 		}
 		if ( ent->aiTeam == g_entities[0].aiTeam || SofiaAI_IsBossOrSpecial( ent ) ) {
 			continue;
 		}
-		d = PointToSegmentDist( ent->r.currentOrigin, start, end );
+
+		/* Reset per-frame suppression budget when server timestamp advances */
+		if ( st->lastSuppTime != level.time ) {
+			st->lastSuppTime = level.time;
+			st->tickSuppAdded = 0.0f;
+		}
+		if ( st->tickSuppAdded >= SOFIA_MAX_SUPP_PER_FRAME ) {
+			continue;
+		}
+
+		d = PointToSegmentClosest( ent->r.currentOrigin, start, end, closest );
 		if ( d < 96.0f ) {
-			g_sofiaAIState[i].suppression = SofiaAI_AddSuppression( g_sofiaAIState[i].suppression, d, 96.0f );
+			/* Verify no solid wall separates the bullet path from the guard */
+			VectorCopy( ent->r.currentOrigin, torso );
+			torso[2] += 36.0f;
+			trap_Trace( &tr, torso, NULL, NULL, closest, i, MASK_SOLID );
+			if ( tr.fraction >= 0.95f || VectorDistance( tr.endpos, closest ) < 8.0f ) {
+				float nextSupp = SofiaAI_AddSuppression( st->suppression, d, 96.0f );
+				float delta = nextSupp - st->suppression;
+				float budget = SOFIA_MAX_SUPP_PER_FRAME - st->tickSuppAdded;
+				if ( delta > budget ) {
+					delta = budget;
+				}
+				if ( delta > 0.0f ) {
+					st->suppression = SofiaAI_Clamp01( st->suppression + delta );
+					st->tickSuppAdded += delta;
+					st->pinned = SofiaAI_IsPinnedHysteresis( st->suppression, st->pinned ) ? qtrue : qfalse;
+				}
+			}
 		}
 	}
 }
 
 float G_SofiaAI_GetSpreadMult( int entNum ) {
 	float mult;
+
 	G_SofiaAIEnsureCvar();
-	trap_Cvar_Update( &g_sofiaAI );
 	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES ) {
 		return 1.0f;
 	}
@@ -137,25 +355,27 @@ float G_SofiaAI_GetSpreadMult( int entNum ) {
 
 qboolean G_SofiaAI_IsPinned( int entNum ) {
 	G_SofiaAIEnsureCvar();
-	trap_Cvar_Update( &g_sofiaAI );
-	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES || SofiaAI_IsBossOrSpecial( &g_entities[entNum] ) ) {
+	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES ) {
 		return qfalse;
 	}
-	return SofiaAI_IsPinned( g_sofiaAIState[entNum].suppression ) ? qtrue : qfalse;
+	if ( !g_entities[entNum].inuse || SofiaAI_IsBossOrSpecial( &g_entities[entNum] ) ) {
+		return qfalse;
+	}
+	return g_sofiaAIState[entNum].pinned;
 }
 
 qboolean G_SofiaAI_HasFriendlyInLineOfFire( gentity_t *attacker, vec3_t start, vec3_t end ) {
 	trace_t tr;
 	gentity_t *hit;
+
 	G_SofiaAIEnsureCvar();
-	trap_Cvar_Update( &g_sofiaAI );
 	if ( !g_sofiaAI.integer || !attacker || attacker->s.number == 0 ) {
 		return qfalse;
 	}
 	trap_Trace( &tr, start, NULL, NULL, end, attacker->s.number, MASK_SHOT );
 	if ( tr.entityNum >= 0 && tr.entityNum < MAX_GENTITIES ) {
 		hit = &g_entities[tr.entityNum];
-		if ( hit->inuse && hit->client && hit->aiTeam == attacker->aiTeam ) {
+		if ( hit->inuse && hit->client && hit->health > 0 && hit->aiTeam == attacker->aiTeam ) {
 			return qtrue;
 		}
 	}
@@ -163,7 +383,9 @@ qboolean G_SofiaAI_HasFriendlyInLineOfFire( gentity_t *attacker, vec3_t start, v
 }
 
 void G_SofiaAI_QueueRadioAlert( int entNum, vec3_t pos ) {
-	if ( entNum <= 0 || entNum >= MAX_GENTITIES ) {
+	G_SofiaAIEnsureCvar();
+	SofiaAI_SyncTimers();
+	if ( !g_sofiaAI.integer || entNum <= 0 || entNum >= MAX_GENTITIES ) {
 		return;
 	}
 	if ( g_sofiaAIState[entNum].radioStartTime == 0 ) {
@@ -176,49 +398,91 @@ void G_SofiaAI_QueueRadioAlert( int entNum, vec3_t pos ) {
 
 void G_SofiaAI_OnDamaged( gentity_t *victim, gentity_t *attacker ) {
 	vec3_t dir, ang;
-	G_SofiaAIEnsureCvar();
-	trap_Cvar_Update( &g_sofiaAI );
+	cast_state_t *cs;
+
+	G_SofiaAIUpdateCvars();
+	SofiaAI_SyncTimers();
 	if ( !g_sofiaAI.integer || !victim || !attacker ) {
 		return;
 	}
-	if ( victim->s.number <= 0 || !victim->client || victim->health <= 0 ) {
+	if ( victim->s.number <= 0 || victim->s.number >= MAX_GENTITIES || !victim->client || victim->health <= 0 ) {
 		return;
 	}
-	VectorSubtract( attacker->r.currentOrigin, victim->r.currentOrigin, dir );
-	vectoangles( dir, ang );
-	victim->client->ps.viewangles[YAW] = ang[YAW];
-	VectorCopy( attacker->r.currentOrigin, g_survivalLkp );
-	g_survivalLkpTime = level.time;
+	/* Ignore world damage, self-splash, and friendly fire */
+	if ( !attacker->inuse || !attacker->client ||
+	     attacker->s.number == victim->s.number ||
+	     attacker->aiTeam == victim->aiTeam ) {
+		return;
+	}
+
+	if ( SofiaAI_IsActionAllowed( victim->s.number ) ) {
+		VectorSubtract( attacker->r.currentOrigin, victim->r.currentOrigin, dir );
+		vectoangles( dir, ang );
+		victim->client->ps.viewangles[YAW] = ang[YAW];
+		cs = AICast_GetCastState( victim->s.number );
+		if ( cs ) {
+			cs->ideal_viewangles[YAW] = ang[YAW];
+		}
+	}
+
+	if ( attacker->s.number == 0 ) {
+		VectorCopy( attacker->r.currentOrigin, g_survivalLkp );
+		g_survivalLkpTime = level.time;
+	}
 }
 
 void G_SofiaAI_Tick( void ) {
-	static int nextTick = 0;
-	static int nextSurvHuntTick = 0;
 	int i, g, squadIdx = 0, activeSquad = 0;
 	sofiaSquadSlots_t slots;
-	vec3_t grenades[8];
+	vec3_t grenades[SOFIA_MAX_TRACKED_NADES];
 	int numGrenades = 0;
 	gentity_t *pl = &g_entities[0];
+	qboolean plAlive;
 	int plHasMelee = 0;
+	float preferredDist = 500.0f;
+	float nearestCombatDist = 99999.0f;
 
-	G_SofiaAIEnsureCvar();
-	trap_Cvar_Update( &g_sofiaAI );
-	trap_Cvar_Update( &g_sofiaSurvivalHunt );
-	if ( !g_sofiaAI.integer || level.time < nextTick ) {
+	G_SofiaAIUpdateCvars();
+	SofiaAI_SyncTimers();
+	if ( !g_sofiaAI.integer || level.time < g_nextTick ) {
 		return;
 	}
-	nextTick = level.time + 100;
+	g_nextTick = level.time + SOFIA_TICK_INTERVAL_MS;
 
-	if ( pl->inuse && pl->client && pl->client->ps.weapon == WP_KNIFE ) {
-		plHasMelee = 1;
+	plAlive = ( pl->inuse && pl->client && pl->health > 0 ) ? qtrue : qfalse;
+	if ( plAlive ) {
+		if ( pl->client->ps.weapon == WP_KNIFE ) {
+			plHasMelee = 1;
+		}
+		preferredDist = SofiaAI_GetPlayerPreferredDist( pl );
 	}
 
+	/* Pre-pass: purge recycled slots, collect live grenades, count active combat squad */
 	for ( i = 1; i < level.num_entities; i++ ) {
 		gentity_t *ent = &g_entities[i];
-		if ( ent->inuse && ent->client && ent->health > 0 && pl->inuse && ent->aiTeam != pl->aiTeam &&
-		     !SofiaAI_IsPinned( g_sofiaAIState[i].suppression ) &&
-		     VectorDistance( ent->r.currentOrigin, pl->r.currentOrigin ) < 1200.0f ) {
-			activeSquad++;
+		sofiaAIState_t *st = &g_sofiaAIState[i];
+
+		if ( !ent->inuse ) {
+			if ( st->suppression > 0.0f || st->pinned || st->radioStartTime != 0 || st->moveUntil != 0 ) {
+				memset( st, 0, sizeof( *st ) );
+			}
+			continue;
+		}
+
+		if ( numGrenades < SOFIA_MAX_TRACKED_NADES && SofiaAI_IsTrackedGrenade( ent ) ) {
+			VectorCopy( ent->r.currentOrigin, grenades[numGrenades++] );
+			continue;
+		}
+
+		if ( plAlive && ent->client && ent->health > 0 && ent->aiTeam != pl->aiTeam &&
+		     !SofiaAI_IsBossOrSpecial( ent ) && SofiaAI_IsInCombat( i ) ) {
+			float distToPl = VectorDistance( ent->r.currentOrigin, pl->r.currentOrigin );
+			if ( distToPl < nearestCombatDist ) {
+				nearestCombatDist = distToPl;
+			}
+			if ( !st->pinned && distToPl < SOFIA_COMBAT_SQUAD_RANGE ) {
+				activeSquad++;
+			}
 		}
 	}
 	SofiaAI_InitSquadSlots( &slots, activeSquad );
@@ -226,153 +490,276 @@ void G_SofiaAI_Tick( void ) {
 	for ( i = 1; i < level.num_entities; i++ ) {
 		gentity_t *ent = &g_entities[i];
 		sofiaAIState_t *st = &g_sofiaAIState[i];
+
 		if ( !ent->inuse ) {
 			continue;
 		}
-		if ( ent->classname && ( !Q_stricmp( ent->classname, "func_door" ) || !Q_stricmp( ent->classname, "func_door_rotating" ) ) ) {
+
+		/* Door sense: baseline initial states on tick 1 and only alert when player is near */
+		if ( ent->classname &&
+		     ( !Q_stricmp( ent->classname, "func_door" ) || !Q_stricmp( ent->classname, "func_door_rotating" ) ) ) {
 			int curState = ( ent->moverState != MOVER_POS1 ) ? 1 : 0;
-			if ( SofiaAI_DoorChangedToOpen( g_sofiaDoorState[i], curState ) ) {
+			if ( g_doorsInitialized && plAlive && SofiaAI_DoorChangedToOpen( g_sofiaDoorState[i], curState ) ) {
 				vec3_t center;
 				VectorAdd( ent->r.absmin, ent->r.absmax, center );
 				VectorScale( center, 0.5f, center );
-				AICast_AudibleEvent( 0, center, 384.0f );
+				if ( VectorDistance( center, pl->r.currentOrigin ) <= SOFIA_DOOR_PLAYER_RANGE ) {
+					AICast_AudibleEvent( 0, center, 384.0f );
+				}
 			}
 			g_sofiaDoorState[i] = curState;
 			continue;
 		}
+
 		if ( ent->health <= 0 ) {
 			st->suppression = 0.0f;
+			st->pinned = qfalse;
+			st->lastSuppTime = 0;
+			st->tickSuppAdded = 0.0f;
 			st->radioStartTime = 0;
+			st->moveUntil = 0;
+			st->moveSpeed = 0.0f;
 			continue;
 		}
+
 		if ( st->suppression > 0.0f ) {
 			st->suppression = SofiaAI_DecaySuppression( st->suppression, 0.1f );
-		}
-		if ( SofiaAI_RadioAlertReady( st->radioStartTime, level.time, 2000, 1 ) ) {
-			st->radioStartTime = 0;
-			AICast_AudibleEvent( i, st->radioPos, 1024.0f );
+			st->pinned = SofiaAI_IsPinnedHysteresis( st->suppression, st->pinned ) ? qtrue : qfalse;
+		} else {
+			st->pinned = qfalse;
 		}
 
-		if ( ent->client && pl->inuse && ent->aiTeam != pl->aiTeam && !SofiaAI_IsBossOrSpecial( ent ) ) {
+		if ( SofiaAI_RadioAlertReady( st->radioStartTime, level.time, 2000, 1 ) ) {
+			st->radioStartTime = 0;
+			if ( plAlive ) {
+				AICast_AudibleEvent( 0, st->radioPos, 1024.0f );
+			}
+		}
+
+		if ( ent->client && plAlive && ent->aiTeam != pl->aiTeam &&
+		     !SofiaAI_IsBossOrSpecial( ent ) && SofiaAI_IsActionAllowed( i ) ) {
 			qboolean dodged = qfalse;
+			float distToPl;
+
+			/* Grenade dodging runs even if guard was not yet in full combat state */
 			for ( g = 0; g < numGrenades; g++ ) {
 				float gd = VectorDistance( ent->r.currentOrigin, grenades[g] );
 				if ( SofiaAI_ShouldDodgeGrenade( gd, 220.0f ) ) {
-					vec3_t away;
+					vec3_t away, side;
 					VectorSubtract( ent->r.currentOrigin, grenades[g], away );
 					away[2] = 0.0f;
-					VectorNormalize( away );
-					VectorMA( ent->client->ps.velocity, 0.0f, away, ent->client->ps.velocity );
-					SofiaAI_SetMoveIntent( st, away, 240.0f, 250 );
-					dodged = qtrue;
-					break;
+					if ( VectorNormalize( away ) < 0.001f ) {
+						away[0] = 1.0f;
+						away[1] = 0.0f;
+					}
+					if ( SofiaAI_TrySetMoveIntent( ent, st, away, 240.0f, 250 ) ) {
+						dodged = qtrue;
+						break;
+					}
+					/* Wall behind guard: dive perpendicular instead */
+					side[0] = -away[1];
+					side[1] = away[0];
+					side[2] = 0.0f;
+					if ( i % 2 == 0 ) {
+						VectorNegate( side, side );
+					}
+					if ( SofiaAI_TrySetMoveIntent( ent, st, side, 240.0f, 250 ) ) {
+						dodged = qtrue;
+						break;
+					}
+					VectorNegate( side, side );
+					if ( SofiaAI_TrySetMoveIntent( ent, st, side, 240.0f, 250 ) ) {
+						dodged = qtrue;
+						break;
+					}
 				}
 			}
-			if ( !dodged && SofiaAI_ShouldMeleeBackpedal( VectorDistance( ent->r.currentOrigin, pl->r.currentOrigin ), plHasMelee ) ) {
+
+			if ( dodged || !SofiaAI_IsInCombat( i ) ) {
+				continue;
+			}
+
+			distToPl = VectorDistance( ent->r.currentOrigin, pl->r.currentOrigin );
+
+			if ( SofiaAI_ShouldMeleeBackpedal( distToPl, plHasMelee ) ) {
 				vec3_t away;
 				VectorSubtract( ent->r.currentOrigin, pl->r.currentOrigin, away );
 				away[2] = 0.0f;
 				VectorNormalize( away );
-				SofiaAI_SetMoveIntent( st, away, 180.0f, 250 );
-			} else if ( !dodged && ent->client->ps.weapon > 0 &&
-			            SofiaAI_ShouldTakeReloadCover( ent->client->ps.ammoclip[ent->client->ps.weapon] ) ) {
+				SofiaAI_TrySetMoveIntent( ent, st, away, 180.0f, 250 );
+			} else if ( SofiaAI_NeedsReloadCover( ent ) ) {
 				vec3_t away;
 				VectorSubtract( ent->r.currentOrigin, pl->r.currentOrigin, away );
 				away[2] = 0.0f;
 				VectorNormalize( away );
-				SofiaAI_SetMoveIntent( st, away, 120.0f, 250 );
-			} else if ( !dodged && SofiaAI_IsPinned( st->suppression ) ) {
+				SofiaAI_TrySetMoveIntent( ent, st, away, 120.0f, 250 );
+			} else if ( st->pinned ) {
 				ent->client->ps.pm_flags |= PMF_DUCKED;
-			} else if ( !dodged && st->suppression >= 0.35f && st->suppression < 0.75f ) {
+			} else if ( st->suppression >= 0.35f ) {
 				vec3_t right, dir;
 				VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, dir );
-				right[0] = -dir[1]; right[1] = dir[0]; right[2] = 0.0f;
+				right[0] = -dir[1];
+				right[1] = dir[0];
+				right[2] = 0.0f;
 				VectorNormalize( right );
 				if ( i % 2 == 0 ) {
 					VectorNegate( right, right );
 				}
-				SofiaAI_SetMoveIntent( st, right, 95.0f, 250 );
-			} else if ( !dodged && ( ent->client->ps.ammoclip[WP_GRENADE_LAUNCHER] > 0 || ent->client->ps.ammoclip[WP_GRENADE_PINEAPPLE] > 0 ) &&
-			            SofiaAI_ShouldFlushGrenade( g_campTimeMs, VectorDistance( ent->r.currentOrigin, g_campOrigin ), level.time - g_lastFlushTime ) &&
-			            SofiaAI_TryClaimGrenade( &slots ) ) {
-				trace_t tr;
-				vec3_t overhead, start, dir;
+				if ( !SofiaAI_TrySetMoveIntent( ent, st, right, 95.0f, 250 ) ) {
+					VectorNegate( right, right );
+					SofiaAI_TrySetMoveIntent( ent, st, right, 95.0f, 250 );
+				}
+			} else if ( distToPl >= SOFIA_FLUSH_MIN_DIST &&
+			            ( ent->client->ps.ammoclip[WP_GRENADE_LAUNCHER] > 0 || ent->client->ps.ammoclip[WP_GRENADE_PINEAPPLE] > 0 ) &&
+			            SofiaAI_ShouldFlushGrenade( g_campTimeMs, VectorDistance( ent->r.currentOrigin, g_campOrigin ), level.time - g_lastFlushTime ) ) {
+				trace_t trUp, trFwd;
+				vec3_t overhead, start, fwdCheck, dir;
 				int nadeWp = ( ent->client->ps.ammoclip[WP_GRENADE_LAUNCHER] > 0 ) ? WP_GRENADE_LAUNCHER : WP_GRENADE_PINEAPPLE;
+
 				VectorCopy( ent->r.currentOrigin, overhead );
 				overhead[2] += 64.0f;
-				trap_Trace( &tr, ent->r.currentOrigin, NULL, NULL, overhead, i, MASK_SOLID );
-				if ( tr.fraction >= 0.9f ) {
-					VectorCopy( ent->r.currentOrigin, start );
-					start[2] += 36.0f;
-					VectorSubtract( g_campOrigin, start, dir );
-					VectorNormalize( dir );
-					dir[2] += 0.35f;
-					VectorNormalize( dir );
+				trap_Trace( &trUp, ent->r.currentOrigin, NULL, NULL, overhead, i, MASK_SOLID );
+
+				VectorCopy( ent->r.currentOrigin, start );
+				start[2] += 36.0f;
+				VectorSubtract( g_campOrigin, start, dir );
+				VectorNormalize( dir );
+				dir[2] += 0.35f;
+				VectorNormalize( dir );
+				VectorMA( start, 96.0f, dir, fwdCheck );
+				trap_Trace( &trFwd, start, NULL, NULL, fwdCheck, i, MASK_SOLID );
+
+				if ( trUp.fraction >= 0.9f && trFwd.fraction >= 0.9f && SofiaAI_TryClaimGrenade( &slots ) ) {
 					fire_grenade( ent, start, dir, nadeWp );
 					ent->client->ps.ammoclip[nadeWp]--;
 					g_lastFlushTime = level.time;
 					g_campTimeMs = 0;
 				}
-			} else if ( !dodged && SofiaAI_ShouldBoundAdvance( squadIdx, level.time, 0 ) && SofiaAI_TryClaimAdvance( &slots ) ) {
-				vec3_t fwd;
-				VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, fwd );
-				fwd[2] = 0.0f;
-				VectorNormalize( fwd );
-				SofiaAI_SetMoveIntent( st, fwd, 90.0f, 250 );
-				squadIdx++;
-			} else if ( !dodged && SofiaAI_AssignSquadRole( squadIdx++ ) == SOFIA_ROLE_FLANK && SofiaAI_TryClaimFlank( &slots ) ) {
-				vec3_t right, dir;
-				float flankSpd = ( g_sofiaPlayerStyle == SOFIA_STYLE_SNIPER ) ? 105.0f : 65.0f;
-				VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, dir );
-				right[0] = -dir[1]; right[1] = dir[0]; right[2] = 0.0f;
-				VectorNormalize( right );
-				if ( squadIdx % 4 >= 2 ) {
-					VectorNegate( right, right );
+			} else if ( distToPl < SOFIA_COMBAT_SQUAD_RANGE ) {
+				int roleIdx = squadIdx++;
+				/* Respect WeaponThreatRange: give ground vs shotguns/explosives instead of rushing in */
+				if ( preferredDist >= 600.0f && distToPl < preferredDist * 0.65f ) {
+					vec3_t away;
+					VectorSubtract( ent->r.currentOrigin, pl->r.currentOrigin, away );
+					away[2] = 0.0f;
+					VectorNormalize( away );
+					if ( !SofiaAI_TrySetMoveIntent( ent, st, away, 130.0f, 250 ) ) {
+						vec3_t side;
+						side[0] = -away[1];
+						side[1] = away[0];
+						side[2] = 0.0f;
+						if ( roleIdx % 2 == 0 ) {
+							VectorNegate( side, side );
+						}
+						SofiaAI_TrySetMoveIntent( ent, st, side, 100.0f, 250 );
+					}
+				} else if ( distToPl > preferredDist &&
+				            SofiaAI_ShouldBoundAdvance( roleIdx, level.time, st->pinned ) &&
+				            SofiaAI_TryClaimAdvance( &slots ) ) {
+					vec3_t fwd;
+					VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, fwd );
+					fwd[2] = 0.0f;
+					VectorNormalize( fwd );
+					SofiaAI_TrySetMoveIntent( ent, st, fwd, 90.0f, 250 );
+				} else if ( SofiaAI_AssignSquadRole( roleIdx ) == SOFIA_ROLE_FLANK && SofiaAI_TryClaimFlank( &slots ) ) {
+					vec3_t right, dir;
+					float flankSpd = ( g_sofiaPlayerStyle == SOFIA_STYLE_SNIPER ) ? 105.0f : 65.0f;
+					VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, dir );
+					right[0] = -dir[1];
+					right[1] = dir[0];
+					right[2] = 0.0f;
+					VectorNormalize( right );
+					if ( roleIdx % 4 >= 2 ) {
+						VectorNegate( right, right );
+					}
+					if ( !SofiaAI_TrySetMoveIntent( ent, st, right, flankSpd, 250 ) ) {
+						VectorNegate( right, right );
+						SofiaAI_TrySetMoveIntent( ent, st, right, flankSpd, 250 );
+					}
 				}
-				SofiaAI_SetMoveIntent( st, right, flankSpd, 250 );
 			}
 		}
 	}
 
-	if ( pl->inuse && pl->client ) {
-		float spd = VectorLength( pl->client->ps.velocity );
-		g_sofiaPlayerStyle = SofiaAI_ClassifyPlaystyle( ( spd > 220.0f ) ? 280.0f : 600.0f, ( spd > 220.0f ) ? 0.7f : 0.2f );
-		if ( VectorDistance( pl->r.currentOrigin, g_campOrigin ) <= 128.0f ) {
-			g_campTimeMs += 100;
+	g_doorsInitialized = qtrue;
+
+	/* EMA playstyle classification & combat-gated anti-camp tracking */
+	if ( plAlive ) {
+		vec3_t vel2d;
+		float spd, moveSample;
+
+		vel2d[0] = pl->client->ps.velocity[0];
+		vel2d[1] = pl->client->ps.velocity[1];
+		vel2d[2] = 0.0f;
+		spd = VectorLength( vel2d );
+
+		if ( spd > 180.0f ) {
+			moveSample = 1.0f;
+		} else if ( spd > 60.0f ) {
+			moveSample = 0.5f;
+		} else {
+			moveSample = 0.0f;
+		}
+		g_emaMoveRatio = g_emaMoveRatio * 0.95f + moveSample * 0.05f;
+
+		if ( nearestCombatDist < 9000.0f ) {
+			g_emaCombatDist = g_emaCombatDist * 0.92f + nearestCombatDist * 0.08f;
+		}
+		g_sofiaPlayerStyle = SofiaAI_ClassifyPlaystyle( g_emaCombatDist, g_emaMoveRatio );
+
+		/* Only accumulate camp time during active combat so stealth crouching never pre-charges a flush grenade */
+		if ( activeSquad > 0 && VectorDistance( pl->r.currentOrigin, g_campOrigin ) <= 128.0f ) {
+			g_campTimeMs += SOFIA_TICK_INTERVAL_MS;
 		} else {
 			VectorCopy( pl->r.currentOrigin, g_campOrigin );
 			g_campTimeMs = 0;
 		}
 	}
 
-	if ( ( ( g_gametype.integer == GT_SURVIVAL && g_sofiaSurvivalHunt.integer ) || g_sofiaAI.integer ) &&
-	     level.time >= nextSurvHuntTick ) {
+	/* Coordinated LKP pack search & Survival hunting */
+	if ( plAlive &&
+	     ( ( g_gametype.integer == GT_SURVIVAL && g_sofiaSurvivalHunt.integer ) || g_sofiaAI.integer ) &&
+	     level.time >= g_nextSurvHuntTick ) {
 		qboolean isSurv = ( g_gametype.integer == GT_SURVIVAL ) ? qtrue : qfalse;
 		qboolean hasLkp = ( g_survivalLkpTime > 0 && level.time - g_survivalLkpTime < 25000 ) ? qtrue : qfalse;
-		nextSurvHuntTick = level.time + 4000;
+
+		g_nextSurvHuntTick = level.time + SOFIA_SURV_HUNT_INTERVAL;
 		if ( isSurv || hasLkp ) {
 			for ( i = 1; i < level.num_entities; i++ ) {
 				gentity_t *ent = &g_entities[i];
 				float ox, oy;
-				vec3_t searchPos;
-				if ( !ent->inuse || !ent->client || ent->health <= 0 || !pl->inuse || ent->aiTeam == pl->aiTeam ) {
+				vec3_t basePos, offset, searchPos;
+				trace_t tr;
+
+				if ( !ent->inuse || !ent->client || ent->health <= 0 || ent->aiTeam == pl->aiTeam ) {
 					continue;
 				}
-				if ( SofiaAI_IsPinned( g_sofiaAIState[i].suppression ) ) {
+				if ( g_sofiaAIState[i].pinned || !SofiaAI_IsActionAllowed( i ) ) {
 					continue;
 				}
 				if ( !isSurv && VectorDistance( ent->r.currentOrigin, g_survivalLkp ) > 700.0f ) {
 					continue;
 				}
+
 				SofiaAI_SurvivalSearchOffset( i, level.time, &ox, &oy );
 				if ( hasLkp ) {
-					VectorCopy( g_survivalLkp, searchPos );
+					VectorCopy( g_survivalLkp, basePos );
 				} else {
-					VectorCopy( ent->r.currentOrigin, searchPos );
+					VectorCopy( ent->r.currentOrigin, basePos );
 				}
-				searchPos[0] += ox;
-				searchPos[1] += oy;
-				AICast_AudibleEvent( i, searchPos, 512.0f );
+				basePos[2] += 24.0f;
+
+				offset[0] = ox;
+				offset[1] = oy;
+				offset[2] = 0.0f;
+				VectorAdd( basePos, offset, searchPos );
+
+				/* Keep search offset inside solid room bounds on tight indoor maps */
+				trap_Trace( &tr, basePos, NULL, NULL, searchPos, i, MASK_SOLID );
+				if ( tr.fraction < 1.0f ) {
+					VectorMA( basePos, tr.fraction * 0.85f, offset, searchPos );
+				}
+				AICast_AudibleEvent( 0, searchPos, 512.0f );
 			}
 		}
 	}
@@ -382,12 +769,15 @@ void G_SofiaAI_ApplyMoveInput( int entityNum, vec3_t dir, float *speed ) {
 	sofiaAIState_t *st;
 
 	G_SofiaAIEnsureCvar();
-	if ( !g_sofiaAI.integer || entityNum < 0 || entityNum >= MAX_GENTITIES || SofiaAI_IsBossOrSpecial( &g_entities[entityNum] ) ) {
+	if ( !g_sofiaAI.integer || !speed || entityNum <= 0 || entityNum >= MAX_GENTITIES ) {
+		return;
+	}
+	if ( !g_entities[entityNum].inuse || SofiaAI_IsBossOrSpecial( &g_entities[entityNum] ) ) {
 		return;
 	}
 
 	st = &g_sofiaAIState[entityNum];
-	if ( st->moveUntil <= level.time || st->moveSpeed <= 0.0f ) {
+	if ( st->moveUntil <= level.time || st->moveUntil > level.time + 5000 || st->moveSpeed <= 0.0f ) {
 		return;
 	}
 

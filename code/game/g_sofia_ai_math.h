@@ -12,8 +12,11 @@ static inline float SofiaAI_AddSuppression( float cur, float missDist, float max
 	if ( maxRadius <= 0.0f || missDist >= maxRadius ) {
 		return SofiaAI_Clamp01( cur );
 	}
+	if ( missDist < 0.0f ) {
+		missDist = 0.0f;
+	}
 	add = 0.35f * ( 1.0f - ( missDist / maxRadius ) );
-	if ( add < 0.12f ) add = 0.12f;
+	if ( add < 0.05f ) add = 0.05f;
 	return SofiaAI_Clamp01( cur + add );
 }
 
@@ -26,8 +29,14 @@ static inline float SofiaAI_SpreadMultiplier( float suppression ) {
 	return 1.0f + SofiaAI_Clamp01( suppression ) * 1.5f;
 }
 
+/* Stateless threshold check (kept for unit-test compatibility) */
 static inline int SofiaAI_IsPinned( float suppression ) {
 	return ( suppression >= 0.75f ) ? 1 : 0;
+}
+
+/* Hysteresis check: enter pin at 0.75, stay pinned until suppression decays below 0.50 */
+static inline int SofiaAI_IsPinnedHysteresis( float suppression, int wasPinned ) {
+	return wasPinned ? ( suppression >= 0.50f ? 1 : 0 ) : ( suppression >= 0.75f ? 1 : 0 );
 }
 
 static inline int SofiaAI_RadioAlertReady( int alertStartTimeMs, int nowMs, int delayMs, int alive ) {
@@ -44,15 +53,17 @@ typedef enum {
 } sofiaPlaystyle_t;
 
 static inline sofiaPlaystyle_t SofiaAI_ClassifyPlaystyle( float avgEngageDist, float rushRatio ) {
-	if ( avgEngageDist < 320.0f || rushRatio > 0.6f ) {
-		return SOFIA_STYLE_RUSHER;
-	}
-	if ( avgEngageDist > 900.0f ) {
+	if ( avgEngageDist > 780.0f && rushRatio < 0.55f ) {
 		return SOFIA_STYLE_SNIPER;
+	}
+	if ( avgEngageDist < 320.0f || ( rushRatio > 0.6f && avgEngageDist < 650.0f ) ) {
+		return SOFIA_STYLE_RUSHER;
 	}
 	return SOFIA_STYLE_BALANCED;
 }
 
+/* Returns AI preferred standoff distance against the player's current weapon class:
+ * stay far from shotguns (1000), close inside sniper comfort range (280), keep mid-range vs explosives (600). */
 static inline float SofiaAI_WeaponThreatRange( int isSniper, int isShotgun, int isExplosive ) {
 	if ( isShotgun ) return 1000.0f;
 	if ( isSniper ) return 280.0f;
@@ -82,7 +93,7 @@ typedef enum {
 } sofiaSquadRole_t;
 
 static inline sofiaSquadRole_t SofiaAI_AssignSquadRole( int squadIndex ) {
-	return ( squadIndex % 2 == 1 ) ? SOFIA_ROLE_FLANK : SOFIA_ROLE_SUPPRESS;
+	return ( ( (unsigned)squadIndex & 1u ) == 1u ) ? SOFIA_ROLE_FLANK : SOFIA_ROLE_SUPPRESS;
 }
 
 static inline int SofiaAI_ShouldFlushGrenade( int campTimeMs, float distToLkp, int timeSinceLastFlushMs ) {
@@ -93,10 +104,13 @@ static inline int SofiaAI_ShouldFlushGrenade( int campTimeMs, float distToLkp, i
 }
 
 static inline int SofiaAI_ShouldBoundAdvance( int squadIndex, int timeMs, int isPinned ) {
-	if ( isPinned || timeMs < 0 ) {
+	unsigned pairIdx;
+	if ( isPinned || timeMs < 0 || squadIndex < 0 ) {
 		return 0;
 	}
-	return ( ( timeMs / 2500 ) % 2 == ( squadIndex % 2 ) ) ? 1 : 0;
+	/* Pair up (suppressor, flanker) so bounding phases do not starve flanking */
+	pairIdx = ( (unsigned)squadIndex >> 1 ) & 1u;
+	return ( ( (unsigned)( timeMs / 2500 ) & 1u ) == pairIdx ) ? 1 : 0;
 }
 
 typedef struct {
@@ -109,16 +123,25 @@ typedef struct {
 } sofiaSquadSlots_t;
 
 static inline void SofiaAI_InitSquadSlots( sofiaSquadSlots_t *slots, int squadSize ) {
+	if ( !slots ) {
+		return;
+	}
 	slots->usedAdvance = 0;
-	slots->maxAdvance = ( squadSize >= 4 ) ? 2 : 1;
 	slots->usedFlank = 0;
-	slots->maxFlank = ( squadSize >= 5 ) ? 2 : 1;
 	slots->usedGrenade = 0;
+	if ( squadSize <= 0 ) {
+		slots->maxAdvance = 0;
+		slots->maxFlank = 0;
+		slots->maxGrenade = 0;
+		return;
+	}
+	slots->maxAdvance = ( squadSize >= 4 ) ? 2 : 1;
+	slots->maxFlank = ( squadSize >= 5 ) ? 2 : 1;
 	slots->maxGrenade = 1;
 }
 
 static inline int SofiaAI_TryClaimAdvance( sofiaSquadSlots_t *slots ) {
-	if ( slots->usedAdvance < slots->maxAdvance ) {
+	if ( slots && slots->usedAdvance < slots->maxAdvance ) {
 		slots->usedAdvance++;
 		return 1;
 	}
@@ -126,7 +149,7 @@ static inline int SofiaAI_TryClaimAdvance( sofiaSquadSlots_t *slots ) {
 }
 
 static inline int SofiaAI_TryClaimFlank( sofiaSquadSlots_t *slots ) {
-	if ( slots->usedFlank < slots->maxFlank ) {
+	if ( slots && slots->usedFlank < slots->maxFlank ) {
 		slots->usedFlank++;
 		return 1;
 	}
@@ -134,7 +157,7 @@ static inline int SofiaAI_TryClaimFlank( sofiaSquadSlots_t *slots ) {
 }
 
 static inline int SofiaAI_TryClaimGrenade( sofiaSquadSlots_t *slots ) {
-	if ( slots->usedGrenade < slots->maxGrenade ) {
+	if ( slots && slots->usedGrenade < slots->maxGrenade ) {
 		slots->usedGrenade++;
 		return 1;
 	}
@@ -142,13 +165,16 @@ static inline int SofiaAI_TryClaimGrenade( sofiaSquadSlots_t *slots ) {
 }
 
 static inline void SofiaAI_SurvivalSearchOffset( int entNum, int timeMs, float *outX, float *outY ) {
-	int phase = ( ( timeMs / 6000 ) + entNum ) % 4;
+	unsigned phase = ( (unsigned)( timeMs > 0 ? timeMs / 6000 : 0 ) + (unsigned)entNum ) & 3u;
+	float x = 0.0f, y = 0.0f;
 	switch ( phase ) {
-		case 0: *outX = 280.0f;  *outY = 180.0f;  break;
-		case 1: *outX = -280.0f; *outY = 180.0f;  break;
-		case 2: *outX = -280.0f; *outY = -180.0f; break;
-		default: *outX = 280.0f; *outY = -180.0f; break;
+		case 0:  x =  180.0f; y =  120.0f; break;
+		case 1:  x = -180.0f; y =  120.0f; break;
+		case 2:  x = -220.0f; y = -140.0f; break;
+		default: x =  220.0f; y = -140.0f; break;
 	}
+	if ( outX ) *outX = x;
+	if ( outY ) *outY = y;
 }
 
 #endif
