@@ -66,3 +66,9 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `s_sofiaReverb` | `1` | `0` = disabled, `1` = enabled | Continuous 14-ray geometry-driven OpenAL EFX reverb. |
 | `s_sofiaReverbStrength` | `1.0` | `0.0` – `1.5` | Scales wet reverb gain without altering decay time or HF damping. |
 | `s_sofiaReverbDebug` | `0` | `0` = off, `1` = throttled console stats | Prints `skyRatio`, `roomSize`, `absorption`, `decayTime`, and wet `gain`. |
+| `s_sofiaAirAbsorption` | `1` | `0` = off, `1` = enabled | Distance-based high-frequency air absorption (`300u`–`2000u`). |
+| `s_sofiaDiffraction` | `1` | `0` = off, `1` = enabled | Virtual doorway/corner source bending from the 5-ray occlusion bundle. |
+| `s_sofiaMicroVar` | `1` | `0.0` – `1.5` | Anti-repetition pitch & gain micro-variation (voices/music/loops locked). |
+| `s_sofiaSourceRadius` | `1` | `0` = off, `1` = enabled | Volumetric `AL_SOFT_source_radius` sizing on ambient loops and blasts. |
+| `s_sofiaLimiter` | `1` | `0` = off, `1` = enabled | Enables `ALC_OUTPUT_LIMITER_SOFT` soft output limiting (`snd_restart` to apply). |
+| `s_sofiaBlastDuck` | `1` | `0.0` – `1.5` | Brief blast concussion ducking and HF dip on nearby explosions. |

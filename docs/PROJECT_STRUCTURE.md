@@ -30,7 +30,7 @@ RealRTCWSofiaEdition/
   - `snd_sofia_reverb_math.h`, `snd_sofia_reverb.{h,c}` — 14-ray geometry-driven OpenAL EFX reverb
 - `code/server/` — Dedicated/local server, snapshot generation, entity management
 - `code/qcommon/` — Shared engine utilities, `cm_*` collision/BSP tracing, filesystem (`files.c`), cvars, math
-- `code/renderer/` — OpenGL1 renderer + `tr_sofia_vbo.{h,c}` (static BSP VBO caching & lightmap atlasing)
+- `code/sofia/renderer/` — `tr_sofia_vbo.{h,c}`, `tr_sofia_fbo_math.h`, `tr_sofia_fbo.{h,c}` (static BSP VBO caching & offscreen FBO pipeline)
 - `code/sys/` — OS-specific platform layer (Linux/Windows/macOS)
 - `code/sdl/` — SDL3 window/input/audio backend
 - `code/steam/` & `code/steamshim/` — Steamworks integration and native Linux Steamshim launcher
@@ -58,6 +58,7 @@ RealRTCWSofiaEdition/
 Standalone C unit tests (compile directly with `gcc ... -lm`):
 - `tests/test_sofia_ai.c`
 - `tests/test_sofia_anim.c`
+- `tests/test_sofia_fbo.c`
 - `tests/test_sofia_occlusion.c`
 - `tests/test_sofia_reverb.c`
 - `tests/test_sofia_stealth.c`

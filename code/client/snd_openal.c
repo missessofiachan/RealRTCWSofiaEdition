@@ -30,6 +30,7 @@
 #include "qal.h"
 #include "../sofia/client/snd_sofia_occlusion.h"
 #include "../sofia/client/snd_sofia_reverb.h"
+#include "../sofia/client/snd_sofia_acoustics.h"
 
 // Console variables specific to OpenAL
 cvar_t *s_alPrecache;
@@ -1011,6 +1012,9 @@ typedef struct src_s
 
   vec3_t    curOrigin;
   float     occGainScale;
+  sofiaSoundRole_t soundRole;
+  float     basePitchMult;
+  float     acousticGainMult;
 
 } src_t;
 
@@ -1118,7 +1122,7 @@ static void S_AL_ScaleGain(src_t *chksrc, vec3_t origin, float maxDistance)
     else
       scaleFactor = 1.0f - distance / s_alGraceDistance->value;
 
-    scaleFactor *= chksrc->curGain * chksrc->occGainScale;
+    scaleFactor *= chksrc->curGain * chksrc->occGainScale * chksrc->acousticGainMult;
 
     if(chksrc->scaleGain != scaleFactor)
     {
@@ -1128,7 +1132,7 @@ static void S_AL_ScaleGain(src_t *chksrc, vec3_t origin, float maxDistance)
   }
   else
   {
-    float targetGain = chksrc->curGain * chksrc->occGainScale;
+    float targetGain = chksrc->curGain * chksrc->occGainScale * chksrc->acousticGainMult;
     if(chksrc->scaleGain != targetGain)
     {
       chksrc->scaleGain = targetGain;
@@ -1236,6 +1240,7 @@ void S_AL_SrcShutdown( void )
       entityList[curSource->entity].srcAllocated = qfalse;
 
     qalSourceStop(srcList[i].alSource);
+    S_SofiaAcoustics_OnSourceStop(i, srcList[i].alSource);
     S_SofiaOcc_DetachSource(i, srcList[i].alSource);
     S_SofiaRev_DetachSource(i, srcList[i].alSource);
     qalDeleteSources(1, &srcList[i].alSource);
@@ -1304,6 +1309,9 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
   curSource->local = local;
   curSource->flags = flags;
   curSource->occGainScale = 1.0f;
+  curSource->soundRole = SOFIA_SND_ROLE_LOCKED;
+  curSource->basePitchMult = 1.0f;
+  curSource->acousticGainMult = 1.0f;
   VectorClear(curSource->curOrigin);
   S_SofiaOcc_DetachSource(src, curSource->alSource);
   S_SofiaRev_DetachSource(src, curSource->alSource);
@@ -1502,6 +1510,7 @@ static void S_AL_SrcKill(srcHandle_t src)
   }
 
   // Detach any buffers
+  S_SofiaAcoustics_OnSourceStop(src, curSource->alSource);
   S_SofiaOcc_DetachSource(src, curSource->alSource);
   S_SofiaRev_DetachSource(src, curSource->alSource);
   qalSourcei(curSource->alSource, AL_BUFFER, 0);
@@ -1880,6 +1889,22 @@ static void S_AL_MainStartSound( vec3_t origin, int entnum, int entchannel, sfxH
   {
     qboolean isExempt = ( !origin && S_AL_HearingThroughEntity( entnum ) && entchannel == CHAN_WEAPON ) ? qtrue : qfalse;
     float roleWeight = 1.0f;
+    float pitchMult = 1.0f;
+    float gainMult = 1.0f;
+    curSource->soundRole = S_SofiaAcoustics_ClassifySound(
+        ( sfx >= 0 && sfx < numSfx ) ? knownSfx[sfx].filename : NULL,
+        isExempt, qfalse );
+    S_SofiaAcoustics_OnSourceStart( src, curSource->alSource, curSource->soundRole,
+        isExempt, qfalse, curSource->curOrigin, lastListenerOrigin,
+        1.0f, &pitchMult, &gainMult );
+    curSource->basePitchMult = pitchMult;
+    if ( pitchMult != 1.0f ) {
+      qalSourcef( curSource->alSource, AL_PITCH, S_AL_DilationPitch( entchannel ) * pitchMult );
+    }
+    if ( gainMult != 1.0f ) {
+      curSource->curGain *= gainMult;
+      S_AL_ScaleGain( curSource, curSource->curOrigin, s_alMaxDistance->value );
+    }
     curSource->occGainScale = S_SofiaOcc_OnSourceStart( src, curSource->alSource,
         lastListenerOrigin, curSource->curOrigin, entnum, lastListenerNumber,
         isExempt, lastListenerInWater, Sys_Milliseconds() );
@@ -2137,6 +2162,7 @@ void S_AL_SrcUpdate( void )
   lastOccUpdateMs = now;
 
   S_SofiaOcc_BeginFrame( now );
+  S_SofiaAcoustics_Frame( occDt );
   S_SofiaRev_UpdateEnvironment( lastListenerOrigin, lastListenerInWater, now, occDt );
   if ( S_SofiaRev_CheckDisabledTransition() ) {
     for ( i = 0; i < srcCount; i++ ) {
@@ -2174,7 +2200,7 @@ void S_AL_SrcUpdate( void )
 
     // Keep already-playing sources in sync with world time dilation; S_AL_SrcSetup
     // only applies AL_PITCH once, at (re)start, which wouldn't track the ramp.
-    qalSourcef(curSource->alSource, AL_PITCH, S_AL_DilationPitch(curSource->channel));
+    qalSourcef(curSource->alSource, AL_PITCH, S_AL_DilationPitch(curSource->channel) * curSource->basePitchMult);
 
     // Update source parameters
     if((s_alGain->modified) || (s_volume->modified))
@@ -2244,6 +2270,13 @@ void S_AL_SrcUpdate( void )
         if(!curSource->isPlaying)
         {
           int loopEntNum = ( entityNum >= 0 && entityNum < MAX_GENTITIES ) ? entityNum : -1;
+          float pitchMult = 1.0f, gainMult = 1.0f;
+          curSource->soundRole = S_SofiaAcoustics_ClassifySound(
+              ( curSource->sfx >= 0 && curSource->sfx < numSfx ) ? knownSfx[curSource->sfx].filename : NULL,
+              curSource->local, qtrue );
+          S_SofiaAcoustics_OnSourceStart( i, curSource->alSource, curSource->soundRole,
+              curSource->local, qtrue, curSource->loopSpeakerPos, lastListenerOrigin,
+              1.0f, &pitchMult, &gainMult );
           curSource->occGainScale = S_SofiaOcc_OnSourceStart( i, curSource->alSource,
               lastListenerOrigin, curSource->loopSpeakerPos, loopEntNum, lastListenerNumber,
               curSource->local, lastListenerInWater, now );
@@ -2385,10 +2418,24 @@ void S_AL_SrcUpdate( void )
     {
       qboolean isExempt = ( curSource->local || curSource->isStream || state != 0 ) ? qtrue : qfalse;
       float roleWeight = 1.0f;
+      sofiaOcclusionProbe_t probe;
+      vec3_t virtualPos;
+      float finalGainHF = 1.0f, concGain = 1.0f;
       curSource->occGainScale = S_SofiaOcc_UpdateSource( i, curSource->alSource,
           lastListenerOrigin, curSource->curOrigin, entityNum, lastListenerNumber,
           isExempt, lastListenerInWater, now, occDt );
-      if ( curSource->occGainScale != 1.0f ) {
+      if ( !isExempt && S_SofiaOcc_GetProbe( i, &probe ) ) {
+        S_SofiaAcoustics_UpdateSourcePosition( i, curSource->curOrigin, &probe, occDt, virtualPos );
+        qalSourcefv( curSource->alSource, AL_POSITION, virtualPos );
+      }
+      S_SofiaAcoustics_ModulateDirect( curSource->soundRole, isExempt,
+          Distance( curSource->curOrigin, lastListenerOrigin ),
+          S_SofiaOcc_GetCurrentGainHF( i ), &finalGainHF, &concGain );
+      if ( !isExempt ) {
+        S_SofiaOcc_SetDirectGainHF( i, curSource->alSource, finalGainHF );
+      }
+      curSource->acousticGainMult = concGain;
+      if ( curSource->occGainScale != 1.0f || curSource->acousticGainMult != 1.0f ) {
         S_AL_ScaleGain( curSource, curSource->curOrigin, s_alMaxDistance->value );
       }
       if ( isExempt || entityChannel == CHAN_LOCAL || entityChannel == CHAN_LOCAL_SOUND || entityChannel == CHAN_ANNOUNCER ) {
@@ -3102,6 +3149,7 @@ static cvar_t *s_alCapture;
 void S_AL_ClearSoundBuffer( void )
 {
   S_AL_SrcShutdown( );
+  S_SofiaAcoustics_ResetSession( );
   S_SofiaRev_Shutdown( );
   S_SofiaOcc_Shutdown( );
   S_AL_SrcInit( );
@@ -3341,6 +3389,7 @@ void S_AL_Shutdown( void )
     S_AL_StreamDie(i);
   S_AL_StopBackgroundTrack( );
   S_AL_SrcShutdown( );
+  S_SofiaAcoustics_Shutdown( );
   S_SofiaRev_Shutdown( );
   S_SofiaOcc_Shutdown( );
   S_AL_BufferShutdown( );
@@ -3504,10 +3553,18 @@ qboolean S_AL_Init( soundInterface_t *si )
         return qfalse;
       }
 
-      // Create OpenAL context (with optional OpenAL Soft HRTF & EFX aux sends)
+      // Create OpenAL context (with optional OpenAL Soft HRTF, EFX aux sends & output limiter)
       {
-        ALCint ctxAttrs[8];
+        ALCint ctxAttrs[10];
+        int attrCount = 0;
         if ( S_SofiaOcc_BuildContextAttrs( alDevice, ctxAttrs, 8 ) ) {
+          while ( attrCount < 8 && ctxAttrs[attrCount] != 0 ) {
+            attrCount += 2;
+          }
+        }
+        attrCount = S_SofiaAcoustics_AppendContextAttribs( alDevice, ctxAttrs, attrCount, 10 );
+        if ( attrCount > 0 ) {
+          ctxAttrs[attrCount] = 0;
           alContext = qalcCreateContext( alDevice, ctxAttrs );
         } else {
           alContext = NULL;
@@ -3533,6 +3590,7 @@ qboolean S_AL_Init( soundInterface_t *si )
       S_AL_SrcInit( );
       S_SofiaOcc_Init( alDevice, srcCount );
       S_SofiaRev_Init( alDevice, srcCount );
+      S_SofiaAcoustics_Init( alDevice );
 
       // Print this for informational purposes
       Com_Printf( "Allocated %d sources.\n", srcCount);

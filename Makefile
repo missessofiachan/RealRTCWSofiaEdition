@@ -1973,6 +1973,7 @@ Q3OBJ = \
   $(B)/client/snd_openal.o \
   $(B)/client/snd_sofia_occlusion.o \
   $(B)/client/snd_sofia_reverb.o \
+  $(B)/client/snd_sofia_acoustics.o \
   \
   $(B)/client/cl_curl.o \
   \
@@ -2084,7 +2085,7 @@ Q3ROBJ = \
   $(B)/renderer/tr_world.o \
 
 ifeq ($(USE_BLOOM),1)
-  Q3ROBJ += $(B)/renderer/tr_bloom.o $(B)/renderer/tr_sofia_vbo.o 
+  Q3ROBJ += $(B)/renderer/tr_bloom.o $(B)/renderer/tr_sofia_vbo.o $(B)/renderer/tr_sofia_fbo.o 
 endif
 
   Q3ROBJ += $(B)/renderer/sdl_gamma.o
@@ -2860,7 +2861,7 @@ $(B)/game/%.o: $(MOUNT_DIR)/sofia/game/%.c
 $(B)/cgame/%.o: $(MOUNT_DIR)/sofia/cgame/%.c
 	$(DO_CGAME_CC) -I$(CGDIR)
 
-$(B)/renderergl1/%.o: $(MOUNT_DIR)/sofia/renderer/%.c
+$(B)/renderer/%.o: $(MOUNT_DIR)/sofia/renderer/%.c
 	$(DO_REF_CC) -I$(RDIR)
 
 $(B)/client/%.o: $(SDIR)/%.c

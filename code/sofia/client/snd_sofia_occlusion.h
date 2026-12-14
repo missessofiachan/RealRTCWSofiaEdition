@@ -2,6 +2,7 @@
 #define SND_SOFIA_OCCLUSION_H
 
 #include "../../client/qal.h"
+#include "snd_sofia_acoustics.h"
 
 /* Guard EFX / HRTF constants in case <AL/efx.h> or <AL/alext.h> are not included */
 #ifndef AL_DIRECT_FILTER
@@ -51,6 +52,9 @@ void S_SofiaOcc_EndFrame( int nowMs );
 
 void S_SofiaOcc_DetachSource( int srcIndex, ALuint alSource );
 float S_SofiaOcc_GetCurrentOcclusion( int srcIndex );
+qboolean S_SofiaOcc_GetProbe( int srcIndex, sofiaOcclusionProbe_t *outProbe );
+float S_SofiaOcc_GetCurrentGainHF( int srcIndex );
+void S_SofiaOcc_SetDirectGainHF( int srcIndex, ALuint alSource, float gainHF );
 
 float S_SofiaOcc_OnSourceStart( int srcIndex, ALuint alSource,
                                 const vec3_t listenerPos, const vec3_t sourcePos,

@@ -40,6 +40,7 @@ typedef struct {
 	float lastGain;
 	float lastGainHF;
 	int nextTraceTime;
+	sofiaOcclusionProbe_t lastProbe;
 } sofiaOccSlot_t;
 
 typedef struct {
@@ -265,6 +266,7 @@ void S_SofiaOcc_DetachSource( int srcIndex, ALuint alSource ) {
 	slot->currentOcc = 0.0f;
 	slot->targetOcc = 0.0f;
 	slot->nextTraceTime = 0;
+	slot->lastProbe.valid = qfalse;
 }
 
 float S_SofiaOcc_GetCurrentOcclusion( int srcIndex ) {
@@ -272,6 +274,49 @@ float S_SofiaOcc_GetCurrentOcclusion( int srcIndex ) {
 		return 0.0f;
 	}
 	return g_occSlots[srcIndex].currentOcc;
+}
+
+qboolean S_SofiaOcc_GetProbe( int srcIndex, sofiaOcclusionProbe_t *outProbe ) {
+	if ( !outProbe || !S_SofiaOcc_IsEnabled() || srcIndex < 0 || srcIndex >= SOFIA_OCC_MAX_SOURCES ) {
+		return qfalse;
+	}
+	if ( !g_occSlots[srcIndex].lastProbe.valid ) {
+		return qfalse;
+	}
+	*outProbe = g_occSlots[srcIndex].lastProbe;
+	return qtrue;
+}
+
+float S_SofiaOcc_GetCurrentGainHF( int srcIndex ) {
+	if ( !g_occEFXAvailable || !S_SofiaOcc_IsEnabled() || srcIndex < 0 || srcIndex >= SOFIA_OCC_MAX_SOURCES ) {
+		return 1.0f;
+	}
+	return g_occSlots[srcIndex].lastGainHF;
+}
+
+void S_SofiaOcc_SetDirectGainHF( int srcIndex, ALuint alSource, float gainHF ) {
+	sofiaOccSlot_t *slot;
+	float clamped;
+
+	if ( !g_occEFXAvailable || srcIndex < 0 || srcIndex >= SOFIA_OCC_MAX_SOURCES || alSource == 0 ) {
+		return;
+	}
+	slot = &g_occSlots[srcIndex];
+	if ( !slot->hasFilter ) {
+		return;
+	}
+	clamped = SofiaOcc_Clamp( gainHF, 0.05f, 1.0f );
+	if ( !slot->filterAttached && clamped >= 0.998f ) {
+		return;
+	}
+	if ( !slot->filterAttached || fabsf( clamped - slot->lastGainHF ) > 0.002f ) {
+		qalFilterfSofia( slot->filter, AL_LOWPASS_GAINHF, clamped );
+		slot->lastGainHF = clamped;
+	}
+	if ( !slot->filterAttached ) {
+		qalSourcei( alSource, AL_DIRECT_FILTER, (ALint)slot->filter );
+		slot->filterAttached = qtrue;
+	}
 }
 
 void S_SofiaOcc_BeginFrame( int nowMs ) {
@@ -372,10 +417,14 @@ static float SofiaOcc_CastSingleProbe( const vec3_t start, const vec3_t end, int
 	return 0.0f;
 }
 
-static float S_SofiaOcc_TraceOcclusion( const vec3_t listenerPos, const vec3_t sourcePos, int sourceEntNum ) {
+static float S_SofiaOcc_TraceOcclusion( const vec3_t listenerPos, const vec3_t sourcePos, int sourceEntNum, sofiaOcclusionProbe_t *outProbe ) {
 	vec3_t dir, right, up, target;
 	float dist, offsetDist;
 	float probeHits[SOFIA_OCC_NUM_PROBES];
+
+	if ( outProbe ) {
+		outProbe->valid = qfalse;
+	}
 
 	if ( clc.state != CA_ACTIVE || CM_NumInlineModels() <= 0 ) {
 		return 0.0f;
@@ -399,15 +448,24 @@ static float S_SofiaOcc_TraceOcclusion( const vec3_t listenerPos, const vec3_t s
 	/* Probes 1..4: perpendicular offsets around source */
 	VectorMA( sourcePos, offsetDist, right, target );
 	probeHits[1] = SofiaOcc_CastSingleProbe( listenerPos, target, sourceEntNum );
+	if ( outProbe ) { VectorCopy( target, outProbe->probePos[0] ); outProbe->probeClear[0] = 1.0f - probeHits[1]; }
 
 	VectorMA( sourcePos, -offsetDist, right, target );
 	probeHits[2] = SofiaOcc_CastSingleProbe( listenerPos, target, sourceEntNum );
+	if ( outProbe ) { VectorCopy( target, outProbe->probePos[1] ); outProbe->probeClear[1] = 1.0f - probeHits[2]; }
 
 	VectorMA( sourcePos, offsetDist, up, target );
 	probeHits[3] = SofiaOcc_CastSingleProbe( listenerPos, target, sourceEntNum );
+	if ( outProbe ) { VectorCopy( target, outProbe->probePos[2] ); outProbe->probeClear[2] = 1.0f - probeHits[3]; }
 
 	VectorMA( sourcePos, -offsetDist, up, target );
 	probeHits[4] = SofiaOcc_CastSingleProbe( listenerPos, target, sourceEntNum );
+	if ( outProbe ) {
+		VectorCopy( target, outProbe->probePos[3] );
+		outProbe->probeClear[3] = 1.0f - probeHits[4];
+		outProbe->centerBlocked = ( probeHits[0] > 0.05f ) ? qtrue : qfalse;
+		outProbe->valid = qtrue;
+	}
 
 	return SofiaOcc_AggregateProbes( probeHits );
 }
@@ -456,7 +514,7 @@ float S_SofiaOcc_OnSourceStart( int srcIndex, ALuint alSource,
 	}
 
 	slot = &g_occSlots[srcIndex];
-	occ = S_SofiaOcc_TraceOcclusion( listenerPos, sourcePos, sourceEntNum );
+	occ = S_SofiaOcc_TraceOcclusion( listenerPos, sourcePos, sourceEntNum, &slot->lastProbe );
 	slot->currentOcc = occ;
 	slot->targetOcc = occ;
 	slot->nextTraceTime = nowMs + SOFIA_OCC_RETRACE_MS + ( ( srcIndex * 7 ) % SOFIA_OCC_RETRACE_MS );
@@ -483,7 +541,7 @@ float S_SofiaOcc_UpdateSource( int srcIndex, ALuint alSource,
 
 	slot = &g_occSlots[srcIndex];
 	if ( nowMs >= slot->nextTraceTime ) {
-		slot->targetOcc = S_SofiaOcc_TraceOcclusion( listenerPos, sourcePos, sourceEntNum );
+		slot->targetOcc = S_SofiaOcc_TraceOcclusion( listenerPos, sourcePos, sourceEntNum, &slot->lastProbe );
 		slot->nextTraceTime = nowMs + SOFIA_OCC_RETRACE_MS;
 	}
 
