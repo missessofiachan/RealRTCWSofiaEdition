@@ -2,7 +2,7 @@
 
 A modular, native-Linux, tactical-AI, and modern-acoustics fork of [RealRTCW](https://www.moddb.com/mods/realrtcw-realism-mod), built on `iortcw` and `rtcw-sp` with selected `Quake3e` engine improvements.
 
-Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine with microsecond frame pacing, a vendor-agnostic Reflex-style low-latency pipeline, OpenAL Soft EFX occlusion and reverb, an immutable-OS-friendly Linux build setup, and overhauled stealth, combat AI, and world-space navigation—while preserving savegame, collision, and native module compatibility with upstream RealRTCW.
+Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine with microsecond frame pacing, a vendor-agnostic Reflex-style low-latency pipeline, OpenAL Soft EFX occlusion and reverb, an immutable-OS-friendly Linux build setup, and overhauled stealth, combat AI, and world-space navigation while preserving savegame, collision, and native module compatibility with upstream RealRTCW.
 
 ## Documentation
 
