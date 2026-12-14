@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "qgl.h"
 #include "iqm.h"
 #include "tr_fbo.h"
+#include "../sofia/renderer/tr_sofia_fbo.h"
 
 #define GLE(ret, name, ...) extern name##proc * qgl##name;
 QGL_1_1_PROCS;

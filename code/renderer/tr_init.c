@@ -1281,6 +1281,7 @@ void R_Register( void ) {
 	ri.Cvar_CheckRange( r_ext_multisample, 0, 4, qtrue );
 	r_fbo = ri.Cvar_Get( "r_fbo", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	ri.Cvar_CheckRange( r_fbo, 0, 1, qtrue );
+	R_SofiaFBO_RegisterCvars();
 	r_overBrightBits = ri.Cvar_Get( "r_overBrightBits", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_ignorehwgamma = ri.Cvar_Get( "r_ignorehwgamma", "0", CVAR_ARCHIVE | CVAR_LATCH );
 #ifdef USE_OPENGLES
@@ -1536,6 +1537,7 @@ void R_Init( void ) {
 
 	// must run before R_InitImages(): R_SetColorMappings() needs fboEnabled already set
 	FBO_Init();
+	R_SofiaFBO_Init( glConfig.vidWidth, glConfig.vidHeight );
 
 	R_InitImages();
 
@@ -1580,6 +1582,7 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	ri.Cmd_RemoveCommand( "taginfo" );
 	ri.Cmd_RemoveCommand( "fbolist" );
 
+	R_SofiaFBO_Shutdown();
 	FBO_Shutdown();
 
 	// Ridah

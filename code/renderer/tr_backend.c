@@ -1462,7 +1462,13 @@ const void  *RB_DrawSurfs( const void *data ) {
 	//TODO Maybe check for rdf_noworld stuff but q3mme has full 3d ui
 	backEnd.doneSurfaces = qtrue;
 #endif
+	if ( !( cmd->refdef.rdflags & RDF_NOWORLDMODEL ) ) {
+		R_SofiaFBO_BeginScene( glConfig.vidWidth, glConfig.vidHeight );
+	}
 	RB_RenderDrawSurfList( cmd->drawSurfs, cmd->numDrawSurfs );
+	if ( !( cmd->refdef.rdflags & RDF_NOWORLDMODEL ) ) {
+		R_SofiaFBO_EndSceneAndPresent( glConfig.vidWidth, glConfig.vidHeight );
+	}
 
 	return (const void *)( cmd + 1 );
 }

@@ -49,6 +49,9 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 > **Tip:** Pairing `com_affinityMask` (pinning to P-cores / a single CCD) with `com_sofiaFramePacing 1` prevents the Linux scheduler from migrating the `1.5ms` `CLOCK_MONOTONIC` spin-wait tail onto E-cores mid-frame.
 | `r_mergeLightmaps` | `1` | `0` = vanilla 128x128 lightmaps, `1` = merged 2048x2048 atlases | Packs BSP lightmaps into large atlases to cut texture-bind state changes (`vid_restart` to toggle). |
 | `r_vbo` | `1` | `0` = vanilla client-side arrays, `1` = static BSP world VBO caching | Caches static BSP world faces in GPU VBOs (`GL_STATIC_DRAW`) (`vid_restart` to toggle). |
+| `r_sofiaFbo` | `1` | `0` = disabled, `1` = enabled | Offscreen FBO scene rendering with MSAA/HDR support. |
+| `r_hdr` | `1` | `0` = `GL_RGBA8`, `1` = `GL_RGBA16F` | Uses 16-bit float HDR render target when `r_sofiaFbo` is active (falls back to `GL_RGBA8` if unsupported). |
+| `r_sofiaBloom` | `0` | `0` = off, `1` = subtle bloom | Optional subtle bloom pass on the resolved FBO scene. |
 | `fs_pk3Cache` | `1` | `0` = disabled, `1` = disk cache (`pk3cache.dat`) | Caches `.pk3` central-directory metadata and checksums on disk to speed up startup and `FS_Restart`. |
 | `g_sofiaExemptBosses` | `0` | `0` = disabled (default), `1` = exempt bosses & super-soldiers | Exempts bosses and super-soldiers (Proto/Super Soldiers, Heinrich, Helga) from human tactical AI overrides. Mindless/beast enemies (zombies, lopers, dogs, flesh) are always exempted. |
 
