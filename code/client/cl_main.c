@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "client.h"
 #include "../sofia/client/cl_sofia_discord.h"
+#include "../sofia/client/cl_sofia_latency.h"
 #include <limits.h>
 
 #include "../sys/sys_local.h"
@@ -3354,6 +3355,7 @@ void CL_StartHunkUsers( qboolean rendererOnly ) {
 	if ( !cls.rendererStarted ) {
 		cls.rendererStarted = qtrue;
 		CL_InitRenderer();
+	CL_SofiaLatency_Reset();
 	}
 
 	if ( rendererOnly ) {

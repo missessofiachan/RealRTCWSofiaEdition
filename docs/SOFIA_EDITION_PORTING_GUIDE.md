@@ -367,3 +367,19 @@ When porting Sofia Edition to another engine or source port, validate these boun
 
 5. **Client & Build:** Switch mods via `fs_game` while Discord is open to verify IPC socket continuity, and run `ldd ./realrtcw-sofia` on a clean container to confirm every non-glibc `.so` resolves from `$ORIGIN/lib`.
 
+
+
+---
+
+## Modular `code/sofia/` Layout & Recent Subsystems
+
+All Sofia Edition modules are grouped under `code/sofia/{client,game,cgame,renderer}/` with standalone `*_math.h` headers tested under `tests/`:
+
+- **OpenAL EFX Audio Suite (`code/sofia/client/snd_sofia_{occlusion,reverb,acoustics}*`)**:
+  - Phase 1: 5-ray material-aware `AL_DIRECT_FILTER` low-pass occlusion + `ALC_SOFT_HRTF` (`s_sofiaOcclusion`, `s_sofiaOcclusionStrength`, `s_sofiaOcclusionDoors`, `s_sofiaHRTF`).
+  - Phase 2: 14-ray dome-probed continuous `AL_EFFECT_EAXREVERB` + per-source `AL_AUXILIARY_SEND_FILTER` (`s_sofiaReverb`, `s_sofiaReverbStrength`).
+  - Phase 3: Distance air absorption, doorway/corner diffraction, hash-driven pitch/gain micro-variation, `AL_SOFT_source_radius`, `ALC_SOFT_output_limiter`, and blast concussion ducking (`s_sofiaAirAbsorption`, `s_sofiaDiffraction`, `s_sofiaMicroVar`, `s_sofiaSourceRadius`, `s_sofiaLimiter`, `s_sofiaBlastDuck`).
+- **Offscreen HDR/MSAA FBO Pipeline (`code/sofia/renderer/tr_sofia_fbo*`)**:
+  - `GL_RGBA16F` (with `GL_RGBA8` fallback) + `GL_DEPTH24_STENCIL8` offscreen scene rendering with MSAA (`r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`), blitted before 2D HUD/overlay passes.
+- **Reflex-Style Low-Latency Pipeline (`code/sofia/client/cl_sofia_latency*` & `code/sofia/renderer/tr_sofia_sync*`)**:
+  - `GL_ARB_sync` fence ring (`R_SofiaSync_WaitQueue`) + `CLOCK_MONOTONIC` JIT pre-input sleep (`cl_sofiaLowLatency`), VRR auto-cap (`cl_sofiaVrrAutoCap`), SP loopback zero-lag (`cl_sofiaSpZeroLag`), and pre-render camera late-latch (`cl_sofiaLateLatch`).

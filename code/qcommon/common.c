@@ -37,6 +37,9 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "q_shared.h"
 #include "qcommon.h"
+#ifndef DEDICATED
+#include "../sofia/client/cl_sofia_latency.h"
+#endif
 #include <setjmp.h>
 #ifndef _WIN32
 #include <netinet/in.h>
@@ -2411,6 +2414,9 @@ void Com_Init( char *commandLine ) {
 	com_abnormalExit = Cvar_Get( "com_abnormalExit", "0", CVAR_ROM );
 	com_busyWait = Cvar_Get("com_busyWait", "0", CVAR_ARCHIVE);
 	com_sofiaFramePacing = Cvar_Get("com_sofiaFramePacing", "1", CVAR_ARCHIVE);
+#ifndef DEDICATED
+	CL_SofiaLatency_Init();
+#endif
 	com_affinityMask = Cvar_Get("com_affinityMask", "0", CVAR_ARCHIVE);
 #ifdef __linux__
 	Com_ApplyAffinityMask();
@@ -2927,7 +2933,22 @@ void Com_Frame( void ) {
 #endif
 	}
 
-	if ( !com_dedicated->integer && com_sofiaFramePacing->integer ) {
+	if ( !com_dedicated->integer && CL_SofiaLatency_Mode() > 0 ) {
+#ifdef __linux__
+		int targetFps = 0;
+		if ( com_minimized->integer && com_maxfpsMinimized->integer > 0 ) {
+			targetFps = com_maxfpsMinimized->integer;
+		} else if ( com_unfocused->integer && com_maxfpsUnfocused->integer > 0 ) {
+			targetFps = com_maxfpsUnfocused->integer;
+		} else if ( com_maxfps->integer > 0 ) {
+			targetFps = com_maxfps->integer;
+		}
+		if ( com_sv_running->integer ) {
+			SV_SendQueuedPackets();
+		}
+		CL_SofiaLatency_WaitBeforeInput( targetFps, CL_SofiaLatency_WaitRendererFence );
+#endif
+	} else if ( !com_dedicated->integer && com_sofiaFramePacing->integer ) {
 #ifdef __linux__
 		int targetFps = 0;
 		if ( com_minimized->integer && com_maxfpsMinimized->integer > 0 ) {
@@ -2986,6 +3007,9 @@ void Com_Frame( void ) {
 	}
 
 	IN_Frame();
+#ifndef DEDICATED
+	CL_SofiaLatency_MarkInputPolled();
+#endif
 	
 	lastTime = com_frameTime;
 	com_frameTime = Com_EventLoop();
@@ -3010,6 +3034,11 @@ void Com_Frame( void ) {
 		timeBeforeServer = Sys_Milliseconds();
 	}
 
+#ifndef DEDICATED
+	if ( !com_dedicated->integer && com_sv_running->integer && CL_SofiaLatency_UseSpZeroLag() ) {
+		CL_SofiaPumpSpCmd();
+	}
+#endif
 	SV_Frame( msec );
 
 	// if "dedicated" has been modified, start up
@@ -3049,6 +3078,9 @@ void Com_Frame( void ) {
 	}
 
 	CL_Frame( msec );
+#ifndef DEDICATED
+	CL_SofiaLatency_MarkPostSwap( CL_SofiaLatency_GetRendererGpuFrameNs() );
+#endif
 
 	if ( com_speeds->integer ) {
 		timeAfter = Sys_Milliseconds ();

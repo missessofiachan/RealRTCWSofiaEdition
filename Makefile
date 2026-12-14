@@ -1931,6 +1931,7 @@ Q3OBJ = \
   $(B)/client/cl_input.o \
   $(B)/client/cl_sofia_subtick.o \
   $(B)/client/cl_sofia_discord.o \
+  $(B)/client/cl_sofia_latency.o \
   $(B)/client/cl_keys.o \
   $(B)/client/cl_main.o \
   $(B)/client/cl_net_chan.o \
@@ -2085,7 +2086,7 @@ Q3ROBJ = \
   $(B)/renderer/tr_world.o \
 
 ifeq ($(USE_BLOOM),1)
-  Q3ROBJ += $(B)/renderer/tr_bloom.o $(B)/renderer/tr_sofia_vbo.o $(B)/renderer/tr_sofia_fbo.o 
+  Q3ROBJ += $(B)/renderer/tr_bloom.o $(B)/renderer/tr_sofia_vbo.o $(B)/renderer/tr_sofia_fbo.o $(B)/renderer/tr_sofia_sync.o 
 endif
 
   Q3ROBJ += $(B)/renderer/sdl_gamma.o

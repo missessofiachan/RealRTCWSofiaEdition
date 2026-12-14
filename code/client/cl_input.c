@@ -1408,6 +1408,12 @@ CL_SendCmd
 Called every frame to builds and sends a command packet to the server.
 =================
 */
+void CL_SofiaPumpSpCmd( void ) {
+	if ( clc.state == CA_ACTIVE && !clc.demoplaying && Key_GetCatcher() == 0 ) {
+		CL_SendCmd();
+	}
+}
+
 void CL_SendCmd( void ) {
 	// don't send any message if not connected
 	if ( clc.state < CA_CONNECTED ) {

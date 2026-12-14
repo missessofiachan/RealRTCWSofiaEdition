@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_local.h"
 #include "../sofia/renderer/tr_sofia_vbo.h"
+#include "../sofia/renderer/tr_sofia_sync.h"
 
 glconfig_t  glConfig;
 qboolean    textureFilterAnisotropic = qfalse;
@@ -1538,6 +1539,7 @@ void R_Init( void ) {
 	// must run before R_InitImages(): R_SetColorMappings() needs fboEnabled already set
 	FBO_Init();
 	R_SofiaFBO_Init( glConfig.vidWidth, glConfig.vidHeight );
+	R_SofiaSync_Init();
 
 	R_InitImages();
 
@@ -1582,6 +1584,7 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	ri.Cmd_RemoveCommand( "taginfo" );
 	ri.Cmd_RemoveCommand( "fbolist" );
 
+	R_SofiaSync_Shutdown();
 	R_SofiaFBO_Shutdown();
 	FBO_Shutdown();
 
@@ -1673,6 +1676,9 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 
 	re.BeginFrame       = RE_BeginFrame;
 	re.EndFrame         = RE_EndFrame;
+	re.SofiaSyncWaitQueue = R_SofiaSync_WaitQueue;
+	re.SofiaSyncGetLastGpuFrameNs = R_SofiaSync_GetLastGpuFrameNs;
+	re.SofiaSyncGetRefreshHz = R_SofiaSync_GetRefreshHz;
 
 	re.MarkFragments    = R_MarkFragments;
 	re.LerpTag          = R_LerpTag;

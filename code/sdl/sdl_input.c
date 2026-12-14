@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <stdlib.h>
 
 #include "../client/client.h"
+#include "../sofia/client/cl_sofia_latency.h"
 #include "../sys/sys_local.h"
 
 #if !SDL_VERSION_ATLEAST(2, 0, 17)
@@ -44,6 +45,8 @@ static SDL_Joystick *stick = NULL;
 
 static qboolean mouseAvailable = qfalse;
 static qboolean mouseActive = qfalse;
+static float s_lateLatchCarryX = 0.0f;
+static float s_lateLatchCarryY = 0.0f;
 
 static cvar_t *in_mouse             = NULL;
 static cvar_t *in_nograb;
@@ -1003,7 +1006,9 @@ static void IN_ProcessEvents( void )
 	keyNum_t key = 0;
 	static keyNum_t lastKeyDown = 0;
 	static float mouseRemX = 0.0f, mouseRemY = 0.0f;
-	float mouseAccX = 0.0f, mouseAccY = 0.0f;
+	float mouseAccX = s_lateLatchCarryX, mouseAccY = s_lateLatchCarryY;
+	s_lateLatchCarryX = 0.0f;
+	s_lateLatchCarryY = 0.0f;
 
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
 			return;
@@ -1255,8 +1260,42 @@ void IN_Frame( void )
 IN_Init
 ===============
 */
+qboolean IN_SofiaPeekLateMouseDelta( float *outDx, float *outDy ) {
+	SDL_Event events[32];
+	int count, i;
+	float dx = 0.0f, dy = 0.0f;
+
+	if ( outDx ) *outDx = 0.0f;
+	if ( outDy ) *outDy = 0.0f;
+
+	if ( !mouseActive || !CL_SofiaLatency_UseLateLatch() ||
+	     clc.state != CA_ACTIVE || clc.demoplaying || Key_GetCatcher() != 0 ) {
+		return qfalse;
+	}
+
+	SDL_PumpEvents();
+	while ( ( count = SDL_PeepEvents( events, 32, SDL_GETEVENT,
+	                                  SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_MOTION ) ) > 0 ) {
+		for ( i = 0; i < count; i++ ) {
+			dx += events[i].motion.xrel;
+			dy += events[i].motion.yrel;
+		}
+	}
+
+	if ( dx == 0.0f && dy == 0.0f ) {
+		return qfalse;
+	}
+
+	s_lateLatchCarryX += dx;
+	s_lateLatchCarryY += dy;
+	if ( outDx ) *outDx = dx;
+	if ( outDy ) *outDy = dy;
+	return qtrue;
+}
+
 void IN_Init( void *windowData )
 {
+	SDL_SetHint( SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0" );
 	int appState;
 
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )

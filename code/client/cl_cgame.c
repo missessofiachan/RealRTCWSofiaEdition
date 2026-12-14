@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // cl_cgame.c  -- client system interaction with client game
 
 #include "client.h"
+#include "../sofia/client/cl_sofia_latency.h"
 
 #include "../botlib/botlib.h"
 
@@ -699,7 +700,27 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		re.SetFog( args[1], args[2], args[3], VMF( 4 ), VMF( 5 ), VMF( 6 ), VMF( 7 ) );
 		return 0;
 	case CG_R_RENDERSCENE:
-		re.RenderScene( VMA( 1 ) );
+		{
+			refdef_t fd = *(const refdef_t *)VMA( 1 );
+			if ( !( fd.rdflags & RDF_NOWORLDMODEL ) && CL_SofiaLatency_UseLateLatch() ) {
+				float dx = 0.0f, dy = 0.0f;
+				if ( IN_SofiaPeekLateMouseDelta( &dx, &dy ) ) {
+					float sens = Cvar_VariableValue( "sensitivity" ) * cl.cgameSensitivity;
+					float dYaw = -dx * sens * Cvar_VariableValue( "m_yaw" );
+					float dPitch = dy * sens * Cvar_VariableValue( "m_pitch" );
+					vec3_t angles;
+					if ( dYaw > 15.0f ) dYaw = 15.0f; else if ( dYaw < -15.0f ) dYaw = -15.0f;
+					if ( dPitch > 15.0f ) dPitch = 15.0f; else if ( dPitch < -15.0f ) dPitch = -15.0f;
+					AxisToAngles( fd.viewaxis, angles );
+					angles[YAW] += dYaw;
+					angles[PITCH] += dPitch;
+					if ( angles[PITCH] > 89.0f ) angles[PITCH] = 89.0f;
+					else if ( angles[PITCH] < -89.0f ) angles[PITCH] = -89.0f;
+					AnglesToAxis( angles, fd.viewaxis );
+				}
+			}
+			re.RenderScene( &fd );
+		}
 		return 0;
 	case CG_R_SETCOLOR:
 		re.SetColor( VMA( 1 ) );

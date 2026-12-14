@@ -21,6 +21,12 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 | CVar | Default | Values | Description |
 | :--- | :--- | :--- | :--- |
 | `cl_subtickAim` | `0` | `0` / `1` | Bypasses `m_filter` smoothing lag and flushes attack-edge packets immediately without waiting for `cl_maxpackets`. |
+| `cl_sofiaLowLatency` | `1` | `0` = off, `1` = JIT + queue depth 1, `2` = Ultra (depth 0) | Vendor-agnostic Reflex-style JIT pre-input sleep + `GL_ARB_sync` render queue cap. |
+| `cl_sofiaLatencyMarginUs` | `600` | `100` – `4000` | Safety headroom (µs) subtracted from JIT pre-input sleep. |
+| `cl_sofiaVrrAutoCap` | `0` | `0` / `1` | Auto-caps uncapped FPS to `Hz - Hz^2/3600` for VRR. |
+| `cl_sofiaSpZeroLag` | `1` | `0` / `1` | Eliminates 1-frame SP loopback delay when active. |
+| `cl_sofiaLateLatch` | `0` | `0` / `1` | Visual-only pre-render camera mouse late-latch. |
+| `cl_sofiaLatencyDebug` | `0` | `0` / `1` | Prints `cpu`, `gpu`, `sleep`, `fence`, and `estTotal` ms telemetry. |
 | `cl_sofiaDiscordRPC` | `1` | `0` / `1` | Off-thread Discord Rich Presence (level name, Survival wave, HP%, weapon, secrets, gold). |
 | `g_sofiaStealth` | `1` | `0` / `1` | Tier 1 StealthCat AI (gradual suspicion, light/crouch visibility, surface/wall noise scaling, LKP decay). |
 | `cg_sofiaStealthHud` | `0` | `0` / `1` | Directional detection arc ticks around crosshair when AI suspicion rises. |
