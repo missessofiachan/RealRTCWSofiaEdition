@@ -45,11 +45,11 @@ fi
 cd "${SCRIPT_DIR}"
 
 echo "==> Ensuring build dependencies in Distrobox..."
-if ! pkg-config --exists sdl3 libavcodec libavformat libavutil libswscale libswresample openal 2>/dev/null || ! command -v patchelf >/dev/null 2>&1; then
+if ! pkg-config --exists sdl3 libavcodec libavformat libavutil libswscale libswresample openal zlib ogg vorbisfile vorbis opus opusfile freetype2 2>/dev/null || ! command -v patchelf >/dev/null 2>&1; then
   if ! rpm -q rpmfusion-free-release >/dev/null 2>&1; then
     sudo dnf install -y "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
   fi
-  sudo dnf install -y --allowerasing SDL3-devel ffmpeg-devel openal-soft-devel patchelf cmake ninja-build gcc gcc-c++ make git
+  sudo dnf install -y --allowerasing SDL3-devel ffmpeg-devel openal-soft-devel zlib-devel libogg-devel libvorbis-devel opus-devel opusfile-devel freetype-devel patchelf cmake ninja-build gcc gcc-c++ make git
 fi
 
 # Compiler cache setup
@@ -72,7 +72,7 @@ if [[ ! -f "${MIMALLOC_LIB}" ]]; then
   echo "==> Building static libmimalloc.a..."
   mkdir -p "${SCRIPT_DIR}/.deps"
   if [[ ! -d "${MIMALLOC_DIR}/.git" ]]; then
-    git clone --depth 1 --branch v2.2.3 https://github.com/microsoft/mimalloc.git "${MIMALLOC_DIR}"
+    git clone --depth 1 --branch v3.7.2 https://github.com/microsoft/mimalloc.git "${MIMALLOC_DIR}"
   fi
   cmake -S "${MIMALLOC_DIR}" -B "${MIMALLOC_DIR}/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
@@ -89,6 +89,11 @@ echo "==> Building RealRTCW (mold + mimalloc + native CPU + LTO + STEAM=1)..."
 make -j"$(nproc)" \
   STEAM=1 \
   USE_INTERNAL_LIBS=1 \
+  USE_INTERNAL_ZLIB=0 \
+  USE_INTERNAL_OGG=0 \
+  USE_INTERNAL_VORBIS=0 \
+  USE_INTERNAL_OPUS=0 \
+  USE_INTERNAL_FREETYPE=0 \
   CC="${CC_BIN}" \
   CXX="${CXX_BIN}" \
   OPTIMIZE="-O3 -march=native -mtune=native -flto=auto -ffast-math" \
