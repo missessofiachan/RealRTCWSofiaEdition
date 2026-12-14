@@ -98,7 +98,7 @@ static void SofiaOcc_EvalTrajectory( const trajectory_t *tr, int atTime, vec3_t 
 
 void S_SofiaOcc_RegisterCvars( void ) {
 	s_sofiaOcclusion         = Cvar_Get( "s_sofiaOcclusion", "1", CVAR_ARCHIVE );
-	s_sofiaOcclusionStrength = Cvar_Get( "s_sofiaOcclusionStrength", "1.0", CVAR_ARCHIVE );
+	s_sofiaOcclusionStrength = Cvar_Get( "s_sofiaOcclusionStrength", "0.25", CVAR_ARCHIVE );
 	s_sofiaOcclusionDoors    = Cvar_Get( "s_sofiaOcclusionDoors", "1", CVAR_ARCHIVE );
 	s_sofiaHRTF              = Cvar_Get( "s_sofiaHRTF", "1", CVAR_ARCHIVE );
 	s_sofiaOcclusionDebug    = Cvar_Get( "s_sofiaOcclusionDebug", "0", CVAR_ARCHIVE );

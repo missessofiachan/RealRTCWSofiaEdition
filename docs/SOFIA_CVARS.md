@@ -56,7 +56,7 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | CVar | Default | Values | Description |
 | :--- | :---: | :--- | :--- |
 | `s_sofiaOcclusion` | `1` | `0` = disabled, `1` = enabled | Real-time 5-ray OpenAL EFX low-pass sound occlusion through walls and doors. |
-| `s_sofiaOcclusionStrength` | `1.0` | `0.0` – `1.5` | Scales low-pass and gain attenuation intensity. |
+| `s_sofiaOcclusionStrength` | `0.25` | `0.0` – `1.5` | Scales low-pass and gain attenuation intensity. |
 | `s_sofiaOcclusionDoors` | `1` | `0` = world BSP only, `1` = include `SOLID_BMODEL` doors | Traces dynamic `SOLID_BMODEL` doors/elevators from the client snapshot. |
 | `s_sofiaHRTF` | `1` | `0` = off, `1` = request `ALC_HRTF_SOFT` | Requests OpenAL Soft HRTF binaural spatialization on context creation (`snd_restart` to apply). |
 | `s_sofiaOcclusionDebug` | `0` | `0` = off, `1` = throttled console stats | Prints active occluded source count, average occlusion, and cached bmodels. |
