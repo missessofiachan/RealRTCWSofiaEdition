@@ -60,3 +60,6 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `s_sofiaOcclusionDoors` | `1` | `0` = world BSP only, `1` = include `SOLID_BMODEL` doors | Traces dynamic `SOLID_BMODEL` doors/elevators from the client snapshot. |
 | `s_sofiaHRTF` | `1` | `0` = off, `1` = request `ALC_HRTF_SOFT` | Requests OpenAL Soft HRTF binaural spatialization on context creation (`snd_restart` to apply). |
 | `s_sofiaOcclusionDebug` | `0` | `0` = off, `1` = throttled console stats | Prints active occluded source count, average occlusion, and cached bmodels. |
+| `s_sofiaReverb` | `1` | `0` = disabled, `1` = enabled | Continuous 14-ray geometry-driven OpenAL EFX reverb. |
+| `s_sofiaReverbStrength` | `1.0` | `0.0` – `1.5` | Scales wet reverb gain without altering decay time or HF damping. |
+| `s_sofiaReverbDebug` | `0` | `0` = off, `1` = throttled console stats | Prints `skyRatio`, `roomSize`, `absorption`, `decayTime`, and wet `gain`. |

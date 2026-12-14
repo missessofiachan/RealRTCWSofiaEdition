@@ -29,6 +29,7 @@
 
 #include "qal.h"
 #include "snd_sofia_occlusion.h"
+#include "snd_sofia_reverb.h"
 
 // Console variables specific to OpenAL
 cvar_t *s_alPrecache;
@@ -1236,6 +1237,7 @@ void S_AL_SrcShutdown( void )
 
     qalSourceStop(srcList[i].alSource);
     S_SofiaOcc_DetachSource(i, srcList[i].alSource);
+    S_SofiaRev_DetachSource(i, srcList[i].alSource);
     qalDeleteSources(1, &srcList[i].alSource);
   }
 
@@ -1304,6 +1306,7 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
   curSource->occGainScale = 1.0f;
   VectorClear(curSource->curOrigin);
   S_SofiaOcc_DetachSource(src, curSource->alSource);
+  S_SofiaRev_DetachSource(src, curSource->alSource);
 
   // Set up OpenAL source
   if(sfx >= 0)
@@ -1500,6 +1503,7 @@ static void S_AL_SrcKill(srcHandle_t src)
 
   // Detach any buffers
   S_SofiaOcc_DetachSource(src, curSource->alSource);
+  S_SofiaRev_DetachSource(src, curSource->alSource);
   qalSourcei(curSource->alSource, AL_BUFFER, 0);
 
   curSource->sfx = 0;
@@ -1875,12 +1879,19 @@ static void S_AL_MainStartSound( vec3_t origin, int entnum, int entchannel, sfxH
   // Immediate frame-1 occlusion trace so sounds behind walls don't play bright for 1 frame
   {
     qboolean isExempt = ( !origin && S_AL_HearingThroughEntity( entnum ) && entchannel == CHAN_WEAPON ) ? qtrue : qfalse;
+    float roleWeight = 1.0f;
     curSource->occGainScale = S_SofiaOcc_OnSourceStart( src, curSource->alSource,
         lastListenerOrigin, curSource->curOrigin, entnum, lastListenerNumber,
         isExempt, lastListenerInWater, Sys_Milliseconds() );
     if ( curSource->occGainScale != 1.0f ) {
       S_AL_ScaleGain( curSource, curSource->curOrigin, s_alMaxDistance->value );
     }
+    if ( curSource->local || curSource->isStream || entchannel == CHAN_LOCAL || entchannel == CHAN_LOCAL_SOUND || entchannel == CHAN_ANNOUNCER ) {
+      roleWeight = 0.0f;
+    } else if ( entnum >= 0 && entnum == lastListenerNumber ) {
+      roleWeight = ( entchannel == CHAN_WEAPON ) ? 0.75f : 0.25f;
+    }
+    S_SofiaRev_UpdateSource( src, curSource->alSource, roleWeight, S_SofiaOcc_GetCurrentOcclusion( src ) );
   }
 
   // Start it playing
@@ -2126,6 +2137,13 @@ void S_AL_SrcUpdate( void )
   lastOccUpdateMs = now;
 
   S_SofiaOcc_BeginFrame( now );
+  S_SofiaRev_UpdateEnvironment( lastListenerOrigin, lastListenerInWater, now, occDt );
+  if ( S_SofiaRev_CheckDisabledTransition() ) {
+    for ( i = 0; i < srcCount; i++ ) {
+      S_SofiaRev_DetachSource( i, srcList[i].alSource );
+    }
+    S_SofiaRev_ZeroSlotGain();
+  }
   if ( S_SofiaOcc_CheckDisabledTransition() ) {
     for ( i = 0; i < srcCount; i++ ) {
       S_SofiaOcc_DetachSource( i, srcList[i].alSource );
@@ -2310,12 +2328,14 @@ void S_AL_SrcUpdate( void )
 
         {
           int loopEntNum = ( entityNum >= 0 && entityNum < MAX_GENTITIES ) ? entityNum : -1;
+          float roleWeight = curSource->local ? 0.0f : ( ( loopEntNum >= 0 && loopEntNum == lastListenerNumber ) ? 0.25f : 1.0f );
           curSource->occGainScale = S_SofiaOcc_UpdateSource( i, curSource->alSource,
               lastListenerOrigin, curSource->loopSpeakerPos, loopEntNum, lastListenerNumber,
               curSource->local, lastListenerInWater, now, occDt );
           if ( curSource->occGainScale != 1.0f ) {
             S_AL_ScaleGain( curSource, curSource->loopSpeakerPos, sent->loopRange );
           }
+          S_SofiaRev_UpdateSource( i, curSource->alSource, roleWeight, S_SofiaOcc_GetCurrentOcclusion( i ) );
         }
 
       }
@@ -2364,12 +2384,19 @@ void S_AL_SrcUpdate( void )
 
     {
       qboolean isExempt = ( curSource->local || curSource->isStream || state != 0 ) ? qtrue : qfalse;
+      float roleWeight = 1.0f;
       curSource->occGainScale = S_SofiaOcc_UpdateSource( i, curSource->alSource,
           lastListenerOrigin, curSource->curOrigin, entityNum, lastListenerNumber,
           isExempt, lastListenerInWater, now, occDt );
       if ( curSource->occGainScale != 1.0f ) {
         S_AL_ScaleGain( curSource, curSource->curOrigin, s_alMaxDistance->value );
       }
+      if ( isExempt || entityChannel == CHAN_LOCAL || entityChannel == CHAN_LOCAL_SOUND || entityChannel == CHAN_ANNOUNCER ) {
+        roleWeight = 0.0f;
+      } else if ( entityNum >= 0 && entityNum == lastListenerNumber ) {
+        roleWeight = ( entityChannel == CHAN_WEAPON ) ? 0.75f : 0.25f;
+      }
+      S_SofiaRev_UpdateSource( i, curSource->alSource, roleWeight, S_SofiaOcc_GetCurrentOcclusion( i ) );
     }
 
     if ( ( entityNum >= 0 && entityNum < MAX_CLIENTS) && (entityChannel == CHAN_VOICE ))
@@ -3074,10 +3101,12 @@ static cvar_t *s_alCapture;
   static
 void S_AL_ClearSoundBuffer( void )
 {
-  S_SofiaOcc_Shutdown( );
   S_AL_SrcShutdown( );
+  S_SofiaRev_Shutdown( );
+  S_SofiaOcc_Shutdown( );
   S_AL_SrcInit( );
   S_SofiaOcc_Init( alDevice, srcCount );
+  S_SofiaRev_Init( alDevice, srcCount );
 }
 
 /*
@@ -3312,6 +3341,7 @@ void S_AL_Shutdown( void )
     S_AL_StreamDie(i);
   S_AL_StopBackgroundTrack( );
   S_AL_SrcShutdown( );
+  S_SofiaRev_Shutdown( );
   S_SofiaOcc_Shutdown( );
   S_AL_BufferShutdown( );
 
@@ -3379,6 +3409,7 @@ qboolean S_AL_Init( soundInterface_t *si )
   s_alInputDevice = Cvar_Get( "s_alInputDevice", "", CVAR_ARCHIVE | CVAR_LATCH );
   s_alDevice = Cvar_Get("s_alDevice", "", CVAR_ARCHIVE | CVAR_LATCH);
   S_SofiaOcc_RegisterCvars();
+  S_SofiaRev_RegisterCvars();
 
   // Load QAL
   if( !QAL_Init( s_alDriver->string ) )
@@ -3473,10 +3504,10 @@ qboolean S_AL_Init( soundInterface_t *si )
         return qfalse;
       }
 
-      // Create OpenAL context (with optional OpenAL Soft HRTF)
+      // Create OpenAL context (with optional OpenAL Soft HRTF & EFX aux sends)
       {
-        ALCint ctxAttrs[4];
-        if ( S_SofiaOcc_BuildContextAttrs( alDevice, ctxAttrs, 4 ) ) {
+        ALCint ctxAttrs[8];
+        if ( S_SofiaOcc_BuildContextAttrs( alDevice, ctxAttrs, 8 ) ) {
           alContext = qalcCreateContext( alDevice, ctxAttrs );
         } else {
           alContext = NULL;
@@ -3501,6 +3532,7 @@ qboolean S_AL_Init( soundInterface_t *si )
       S_AL_BufferInit( );
       S_AL_SrcInit( );
       S_SofiaOcc_Init( alDevice, srcCount );
+      S_SofiaRev_Init( alDevice, srcCount );
 
       // Print this for informational purposes
       Com_Printf( "Allocated %d sources.\n", srcCount);

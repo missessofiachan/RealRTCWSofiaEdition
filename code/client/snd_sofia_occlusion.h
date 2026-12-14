@@ -31,6 +31,9 @@
 #ifndef ALC_HRTF_ENABLED_SOFT
 #define ALC_HRTF_ENABLED_SOFT 0x0001
 #endif
+#ifndef ALC_MAX_AUXILIARY_SENDS
+#define ALC_MAX_AUXILIARY_SENDS 0x20003
+#endif
 
 void S_SofiaOcc_RegisterCvars( void );
 qboolean S_SofiaOcc_BuildContextAttrs( ALCdevice *device, ALCint *attrs, int maxAttrs );
@@ -47,6 +50,7 @@ void S_SofiaOcc_BeginFrame( int nowMs );
 void S_SofiaOcc_EndFrame( int nowMs );
 
 void S_SofiaOcc_DetachSource( int srcIndex, ALuint alSource );
+float S_SofiaOcc_GetCurrentOcclusion( int srcIndex );
 
 float S_SofiaOcc_OnSourceStart( int srcIndex, ALuint alSource,
                                 const vec3_t listenerPos, const vec3_t sourcePos,

@@ -105,15 +105,23 @@ void S_SofiaOcc_RegisterCvars( void ) {
 }
 
 qboolean S_SofiaOcc_BuildContextAttrs( ALCdevice *device, ALCint *attrs, int maxAttrs ) {
-	if ( !device || !attrs || maxAttrs < 3 || !s_sofiaHRTF ) {
+	int idx = 0;
+
+	if ( !device || !attrs || maxAttrs < 3 ) {
 		return qfalse;
 	}
-	if ( !qalcIsExtensionPresent( device, "ALC_SOFT_HRTF" ) ) {
+	if ( s_sofiaHRTF && qalcIsExtensionPresent( device, "ALC_SOFT_HRTF" ) && idx + 2 < maxAttrs ) {
+		attrs[idx++] = ALC_HRTF_SOFT;
+		attrs[idx++] = s_sofiaHRTF->integer ? ALC_TRUE : ALC_FALSE;
+	}
+	if ( qalcIsExtensionPresent( device, "ALC_EXT_EFX" ) && idx + 2 < maxAttrs ) {
+		attrs[idx++] = ALC_MAX_AUXILIARY_SENDS;
+		attrs[idx++] = 1;
+	}
+	if ( idx == 0 ) {
 		return qfalse;
 	}
-	attrs[0] = ALC_HRTF_SOFT;
-	attrs[1] = s_sofiaHRTF->integer ? ALC_TRUE : ALC_FALSE;
-	attrs[2] = 0;
+	attrs[idx] = 0;
 	return qtrue;
 }
 
@@ -257,6 +265,13 @@ void S_SofiaOcc_DetachSource( int srcIndex, ALuint alSource ) {
 	slot->currentOcc = 0.0f;
 	slot->targetOcc = 0.0f;
 	slot->nextTraceTime = 0;
+}
+
+float S_SofiaOcc_GetCurrentOcclusion( int srcIndex ) {
+	if ( !S_SofiaOcc_IsEnabled() || srcIndex < 0 || srcIndex >= SOFIA_OCC_MAX_SOURCES ) {
+		return 0.0f;
+	}
+	return g_occSlots[srcIndex].currentOcc;
 }
 
 void S_SofiaOcc_BeginFrame( int nowMs ) {
