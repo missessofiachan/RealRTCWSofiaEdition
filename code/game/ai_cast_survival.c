@@ -51,12 +51,45 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "../steam/steam.h"
 
+#define SURVIVAL_MAX_SPAWNS_PER_FRAME 2
+
+static int g_survivalSpawnFrameTime = -1;
+static int g_survivalSpawnsThisFrame = 0;
+
+/*
+============
+AICast_SurvivalCanSpawnThisFrame
+============
+*/
+static qboolean AICast_SurvivalCanSpawnThisFrame( void ) {
+	if ( g_survivalSpawnFrameTime != level.time ) {
+		g_survivalSpawnFrameTime = level.time;
+		g_survivalSpawnsThisFrame = 0;
+	}
+	return ( g_survivalSpawnsThisFrame < SURVIVAL_MAX_SPAWNS_PER_FRAME ) ? qtrue : qfalse;
+}
+
+/*
+============
+AICast_SurvivalNoteSpawnThisFrame
+============
+*/
+static void AICast_SurvivalNoteSpawnThisFrame( void ) {
+	if ( g_survivalSpawnFrameTime != level.time ) {
+		g_survivalSpawnFrameTime = level.time;
+		g_survivalSpawnsThisFrame = 0;
+	}
+	g_survivalSpawnsThisFrame++;
+}
+
 /*
 ============
 AICast_InitSurvival
 ============
 */
 void AICast_InitSurvival(void) {
+	g_survivalSpawnFrameTime = -1;
+	g_survivalSpawnsThisFrame = 0;
 	svParams.killCountRequirement = svParams.initialKillCountRequirement;
 	svParams.spawnedThisWave = 0;
 	svParams.spawnedThisWaveFriendly = 0;
@@ -184,6 +217,11 @@ void AIChar_AIScript_AlertEntity_Survival( gentity_t *ent ) {
 			return;
 		}
 
+		if ( !AICast_SurvivalCanSpawnThisFrame() ) {
+			cs->aiFlags |= AIFL_WAITINGTOSPAWN;
+			return;
+		}
+
 	// Selecting the spawn point for the AI
 				SelectSpawnPoint_AI( player, ent, spawn_origin, spawn_angles );
 				G_SetOrigin( ent, spawn_origin );
@@ -207,6 +245,7 @@ void AIChar_AIScript_AlertEntity_Survival( gentity_t *ent ) {
 	} else { 
 		svParams.spawnedThisWave++;
 	}
+	AICast_SurvivalNoteSpawnThisFrame();
 
 	// make it think so we update animations/angles
 	AICast_Think( ent->s.number, (float)FRAMETIME / 1000 );
@@ -1653,6 +1692,10 @@ void AICast_SurvivalRespawn(gentity_t *ent, cast_state_t *cs) {
 		return;
 	}
 
+	if ( !AICast_SurvivalCanSpawnThisFrame() ) {
+		return;
+	}
+
 			if ( ent->aiCharacter != AICHAR_ZOMBIE && ent->aiCharacter != AICHAR_HELGA
 				 && ent->aiCharacter != AICHAR_HEINRICH ) {
 
@@ -1740,6 +1783,7 @@ void AICast_SurvivalRespawn(gentity_t *ent, cast_state_t *cs) {
 				} else { 
 					svParams.spawnedThisWave++;
 				}
+				AICast_SurvivalNoteSpawnThisFrame();
 
 			} else {
 				// can't spawn yet, so set bbox back, and wait
