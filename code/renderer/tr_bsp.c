@@ -29,7 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // tr_map.c
 
 #include "tr_local.h"
-#include "tr_sofia_vbo.h"
+#include "../sofia/renderer/tr_sofia_vbo.h"
 
 // Fix for potential lightgrid mismatches while building with MSYS2
 #pragma GCC optimize ("no-fast-math")

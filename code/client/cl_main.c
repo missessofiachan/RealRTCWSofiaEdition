@@ -29,7 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // cl_main.c  -- client main loop
 
 #include "client.h"
-#include "cl_sofia_discord.h"
+#include "../sofia/client/cl_sofia_discord.h"
 #include <limits.h>
 
 #include "../sys/sys_local.h"

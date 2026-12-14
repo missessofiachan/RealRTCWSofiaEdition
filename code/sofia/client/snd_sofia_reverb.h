@@ -1,7 +1,7 @@
 #ifndef SND_SOFIA_REVERB_H
 #define SND_SOFIA_REVERB_H
 
-#include "qal.h"
+#include "../../client/qal.h"
 
 /* Guard EFX constants in case <AL/efx.h> is not included */
 #ifndef AL_AUXILIARY_SEND_FILTER

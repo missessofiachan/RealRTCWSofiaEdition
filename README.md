@@ -4,7 +4,7 @@
 
 Sofia Edition modernizes the engine core with **Quake3e** improvements, adds an immutable-OS-friendly native Linux toolchain, and overhauls stealth, combat AI, and world-space navigation—while staying true to the classic RTCW experience.
 
-> **Documentation:** See [SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for console commands and [SOFIA_EDITION_PORTING_GUIDE.md](docs/SOFIA_EDITION_PORTING_GUIDE.md) for architecture and porting details.
+> **Documentation:** See [SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for console commands, [SOFIA_EDITION_PORTING_GUIDE.md](docs/SOFIA_EDITION_PORTING_GUIDE.md) for architecture and porting details, [PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) for the repository layout, and [UPSTREAM_MERGE_TOUCHPOINTS.md](docs/UPSTREAM_MERGE_TOUCHPOINTS.md) for non-Sofia files touched for upstream merges.
 
 ---
 

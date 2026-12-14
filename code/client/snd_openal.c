@@ -28,8 +28,8 @@
 #ifdef USE_OPENAL
 
 #include "qal.h"
-#include "snd_sofia_occlusion.h"
-#include "snd_sofia_reverb.h"
+#include "../sofia/client/snd_sofia_occlusion.h"
+#include "../sofia/client/snd_sofia_reverb.h"
 
 // Console variables specific to OpenAL
 cvar_t *s_alPrecache;

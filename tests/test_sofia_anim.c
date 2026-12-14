@@ -2,7 +2,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "../code/cgame/cg_sofia_anim_math.h"
+#include "../code/sofia/cgame/cg_sofia_anim_math.h"
 
 static void test_clamping_and_identity(void) {
 	assert(SofiaAnim_SmoothBacklerp(-0.5f, 0) == 0.0f);

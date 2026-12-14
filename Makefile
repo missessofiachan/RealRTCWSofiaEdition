@@ -2851,6 +2851,18 @@ $(B)/client/snd_altivec.o: $(CDIR)/snd_altivec.c
 $(B)/client/%.o: $(CDIR)/%.c
 	$(DO_CC)
 
+$(B)/client/%.o: $(MOUNT_DIR)/sofia/client/%.c
+	$(DO_CC) -I$(CDIR)
+
+$(B)/game/%.o: $(MOUNT_DIR)/sofia/game/%.c
+	$(DO_GAME_CC) -I$(GDIR)
+
+$(B)/cgame/%.o: $(MOUNT_DIR)/sofia/cgame/%.c
+	$(DO_CGAME_CC) -I$(CGDIR)
+
+$(B)/renderergl1/%.o: $(MOUNT_DIR)/sofia/renderer/%.c
+	$(DO_REF_CC) -I$(RDIR)
+
 $(B)/client/%.o: $(SDIR)/%.c
 	$(DO_CC)
 

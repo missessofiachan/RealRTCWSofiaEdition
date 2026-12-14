@@ -29,7 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // cl_input.c  -- builds an intended movement command to send to the server
 
 #include "client.h"
-#include "cl_sofia_subtick.h"
+#include "../sofia/client/cl_sofia_subtick.h"
 
 unsigned frame_msec;
 int old_com_frameTime;

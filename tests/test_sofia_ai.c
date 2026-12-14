@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include "../code/game/g_sofia_ai_math.h"
+#include "../code/sofia/game/g_sofia_ai_math.h"
 
 int main(void) {
     // 1. Suppression buildup, spread multiplier & pinning

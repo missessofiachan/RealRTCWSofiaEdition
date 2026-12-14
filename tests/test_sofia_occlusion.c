@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
-#include "../code/client/snd_sofia_occlusion_math.h"
+#include "../code/sofia/client/snd_sofia_occlusion_math.h"
 
 static int approx( float a, float b, float eps ) {
 	return fabsf( a - b ) <= eps;

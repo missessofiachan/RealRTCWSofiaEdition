@@ -27,7 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "tr_local.h"
-#include "tr_sofia_vbo.h"
+#include "../sofia/renderer/tr_sofia_vbo.h"
 #include "qgl.h"
 
 backEndData_t  *backEndData;

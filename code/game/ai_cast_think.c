@@ -45,7 +45,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "../botlib/botai.h"          //bot ai interface
 
 #include "ai_cast.h"
-#include "g_sofia_ai.h"
+#include "../sofia/game/g_sofia_ai.h"
 
 /*
 The lowest level of Cast AI thinking.

@@ -34,7 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "cg_local.h"
-#include "cg_sofia_anim.h"
+#include "../sofia/cgame/cg_sofia_anim.h"
 
 int wolfkickModel;
 int hWeaponSnd;

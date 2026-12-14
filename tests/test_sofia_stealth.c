@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include "../code/game/g_sofia_stealth_math.h"
+#include "../code/sofia/game/g_sofia_stealth_math.h"
 
 int main(void) {
     // 1. Light & Shadow + Crouch + Speed Visibility

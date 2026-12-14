@@ -1,7 +1,7 @@
 #ifndef SND_SOFIA_OCCLUSION_H
 #define SND_SOFIA_OCCLUSION_H
 
-#include "qal.h"
+#include "../../client/qal.h"
 
 /* Guard EFX / HRTF constants in case <AL/efx.h> or <AL/alext.h> are not included */
 #ifndef AL_DIRECT_FILTER

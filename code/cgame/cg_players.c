@@ -36,7 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 static char text[100000];
 
 #include "cg_local.h"
-#include "cg_sofia_anim.h"
+#include "../sofia/cgame/cg_sofia_anim.h"
 
 #define SWING_RIGHT 1
 #define SWING_LEFT  2
