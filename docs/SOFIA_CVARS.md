@@ -50,3 +50,4 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `r_mergeLightmaps` | `1` | `0` = vanilla 128x128 lightmaps, `1` = merged 2048x2048 atlases | Packs BSP lightmaps into large atlases to cut texture-bind state changes (`vid_restart` to toggle). |
 | `r_vbo` | `1` | `0` = vanilla client-side arrays, `1` = static BSP world VBO caching | Caches static BSP world faces in GPU VBOs (`GL_STATIC_DRAW`) (`vid_restart` to toggle). |
 | `fs_pk3Cache` | `1` | `0` = disabled, `1` = disk cache (`pk3cache.dat`) | Caches `.pk3` central-directory metadata and checksums on disk to speed up startup and `FS_Restart`. |
+| `g_sofiaExemptBosses` | `0` | `0` = disabled (default), `1` = exempt bosses & special Survival enemies | Exempts bosses, zombies, dogs, and special Survival enemies from human stealth/tactical AI overrides. |

@@ -17,8 +17,13 @@ static void SofiaAI_SetMoveIntent( sofiaAIState_t *st, const vec3_t dir, float s
 	st->moveUntil = level.time + durationMs;
 }
 
+static vmCvar_t g_sofiaExemptBosses;
+static void G_SofiaAIEnsureCvar( void );
+
 static qboolean SofiaAI_IsBossOrSpecial( const gentity_t *ent ) {
-	if ( !ent ) {
+	G_SofiaAIEnsureCvar();
+	trap_Cvar_Update( &g_sofiaExemptBosses );
+	if ( !g_sofiaExemptBosses.integer || !ent ) {
 		return qfalse;
 	}
 	switch ( ent->aiCharacter ) {
@@ -53,12 +58,14 @@ static vec3_t g_survivalLkp;
 static int g_survivalLkpTime = 0;
 static vmCvar_t g_sofiaAI;
 static vmCvar_t g_sofiaSurvivalHunt;
+static vmCvar_t g_sofiaExemptBosses;
 static qboolean g_sofiaAICvarInit = qfalse;
 
 static void G_SofiaAIEnsureCvar( void ) {
 	if ( !g_sofiaAICvarInit ) {
 		trap_Cvar_Register( &g_sofiaAI, "g_sofiaAI", "1", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaSurvivalHunt, "g_sofiaSurvivalHunt", "1", CVAR_ARCHIVE );
+		trap_Cvar_Register( &g_sofiaExemptBosses, "g_sofiaExemptBosses", "0", CVAR_ARCHIVE );
 		g_sofiaAICvarInit = qtrue;
 	}
 }

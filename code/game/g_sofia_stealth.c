@@ -15,11 +15,13 @@ static int g_lastMuzzleFlashTime = -10000;
 static int g_lastGunfireTime[MAX_GENTITIES];
 static float g_sofiaPlayerLight = 1.0f;
 static vmCvar_t g_sofiaStealth;
+static vmCvar_t g_sofiaExemptBosses;
 static qboolean g_sofiaStealthCvarInit = qfalse;
 
 static void G_SofiaStealthEnsureCvar( void ) {
 	if ( !g_sofiaStealthCvarInit ) {
 		trap_Cvar_Register( &g_sofiaStealth, "g_sofiaStealth", "1", CVAR_ARCHIVE );
+		trap_Cvar_Register( &g_sofiaExemptBosses, "g_sofiaExemptBosses", "0", CVAR_ARCHIVE );
 		g_sofiaStealthCvarInit = qtrue;
 	}
 }
@@ -124,7 +126,9 @@ static float G_SofiaStealth_GetPlayerVisibility( gentity_t *pl ) {
 }
 
 static qboolean SofiaStealth_IsBossOrSpecial( const gentity_t *ent ) {
-	if ( !ent ) {
+	G_SofiaStealthEnsureCvar();
+	trap_Cvar_Update( &g_sofiaExemptBosses );
+	if ( !g_sofiaExemptBosses.integer || !ent ) {
 		return qfalse;
 	}
 	switch ( ent->aiCharacter ) {
