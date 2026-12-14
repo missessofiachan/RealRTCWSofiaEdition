@@ -1,56 +1,128 @@
 # Upstream Merge Touchpoints (Non-Sofia Files)
 
-This document lists every upstream engine/game file outside `code/sofia/` that contains Sofia Edition hooks or fixes. Use this as a checklist when merging upstream RealRTCW updates.
+Reference checklist of every file outside `code/sofia/` and `tests/` that carries Sofia Edition hooks, engine upgrades, or Linux platform additions relative to upstream `wolfetplayer/RealRTCW` (`39` tracked files total).
 
-> **Include convention:** Almost all Sofia hooks in `code/<layer>/` include headers via `../sofia/<layer>/...` (or rely on `Makefile` `-I$(<LAYER>DIR)` flags), which is important to keep in mind when resolving merge conflicts.
+> **Include convention:** Almost all Sofia hooks inside `code/<layer>/` include headers via `../sofia/<layer>/...` (or rely on `Makefile` `-I$(<LAYER>DIR)` flags). Keep those relative paths intact when resolving merge conflicts.
 
-## Build System
-- `Makefile` — Object lists (`Q3OBJ`, `GAMEOBJ`, `CGAMEOBJ`, `REFOBJ`) and pattern rules for `code/sofia/{client,game,cgame,renderer}/%.c`.
-- `build.sh` — Distrobox/Fedora native Linux build, `mimalloc`/`mold` linking, and Steam staging script.
+---
 
-## Client (`code/client/`)
-- `code/client/cl_cgame.c` — CGame syscall/lightgrid/overlay bridge + `cl_sofiaLateLatch` pre-render camera rotation.
-- `code/client/cl_input.c` — Includes `../sofia/client/cl_sofia_subtick.h`, hooks subtick aim/attack flushing, and provides `CL_SofiaPumpSpCmd()` (`cl_sofiaSpZeroLag`).
-- `code/client/cl_main.c` — Includes `../sofia/client/cl_sofia_discord.h` & `cl_sofia_latency.h`; ticks/shuts down Discord RPC and resets latency tracker on `vid_restart`.
-- `code/client/qal.c` — Exposes `qalSource3i` (`alSource3i`) under `USE_OPENAL_DLOPEN` for EFX auxiliary sends.
-- `code/client/snd_openal.c` — Includes `../sofia/client/snd_sofia_occlusion.h`, `snd_sofia_reverb.h`, & `snd_sofia_acoustics.h`; hooks EFX occlusion, HRTF, geometry-driven EFX reverb, and Phase 3 acoustics.
+## Rebase & Merge Workflow
 
-## Common (`code/qcommon/`)
-- `code/qcommon/common.c` — Sofia frame pacing (`com_sofiaFramePacing`), CPU affinity (`com_affinityMask`), Reflex JIT pre-input sleep (`cl_sofiaLowLatency`), and SP zero-lag loopback (`cl_sofiaSpZeroLag`).
-- `code/qcommon/files.c` — `.pk3` central-directory disk cache (`fs_pk3Cache` / `pk3cache.dat`) and raised hash/directory limits.
-- `code/qcommon/q_math.c` — `sqrtf` / `fabsf` math fast-paths.
-- `code/qcommon/` (Quake3e engine overhaul) — `cmd.c`, `cvar.c`, `history.c`, `huffman*.c`, `keys.c`, `md4.c`, `md5.c`, `msg.c`, `net_*.c`, `puff.c`, `qcommon.h`, `qfiles.h`, `q_platform.h`, `q_shared.{c,h}`, `surfaceflags.h`, `unzip.{c,h}`, `cm_*`, `vm*`.
+1. **Fetch & inspect upstream diff:**
+   ```bash
+   git fetch upstream
+   git --no-pager diff --stat upstream/main...HEAD -- . ':!code/sofia' ':!tests'
+   ```
+2. **Resolve conflicts by layer:** Keep upstream logic intact and re-attach the single-line `*_Sofia*` hooks listed below.
+3. **Verify standalone math tests & full build:**
+   ```bash
+   for t in tests/test_sofia_*.c; do gcc -O2 -Wall -Wextra -Werror "$t" -lm -o /tmp/sofia_test && /tmp/sofia_test; done
+   ./build.sh
+   ```
 
-## Platform / SDL / Sys (`code/sdl/`, `code/sys/`, `code/steamshim/`)
-- `code/sdl/sdl_glimp.c` — Wayland HiDPI / SDL3 GLimp updates, post-swap `GL_ARB_sync` fence insertion (`R_SofiaSync_InsertPostSwapFence`), and display refresh rate query (`SDL_GetCurrentDisplayMode`).
-- `code/sdl/sdl_input.c` — `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, fractional `SDL_EVENT_MOUSE_MOTION` coalescing, and `IN_SofiaPeekLateMouseDelta()` (`cl_sofiaLateLatch`).
-- `code/sys/sys_unix.c` — Linux platform/sleep/workshop path updates.
-- `code/steamshim/launcher/steamshim_parent_linux.c` — Native Linux Steamshim launcher.
+---
 
-## Renderer (`code/renderer/`)
-- `code/renderer/tr_local.h` — Renderer structs/declarations for lightmap atlasing, VBO caching, and `tr_sofia_fbo.h`.
-- `code/renderer/tr_public.h` — `refexport_t` Sofia sync callbacks (`SofiaSyncWaitQueue`, `SofiaSyncGetLastGpuFrameNs`, `SofiaSyncGetRefreshHz`).
-- `code/renderer/tr_backend.c` — Includes `../sofia/renderer/tr_sofia_vbo.h`; VBO draw hooks and `R_SofiaFBO_BeginScene` / `R_SofiaFBO_EndSceneAndPresent`.
-- `code/renderer/tr_bsp.c` — Includes `../sofia/renderer/tr_sofia_vbo.h`; lightmap atlas merging (`r_mergeLightmaps`) & static BSP VBO caching (`r_vbo`).
-- `code/renderer/tr_init.c` — Includes `../sofia/renderer/tr_sofia_vbo.h` & `tr_sofia_sync.h`; registers `r_vbo`/`r_mergeLightmaps`/`r_sofiaFbo`, initializes/cleans up VBOs, FBOs, and `GL_ARB_sync` fences on shutdown/`vid_restart`.
+## Summary by Layer
 
-## Game (`code/game/`)
-- `code/game/g_local.h` — Includes `g_sofia_overlay.h`, `g_sofia_stealth.h`, `g_sofia_ai.h` from `../sofia/game/`.
-- `code/game/g_main.c` — Initializes and ticks `G_SofiaStealth_Tick()` and `G_SofiaAI_Tick()`.
-- `code/game/g_cmds.c` — Lightgrid stealth command hook (`G_SofiaStealth_SetPlayerLight`).
-- `code/game/g_combat.c` — Sofia AI/stealth combat hooks.
-- `code/game/g_weapon.c` — Calls `G_SofiaStealth_OnGunfire()`.
-- `code/game/ai_cast_fight.c` — Calls `G_SofiaStealth_ScaleAudibleRange()`.
-- `code/game/ai_cast_sight.c` — Calls `G_SofiaStealth_FilterSight()`.
-- `code/game/ai_cast_think.c` — Includes `../sofia/game/g_sofia_ai.h` and applies Sofia AI movement/behavior hooks.
-- `code/game/ai_cast_script.c`, `code/game/ai_cast_script_actions.c`, `code/game/g_script.c` — Scripted event/overlay/stealth hooks.
-- `code/game/ai_cast_survival.c` — Staggers Survival wave AI spawns (`SURVIVAL_MAX_SPAWNS_PER_FRAME = 2`) to prevent single-frame wave-start lag spikes.
+| Layer / Directory | Files | Primary Sofia Integrations |
+| :--- | :---: | :--- |
+| **Build & Repo Root** | `4` | `Makefile` rules, `build.sh`, `README.md`, `.deps/mimalloc` |
+| **Client (`code/client/`)** | `5` | Subtick input, Discord RPC, latency tracker, OpenAL EFX occlusion/reverb/acoustics |
+| **Common (`code/qcommon/`)** | `3` | Hybrid frame pacing, P-core affinity, Reflex JIT sleep, SP zero-lag, `.pk3` cache, math fast-paths |
+| **Platform / SDL (`code/sdl/`, `code/sys/`, `code/steamshim/`)** | `4` | Wayland HiDPI, `GL_ARB_sync` post-swap fence, fractional mouse & late-latch, Linux Steamshim |
+| **Renderer (`code/renderer/`)** | `5` | Merged lightmap atlases, static BSP VBOs, offscreen HDR/MSAA FBOs, `GL_ARB_sync` lifecycle |
+| **Game (`code/game/`)** | `12` | Gradual suspicion, lightgrid visibility, tactical AI, scripted triggers, staggered Survival spawns |
+| **CGame (`code/cgame/`)** | `8` | World-space waypoints, stealth detection arc, smoothstep/smootherstep animation blending |
 
-## CGame (`code/cgame/`)
-- `code/cgame/cg_local.h` — Includes `cg_sofia_overlay.h` and `cg_sofia_stealth.h` from `../sofia/cgame/`.
-- `code/cgame/cg_public.h`, `code/cgame/cg_syscalls.c` — CGame engine syscall bridge.
-- `code/cgame/cg_main.c` — Initializes Sofia cgame overlay/stealth cvars.
-- `code/cgame/cg_draw.c` — Draws Sofia world-space waypoints and stealth HUD arc.
-- `code/cgame/cg_servercmds.c` — Parses `sofia_markers` and stealth server commands.
-- `code/cgame/cg_players.c` — Includes `../sofia/cgame/cg_sofia_anim.h` for smooth keyframe/pose blending.
-- `code/cgame/cg_weapons.c` — Includes `../sofia/cgame/cg_sofia_anim.h` for weapon animation smoothing.
+---
+
+## 1. Build System & Root (`4` files)
+
+| File | Hooks & Changes |
+| :--- | :--- |
+| `Makefile` | Object lists (`Q3OBJ`, `GAMEOBJ`, `CGAMEOBJ`, `REFOBJ`) and pattern rules for `code/sofia/{client,game,cgame,renderer}/%.c`. |
+| `build.sh` | Distrobox/Fedora native Linux build, static `mimalloc` + `mold` linking, `$ORIGIN/lib` bundling, and Steam staging. |
+| `README.md` | Sofia Edition feature overview, CVar/doc links, and build/launch instructions. |
+| `.deps/mimalloc` | Local allocator dependency reference (keep out of upstream PRs; verify `.gitignore` if untracked). |
+
+---
+
+## 2. Client (`code/client/` — `5` files)
+
+| File | Includes | Hooks & Changes |
+| :--- | :--- | :--- |
+| `code/client/cl_cgame.c` | `../sofia/client/cl_sofia_latency.h` | CGame syscall/lightgrid/overlay bridge + `cl_sofiaLateLatch` pre-render camera rotation in `CG_R_RENDERSCENE`. |
+| `code/client/cl_input.c` | `../sofia/client/cl_sofia_subtick.h` | Bypasses `m_filter` under `cl_subtickAim`, flushes attack/button edges, resets state in `CL_ClearKeys()`, and provides `CL_SofiaPumpSpCmd()` (`cl_sofiaSpZeroLag`). |
+| `code/client/cl_main.c` | `../sofia/client/cl_sofia_discord.h`, `cl_sofia_latency.h` | Initializes, ticks, and shuts down background Discord RPC; resets latency tracker on `vid_restart` / disconnect. |
+| `code/client/qal.c` | — | Exposes `qalSource3i` (`alSource3i`) under `USE_OPENAL_DLOPEN` for OpenAL EFX auxiliary sends. |
+| `code/client/snd_openal.c` | `../sofia/client/snd_sofia_occlusion.h`, `snd_sofia_reverb.h`, `snd_sofia_acoustics.h` | Hooks 5-ray EFX occlusion, OpenAL Soft HRTF, 14-ray geometry-driven EFX reverb, air absorption, diffraction, micro-variation, limiter, and blast ducking. |
+
+---
+
+## 3. Common (`code/qcommon/` — `3` files)
+
+> **Note:** Earlier wholesale Quake3e `code/qcommon/` replacements were reverted in `1eb22a70~1` so RealRTCW's `q_shared.h` struct layouts, savegames, and module ABI remain 100% compatible. Only the 3 files below carry Sofia changes:
+
+| File | Hooks & Changes |
+| :--- | :--- |
+| `code/qcommon/common.c` | Hybrid `CLOCK_MONOTONIC` frame pacing (`com_sofiaFramePacing`), Linux P-core affinity (`com_affinityMask`), Reflex JIT pre-input sleep + fence wait (`cl_sofiaLowLatency`), and SP zero-lag loopback (`cl_sofiaSpZeroLag`). |
+| `code/qcommon/files.c` | `.pk3` central-directory disk cache (`fs_pk3Cache` / `pk3cache.dat`) and raised file/hash table limits (`MAX_FILEHASH_SIZE 4096`, `MAX_FOUND_FILES 0x4000`). |
+| `code/qcommon/q_math.c` | Standard `sqrtf` / `fabsf` fast-paths in `Q_rsqrt`, `Q_fabs`, `VectorNormalize`, and `VectorNormalize2`. |
+
+---
+
+## 4. Platform, SDL & Steamshim (`code/sdl/`, `code/sys/`, `code/steamshim/` — `4` files)
+
+| File | Hooks & Changes |
+| :--- | :--- |
+| `code/sdl/sdl_glimp.c` | Wayland HiDPI / SDL3 GLimp updates, post-swap `GL_ARB_sync` fence insertion (`R_SofiaSync_InsertPostSwapFence`), and display refresh rate queries (`SDL_GetCurrentDisplayMode`) for `cl_sofiaVrrAutoCap`. |
+| `code/sdl/sdl_input.c` | Sets `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, coalesces fractional `SDL_EVENT_MOUSE_MOTION` deltas, splits pre-click motion for `cl_subtickAim`, and provides `IN_SofiaPeekLateMouseDelta()` for `cl_sofiaLateLatch`. |
+| `code/sys/sys_unix.c` | Linux platform/sleep handling and native Steam Workshop (`steamapps/workshop/content/1379630`) path resolution. |
+| `code/steamshim/launcher/steamshim_parent_linux.c` | Zero-SDK native Linux Steamshim launcher (`dlopen("libsteam_api.so")`). |
+
+---
+
+## 5. Renderer (`code/renderer/` — `5` files)
+
+| File | Includes | Hooks & Changes |
+| :--- | :--- | :--- |
+| `code/renderer/tr_local.h` | `../sofia/renderer/tr_sofia_fbo.h` | Renderer structs/declarations for merged lightmap atlases, static BSP VBO caching, and offscreen FBO state. |
+| `code/renderer/tr_public.h` | — | Exposes `SofiaSyncWaitQueue`, `SofiaSyncGetLastGpuFrameNs`, and `SofiaSyncGetRefreshHz` on `refexport_t`. |
+| `code/renderer/tr_backend.c` | `../sofia/renderer/tr_sofia_vbo.h` | Static VBO draw dispatch (`RB_SofiaVBO_TryDrawFace`) and `R_SofiaFBO_BeginScene` / `R_SofiaFBO_EndSceneAndPresent` around 3D world rendering. |
+| `code/renderer/tr_bsp.c` | `../sofia/renderer/tr_sofia_vbo.h` | Lightmap atlas packing (`r_mergeLightmaps`) and static `SF_FACE` VBO building (`R_SofiaVBO_BuildWorld`, `r_vbo`). |
+| `code/renderer/tr_init.c` | `../sofia/renderer/tr_sofia_vbo.h`, `tr_sofia_sync.h` | Registers `r_vbo`, `r_mergeLightmaps`, `r_sofiaFbo`, `r_hdr`, and `r_sofiaBloom`; initializes and tears down VBOs, FBOs, and `GL_ARB_sync` fences before context destruction on `R_Shutdown` / `vid_restart`. |
+
+---
+
+## 6. Game (`code/game/` — `12` files)
+
+| File | Includes | Hooks & Changes |
+| :--- | :--- | :--- |
+| `code/game/g_local.h` | `../sofia/game/g_sofia_overlay.h`, `g_sofia_stealth.h`, `g_sofia_ai.h` | Shared server-side Sofia declarations. |
+| `code/game/g_main.c` | — | Initializes and ticks `G_SofiaStealth_Tick()` and `G_SofiaAI_Tick()`. |
+| `code/game/g_cmds.c` | — | Receives `sofia_light` client commands (`G_SofiaStealth_SetPlayerLight`). |
+| `code/game/g_combat.c` | — | Snap-turn retaliation and combat awareness hooks (`G_SofiaAI_OnDamaged`). |
+| `code/game/g_weapon.c` | — | Muzzle-flash visibility spike (`G_SofiaStealth_OnPlayerFire`), gunfire acoustic alerts (`G_SofiaStealth_OnGunfire`), and bullet near-miss suppression (`G_SofiaAI_OnBulletTrace`). |
+| `code/game/ai_cast_fight.c` | — | Modulates audible movement radius (`G_SofiaStealth_ScaleAudibleRange`) and suppresses weapon fire while pinned. |
+| `code/game/ai_cast_sight.c` | — | Replaces binary sight lock with gradual suspicion accumulation (`G_SofiaStealth_FilterSight`). |
+| `code/game/ai_cast_think.c` | `../sofia/game/g_sofia_ai.h` | Routes AI dodges, backpedals, bounding, and flanks through `Pmove` (`G_SofiaAI_ApplyMoveInput`). |
+| `code/game/ai_cast_survival.c` | — | Staggers Survival wave spawns (`SURVIVAL_MAX_SPAWNS_PER_FRAME = 2`) to eliminate wave-start frame spikes. |
+| `code/game/ai_cast_script.c` | — | Scripted event hooks for stealth/AI state resets and secret resolution. |
+| `code/game/ai_cast_script_actions.c` | — | Script action hooks for `foundsecret` and objective state tracking. |
+| `code/game/g_script.c` | — | Entity script trigger hooks for multi-hop secret/exit overlay resolution. |
+
+---
+
+## 7. CGame (`code/cgame/` — `8` files)
+
+| File | Includes | Hooks & Changes |
+| :--- | :--- | :--- |
+| `code/cgame/cg_local.h` | `../sofia/cgame/cg_sofia_overlay.h`, `cg_sofia_stealth.h` | Shared client-game Sofia declarations. |
+| `code/cgame/cg_public.h` | — | Declares `CG_R_LIGHTFORPOINT` engine import enum. |
+| `code/cgame/cg_syscalls.c` | — | Implements `trap_R_LightForPoint` syscall wrapper. |
+| `code/cgame/cg_main.c` | — | Registers Sofia `cgame` overlay, stealth HUD, and animation smoothing CVars. |
+| `code/cgame/cg_draw.c` | — | Renders world-space waypoints (`CG_DrawSofiaOverlay`) and the crosshair stealth arc (`CG_DrawSofiaStealthHud`). |
+| `code/cgame/cg_servercmds.c` | — | Parses `sofia_markers` and `sofia_stealth` server commands. |
+| `code/cgame/cg_players.c` | `../sofia/cgame/cg_sofia_anim.h` | Applies smoothstep/smootherstep `backlerp` easing and `75ms` non-firing pose blend floor. |
+| `code/cgame/cg_weapons.c` | `../sofia/cgame/cg_sofia_anim.h` | Applies `SofiaAnim_SmoothBacklerp()` to first-person viewmodel animations. |
+
