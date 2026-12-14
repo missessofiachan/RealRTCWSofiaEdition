@@ -11,14 +11,14 @@
 #include "g_sofia_stealth.h"
 #include "g_sofia_stealth_math.h"
 
-#define SOFIA_STEALTH_TICK_MS       100
-#define SOFIA_LOS_GRACE_MS          250
-#define SOFIA_DEESCALATE_DELAY_MS   30000
-#define SOFIA_MUZZLE_FLASH_MS       1500
-#define SOFIA_GUNFIRE_COOLDOWN_MS   500
-#define SOFIA_MAX_SIGHT_DIST        1500.0f
-#define SOFIA_PROXIMITY_VIS_RADIUS  180.0f
-#define SOFIA_MAX_HUD_INDICATORS    8
+#define SOFIA_STEALTH_TICK_MS 100
+#define SOFIA_LOS_GRACE_MS 250
+#define SOFIA_DEESCALATE_DELAY_MS 30000
+#define SOFIA_MUZZLE_FLASH_MS 1500
+#define SOFIA_GUNFIRE_COOLDOWN_MS 500
+#define SOFIA_MAX_SIGHT_DIST 1500.0f
+#define SOFIA_PROXIMITY_VIS_RADIUS 180.0f
+#define SOFIA_MAX_HUD_INDICATORS 8
 
 typedef struct {
 	float suspicion;
@@ -90,24 +90,24 @@ static qboolean SofiaStealth_IsBossOrSpecial( const gentity_t *ent ) {
 		return qfalse;
 	}
 	switch ( ent->aiCharacter ) {
-		case AICHAR_ZOMBIE:
-		case AICHAR_ZOMBIE_SURV:
-		case AICHAR_ZOMBIE_GHOST:
-		case AICHAR_ZOMBIE_FLAME:
-		case AICHAR_WARZOMBIE:
-		case AICHAR_LOPER:
-		case AICHAR_LOPER_SPECIAL:
-		case AICHAR_PROTOSOLDIER:
-		case AICHAR_SUPERSOLDIER:
-		case AICHAR_SUPERSOLDIER_LAB:
-		case AICHAR_HEINRICH:
-		case AICHAR_HELGA:
-		case AICHAR_DOG:
-		case AICHAR_XSHEPHERD:
-		case AICHAR_FLESH:
-			return qtrue;
-		default:
-			return qfalse;
+	case AICHAR_ZOMBIE:
+	case AICHAR_ZOMBIE_SURV:
+	case AICHAR_ZOMBIE_GHOST:
+	case AICHAR_ZOMBIE_FLAME:
+	case AICHAR_WARZOMBIE:
+	case AICHAR_LOPER:
+	case AICHAR_LOPER_SPECIAL:
+	case AICHAR_PROTOSOLDIER:
+	case AICHAR_SUPERSOLDIER:
+	case AICHAR_SUPERSOLDIER_LAB:
+	case AICHAR_HEINRICH:
+	case AICHAR_HELGA:
+	case AICHAR_DOG:
+	case AICHAR_XSHEPHERD:
+	case AICHAR_FLESH:
+		return qtrue;
+	default:
+		return qfalse;
 	}
 }
 
@@ -124,27 +124,27 @@ static qboolean SofiaStealth_IsActionAllowed( int entNum ) {
 
 static qboolean SofiaStealth_IsSilencedWeapon( int weapon ) {
 	switch ( weapon ) {
-		case WP_SILENCER:
-		case WP_STEN:
-		case WP_SNOOPERSCOPE:
-		case WP_KNIFE:
-			return qtrue;
-		default:
-			return qfalse;
+	case WP_SILENCER:
+	case WP_STEN:
+	case WP_SNOOPERSCOPE:
+	case WP_KNIFE:
+		return qtrue;
+	default:
+		return qfalse;
 	}
 }
 
 static qboolean SofiaStealth_IsHeavyWeapon( int weapon ) {
 	switch ( weapon ) {
-		case WP_MAUSER:
-		case WP_SNIPERRIFLE:
-		case WP_VENOM:
-		case WP_FG42:
-		case WP_MP44:
-		case WP_PANZERFAUST:
-			return qtrue;
-		default:
-			return qfalse;
+	case WP_MAUSER:
+	case WP_SNIPERRIFLE:
+	case WP_VENOM:
+	case WP_FG42:
+	case WP_MP44:
+	case WP_PANZERFAUST:
+		return qtrue;
+	default:
+		return qfalse;
 	}
 }
 
@@ -396,9 +396,9 @@ float G_SofiaStealth_ScaleAudibleRange( int srcnum, vec3_t pos, float range ) {
 			isWood = 1;
 		} else if ( tr.surfaceFlags & ( SURF_GRASS | SURF_CARPET
 #ifdef SURF_SNOW
-		                                | SURF_SNOW
+										| SURF_SNOW
 #endif
-		                                ) ) {
+										) ) {
 			isSoft = 1;
 		}
 	}
@@ -457,7 +457,7 @@ void G_SofiaStealth_Tick( void ) {
 			}
 			/* Check 30s de-escalation even after suspicion has already decayed to 0.0 */
 			if ( st->needsDeescalate && st->lastSeenTime > 0 &&
-			     SofiaStealth_ShouldDeescalate( st->suspicion, level.time - st->lastSeenTime, SOFIA_DEESCALATE_DELAY_MS ) ) {
+				 SofiaStealth_ShouldDeescalate( st->suspicion, level.time - st->lastSeenTime, SOFIA_DEESCALATE_DELAY_MS ) ) {
 				st->suspicion = 0.0f;
 				st->needsDeescalate = qfalse;
 				AICast_SofiaDeescalate( i );

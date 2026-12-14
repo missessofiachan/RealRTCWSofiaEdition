@@ -57,14 +57,14 @@ float S_SofiaOcc_GetCurrentGainHF( int srcIndex );
 void S_SofiaOcc_SetDirectGainHF( int srcIndex, ALuint alSource, float gainHF );
 
 float S_SofiaOcc_OnSourceStart( int srcIndex, ALuint alSource,
-                                const vec3_t listenerPos, const vec3_t sourcePos,
-                                int sourceEntNum, int listenerEntNum,
-                                qboolean isExempt, int inWater, int nowMs );
+								const vec3_t listenerPos, const vec3_t sourcePos,
+								int sourceEntNum, int listenerEntNum,
+								qboolean isExempt, int inWater, int nowMs );
 
 float S_SofiaOcc_UpdateSource( int srcIndex, ALuint alSource,
-                               const vec3_t listenerPos, const vec3_t sourcePos,
-                               int sourceEntNum, int listenerEntNum,
-                               qboolean isExempt, int inWater,
-                               int nowMs, float dt );
+							   const vec3_t listenerPos, const vec3_t sourcePos,
+							   int sourceEntNum, int listenerEntNum,
+							   qboolean isExempt, int inWater,
+							   int nowMs, float dt );
 
 #endif /* SND_SOFIA_OCCLUSION_H */

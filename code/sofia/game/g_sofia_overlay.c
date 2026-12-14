@@ -2,25 +2,25 @@
 #include "g_survival.h"
 #include "g_sofia_overlay.h"
 
-#define MAX_SOFIA_SECRETS         64
-#define MAX_SOFIA_TRIG_NAMES      96
-#define MAX_SOFIA_CANDIDATES      128
-#define MAX_SOFIA_SEND_MARKERS    32
-#define SOFIA_MAX_SUPPLY_MARKERS  3
-#define SOFIA_OVERLAY_TICK_MS     500
-#define SOFIA_OVERLAY_FAST_TICK   200
-#define SOFIA_MARKER_RESYNC_MS    3000
-#define SOFIA_MARKER_BUF_SIZE     960
-#define SOFIA_ENTRY_HIDE_DIST_SQ  ( 192.0f * 192.0f )
+#define MAX_SOFIA_SECRETS 64
+#define MAX_SOFIA_TRIG_NAMES 96
+#define MAX_SOFIA_CANDIDATES 128
+#define MAX_SOFIA_SEND_MARKERS 32
+#define SOFIA_MAX_SUPPLY_MARKERS 3
+#define SOFIA_OVERLAY_TICK_MS 500
+#define SOFIA_OVERLAY_FAST_TICK 200
+#define SOFIA_MARKER_RESYNC_MS 3000
+#define SOFIA_MARKER_BUF_SIZE 960
+#define SOFIA_ENTRY_HIDE_DIST_SQ ( 192.0f * 192.0f )
 
 typedef enum {
 	SOFIA_PRIO_OBJECTIVE = 0,
-	SOFIA_PRIO_COMBAT    = 1, /* Active bosses & Survival wave stragglers */
-	SOFIA_PRIO_EXIT      = 2,
-	SOFIA_PRIO_SUPPLY    = 3, /* Low-HP emergency medkits (capped to 3 nearest) */
-	SOFIA_PRIO_ENTRY     = 4,
-	SOFIA_PRIO_SECRET    = 5,
-	SOFIA_PRIO_TREASURE  = 6
+	SOFIA_PRIO_COMBAT = 1, /* Active bosses & Survival wave stragglers */
+	SOFIA_PRIO_EXIT = 2,
+	SOFIA_PRIO_SUPPLY = 3, /* Low-HP emergency medkits (capped to 3 nearest) */
+	SOFIA_PRIO_ENTRY = 4,
+	SOFIA_PRIO_SECRET = 5,
+	SOFIA_PRIO_TREASURE = 6
 } sofiaMarkerPrio_t;
 
 typedef struct {
@@ -226,8 +226,8 @@ static float SofiaOverlay_DistSq( const vec3_t a, const vec3_t b ) {
 
 static qboolean SofiaOverlay_GetEntityPos( const gentity_t *ent, vec3_t out ) {
 	if ( ent->r.absmin[0] != 0.0f || ent->r.absmax[0] != 0.0f ||
-	     ent->r.absmin[1] != 0.0f || ent->r.absmax[1] != 0.0f ||
-	     ent->r.absmin[2] != 0.0f || ent->r.absmax[2] != 0.0f ) {
+		 ent->r.absmin[1] != 0.0f || ent->r.absmax[1] != 0.0f ||
+		 ent->r.absmin[2] != 0.0f || ent->r.absmax[2] != 0.0f ) {
 		VectorAdd( ent->r.absmin, ent->r.absmax, out );
 		VectorScale( out, 0.5f, out );
 		return qtrue;
@@ -244,14 +244,14 @@ static qboolean SofiaOverlay_IsLogicOnlyClass( const char *classname ) {
 		return qfalse;
 	}
 	if ( !Q_stricmp( classname, "target_script_trigger" ) ||
-	     !Q_stricmp( classname, "target_relay" ) ||
-	     !Q_stricmp( classname, "target_delay" ) ||
-	     !Q_stricmp( classname, "target_speaker" ) ||
-	     !Q_stricmp( classname, "target_print" ) ||
-	     !Q_stricmp( classname, "target_kill" ) ||
-	     !Q_stricmp( classname, "info_null" ) ||
-	     !Q_stricmp( classname, "info_notnull" ) ||
-	     !Q_stricmp( classname, "ai_marker" ) ) {
+		 !Q_stricmp( classname, "target_relay" ) ||
+		 !Q_stricmp( classname, "target_delay" ) ||
+		 !Q_stricmp( classname, "target_speaker" ) ||
+		 !Q_stricmp( classname, "target_print" ) ||
+		 !Q_stricmp( classname, "target_kill" ) ||
+		 !Q_stricmp( classname, "info_null" ) ||
+		 !Q_stricmp( classname, "info_notnull" ) ||
+		 !Q_stricmp( classname, "ai_marker" ) ) {
 		return qtrue;
 	}
 	return qfalse;
@@ -262,7 +262,9 @@ static qboolean SofiaOverlay_IsRelayClass( const char *classname ) {
 		return qfalse;
 	}
 	return ( !Q_stricmp( classname, "target_relay" ) ||
-	         !Q_stricmp( classname, "target_delay" ) ) ? qtrue : qfalse;
+			 !Q_stricmp( classname, "target_delay" ) )
+			   ? qtrue
+			   : qfalse;
 }
 
 static qboolean SofiaOverlay_NameInList( const char **list, int count, const char *name ) {
@@ -304,7 +306,7 @@ static const char *SofiaOverlay_FindObjTarget( const char **names, const char **
 }
 
 static qboolean SofiaOverlay_AddUniqueObjName( const char **names, const char **targets, int *count,
-                                               int maxCount, const char *name, const char *target ) {
+											   int maxCount, const char *name, const char *target ) {
 	if ( !name || !name[0] || !target || !target[0] || *count >= maxCount ) {
 		return qfalse;
 	}
@@ -319,12 +321,17 @@ static qboolean SofiaOverlay_AddUniqueObjName( const char **names, const char **
 
 static const char *SofiaOverlay_GetBossLabel( int aiCharacter ) {
 	switch ( aiCharacter ) {
-		case AICHAR_HEINRICH:        return "HEINRICH";
-		case AICHAR_HELGA:           return "HELGA";
-		case AICHAR_SUPERSOLDIER:
-		case AICHAR_SUPERSOLDIER_LAB: return "SUPER~SOLDIER";
-		case AICHAR_PROTOSOLDIER:    return "PROTO~SOLDIER";
-		default:                     return NULL;
+	case AICHAR_HEINRICH:
+		return "HEINRICH";
+	case AICHAR_HELGA:
+		return "HELGA";
+	case AICHAR_SUPERSOLDIER:
+	case AICHAR_SUPERSOLDIER_LAB:
+		return "SUPER~SOLDIER";
+	case AICHAR_PROTOSOLDIER:
+		return "PROTO~SOLDIER";
+	default:
+		return NULL;
 	}
 }
 
@@ -387,7 +394,7 @@ static void G_SanitizeMarkerLabel( const char *src, char *dst, size_t dstsz, qbo
 }
 
 static void SofiaOverlay_AddMarker( sofiaMarker_t *list, int *count, char type, int priority,
-                                    const vec3_t pos, const vec3_t plOrigin, const char *label ) {
+									const vec3_t pos, const vec3_t plOrigin, const char *label ) {
 	int i;
 	float dedupSq;
 	float distSq;
@@ -397,12 +404,24 @@ static void SofiaOverlay_AddMarker( sofiaMarker_t *list, int *count, char type, 
 	}
 
 	switch ( priority ) {
-		case SOFIA_PRIO_ENTRY:    dedupSq = 128.0f * 128.0f; break;
-		case SOFIA_PRIO_OBJECTIVE: dedupSq = 96.0f * 96.0f;  break;
-		case SOFIA_PRIO_COMBAT:   dedupSq = 24.0f * 24.0f;   break;
-		case SOFIA_PRIO_SUPPLY:   dedupSq = 48.0f * 48.0f;   break;
-		case SOFIA_PRIO_TREASURE: dedupSq = 16.0f * 16.0f;   break;
-		default:                  dedupSq = 64.0f * 64.0f;   break;
+	case SOFIA_PRIO_ENTRY:
+		dedupSq = 128.0f * 128.0f;
+		break;
+	case SOFIA_PRIO_OBJECTIVE:
+		dedupSq = 96.0f * 96.0f;
+		break;
+	case SOFIA_PRIO_COMBAT:
+		dedupSq = 24.0f * 24.0f;
+		break;
+	case SOFIA_PRIO_SUPPLY:
+		dedupSq = 48.0f * 48.0f;
+		break;
+	case SOFIA_PRIO_TREASURE:
+		dedupSq = 16.0f * 16.0f;
+		break;
+	default:
+		dedupSq = 64.0f * 64.0f;
+		break;
 	}
 
 	/* Collapse duplicate triggers/brushes belonging to the same landmark */
@@ -437,8 +456,8 @@ static void SofiaOverlay_SortMarkers( sofiaMarker_t *list, int count ) {
 		sofiaMarker_t key = list[i];
 		j = i - 1;
 		while ( j >= 0 &&
-		        ( list[j].priority > key.priority ||
-		          ( list[j].priority == key.priority && list[j].distSq > key.distSq ) ) ) {
+				( list[j].priority > key.priority ||
+				  ( list[j].priority == key.priority && list[j].distSq > key.distSq ) ) ) {
 			list[j + 1] = list[j];
 			j--;
 		}
@@ -496,7 +515,9 @@ void G_SendSofiaMarkers( void ) {
 	isSurvival = ( g_gametype.integer == GT_SURVIVAL ) ? qtrue : qfalse;
 	allSecretsFound = ( level.numSecrets > 0 && pl->inuse && pl->numSecretsFound >= level.numSecrets ) ? qtrue : qfalse;
 	needMedkits = ( g_sofiaOverlayLowHp.integer > 0 && pl->inuse && pl->health > 0 &&
-	                pl->health <= g_sofiaOverlayLowHp.integer ) ? qtrue : qfalse;
+					pl->health <= g_sofiaOverlayLowHp.integer )
+					  ? qtrue
+					  : qfalse;
 	if ( g_sofiaOverlayMaxDist.integer > 0 ) {
 		float d = (float)g_sofiaOverlayMaxDist.integer;
 		maxDistSq = d * d;
@@ -512,7 +533,7 @@ void G_SendSofiaMarkers( void ) {
 			liveHostiles++;
 		}
 		if ( ent->classname && !Q_stricmp( ent->classname, "target_script_trigger" ) &&
-		     ent->target && ent->targetname && ent->targetname[0] ) {
+			 ent->target && ent->targetname && ent->targetname[0] ) {
 			if ( !allSecretsFound && G_IsUnfoundSecretName( ent->target ) ) {
 				SofiaOverlay_AddUniqueName( trigNames, &numTrigNames, MAX_SOFIA_TRIG_NAMES, ent->targetname );
 			}
@@ -521,7 +542,7 @@ void G_SendSofiaMarkers( void ) {
 			}
 			if ( G_IsActiveObjectiveName( ent->target ) ) {
 				SofiaOverlay_AddUniqueObjName( objTrigNames, objTrigTarget, &numObjTrigNames,
-				                               MAX_SOFIA_TRIG_NAMES, ent->targetname, ent->target );
+											   MAX_SOFIA_TRIG_NAMES, ent->targetname, ent->target );
 			}
 		}
 	}
@@ -539,14 +560,14 @@ void G_SendSofiaMarkers( void ) {
 				continue;
 			}
 			if ( !allSecretsFound &&
-			     ( SofiaOverlay_NameInList( trigNames, numTrigNames, ent->target ) ||
-			       G_IsUnfoundSecretName( ent->target ) ) ) {
+				 ( SofiaOverlay_NameInList( trigNames, numTrigNames, ent->target ) ||
+				   G_IsUnfoundSecretName( ent->target ) ) ) {
 				if ( SofiaOverlay_AddUniqueName( trigNames, &numTrigNames, MAX_SOFIA_TRIG_NAMES, ent->targetname ) ) {
 					added = qtrue;
 				}
 			}
 			if ( SofiaOverlay_NameInList( exitTrigNames, numExitTrigNames, ent->target ) ||
-			     G_IsExitName( ent->target ) ) {
+				 G_IsExitName( ent->target ) ) {
 				if ( SofiaOverlay_AddUniqueName( exitTrigNames, &numExitTrigNames, MAX_SOFIA_TRIG_NAMES, ent->targetname ) ) {
 					added = qtrue;
 				}
@@ -557,7 +578,7 @@ void G_SendSofiaMarkers( void ) {
 			}
 			if ( objTarget ) {
 				if ( SofiaOverlay_AddUniqueObjName( objTrigNames, objTrigTarget, &numObjTrigNames,
-				                                    MAX_SOFIA_TRIG_NAMES, ent->targetname, objTarget ) ) {
+													MAX_SOFIA_TRIG_NAMES, ent->targetname, objTarget ) ) {
 					added = qtrue;
 				}
 			}
@@ -568,7 +589,9 @@ void G_SendSofiaMarkers( void ) {
 	}
 
 	trackStragglers = ( isSurvival && g_sofiaOverlaySurvTrack.integer > 0 &&
-	                    liveHostiles > 0 && liveHostiles <= g_sofiaOverlaySurvTrack.integer ) ? qtrue : qfalse;
+						liveHostiles > 0 && liveHostiles <= g_sofiaOverlaySurvTrack.integer )
+						  ? qtrue
+						  : qfalse;
 
 	/* Pass 2: Scan ALL active entities so remTreas is exact and high-priority markers are never starved */
 	for ( i = 0; i < level.num_entities; i++ ) {
@@ -601,8 +624,8 @@ void G_SendSofiaMarkers( void ) {
 
 		/* Treasure pickups (always count remTreas even if filtered by maxDist) */
 		if ( ent->item && ent->item->giType == IT_TREASURE &&
-		     !( ent->s.eFlags & EF_NODRAW ) && !( ent->r.svFlags & SVF_NOCLIENT ) &&
-		     ent->s.eType == ET_ITEM ) {
+			 !( ent->s.eFlags & EF_NODRAW ) && !( ent->r.svFlags & SVF_NOCLIENT ) &&
+			 ent->s.eType == ET_ITEM ) {
 			remTreas++;
 			VectorCopy( ent->r.currentOrigin, pos );
 			pos[2] += 12.0f;
@@ -614,21 +637,21 @@ void G_SendSofiaMarkers( void ) {
 
 		/* Emergency low-HP medkit callouts */
 		if ( needMedkits && ent->item && ent->item->giType == IT_HEALTH &&
-		     !( ent->s.eFlags & EF_NODRAW ) && !( ent->r.svFlags & SVF_NOCLIENT ) &&
-		     ent->r.contents != 0 && ent->s.eType == ET_ITEM ) {
+			 !( ent->s.eFlags & EF_NODRAW ) && !( ent->r.svFlags & SVF_NOCLIENT ) &&
+			 ent->r.contents != 0 && ent->s.eType == ET_ITEM ) {
 			char lbl[32];
 			VectorCopy( ent->r.currentOrigin, pos );
 			pos[2] += 12.0f;
 			G_SanitizeMarkerLabel( ent->item->pickup_name ? ent->item->pickup_name : "MEDKIT",
-			                       lbl, sizeof( lbl ), qfalse );
+								   lbl, sizeof( lbl ), qfalse );
 			SofiaOverlay_AddMarker( markers, &numMarkers, 'O', SOFIA_PRIO_SUPPLY, pos, plOrigin, lbl );
 			continue;
 		}
 
 		/* Key & clipboard objective pickups */
 		if ( ent->item && ( ent->item->giType == IT_KEY || ent->item->giType == IT_CLIPBOARD ) &&
-		     !( ent->s.eFlags & EF_NODRAW ) && !( ent->r.svFlags & SVF_NOCLIENT ) &&
-		     ent->r.contents != 0 && ent->s.eType == ET_ITEM ) {
+			 !( ent->s.eFlags & EF_NODRAW ) && !( ent->r.svFlags & SVF_NOCLIENT ) &&
+			 ent->r.contents != 0 && ent->s.eType == ET_ITEM ) {
 			char lbl[32];
 			VectorCopy( ent->r.currentOrigin, pos );
 			pos[2] += 12.0f;
@@ -641,8 +664,8 @@ void G_SendSofiaMarkers( void ) {
 		if ( ent->classname && !Q_stricmp( ent->classname, "trigger_objective_info" ) ) {
 			char lbl[32];
 			if ( ( ent->scriptName && G_IsDoneObjectiveName( ent->scriptName ) ) ||
-			     ( ent->targetname && G_IsDoneObjectiveName( ent->targetname ) ) ||
-			     ( ent->target && G_IsDoneObjectiveName( ent->target ) ) ) {
+				 ( ent->targetname && G_IsDoneObjectiveName( ent->targetname ) ) ||
+				 ( ent->target && G_IsDoneObjectiveName( ent->target ) ) ) {
 				continue;
 			}
 			if ( SofiaOverlay_GetEntityPos( ent, pos ) ) {
@@ -656,29 +679,29 @@ void G_SendSofiaMarkers( void ) {
 		if ( ent->classname && !Q_stricmp( ent->classname, "info_player_start" ) ) {
 			if ( SofiaOverlay_DistSq( ent->r.currentOrigin, plOrigin ) >= SOFIA_ENTRY_HIDE_DIST_SQ ) {
 				SofiaOverlay_AddMarker( markers, &numMarkers, 'N', SOFIA_PRIO_ENTRY,
-				                        ent->r.currentOrigin, plOrigin, NULL );
+										ent->r.currentOrigin, plOrigin, NULL );
 			}
 			continue;
 		}
 
 		/* Skip already-broken func_explosive walls/objects */
 		if ( ent->classname && !Q_stricmp( ent->classname, "func_explosive" ) &&
-		     ( ent->health <= 0 || ( ent->s.eFlags & EF_NODRAW ) ) ) {
+			 ( ent->health <= 0 || ( ent->s.eFlags & EF_NODRAW ) ) ) {
 			continue;
 		}
 
 		/* Level exits */
 		if ( ent->classname &&
-		     ( !Q_stricmp( ent->classname, "trigger_changelevel" ) ||
-		       !Q_stricmp( ent->classname, "target_changelevel" ) ) ) {
+			 ( !Q_stricmp( ent->classname, "trigger_changelevel" ) ||
+			   !Q_stricmp( ent->classname, "target_changelevel" ) ) ) {
 			isExit = qtrue;
 		} else if ( !SofiaOverlay_IsLogicOnlyClass( ent->classname ) ) {
 			if ( ent->target && SofiaOverlay_NameInList( exitTrigNames, numExitTrigNames, ent->target ) ) {
 				isExit = qtrue;
 			}
 			if ( !isExit && ( ( ent->scriptName && G_IsExitName( ent->scriptName ) ) ||
-			                  ( ent->target && G_IsExitName( ent->target ) ) ||
-			                  ( ent->targetname && G_IsExitName( ent->targetname ) ) ) ) {
+							  ( ent->target && G_IsExitName( ent->target ) ) ||
+							  ( ent->targetname && G_IsExitName( ent->targetname ) ) ) ) {
 				isExit = qtrue;
 			}
 		}
@@ -728,8 +751,8 @@ void G_SendSofiaMarkers( void ) {
 				isSecret = qtrue;
 			}
 			if ( !isSecret && ( ( ent->scriptName && G_IsUnfoundSecretName( ent->scriptName ) ) ||
-			                    ( ent->target && G_IsUnfoundSecretName( ent->target ) ) ||
-			                    ( ent->targetname && G_IsUnfoundSecretName( ent->targetname ) ) ) ) {
+								( ent->target && G_IsUnfoundSecretName( ent->target ) ) ||
+								( ent->targetname && G_IsUnfoundSecretName( ent->targetname ) ) ) ) {
 				isSecret = qtrue;
 			}
 			if ( isSecret && SofiaOverlay_GetEntityPos( ent, pos ) ) {
@@ -764,7 +787,7 @@ void G_SendSofiaMarkers( void ) {
 
 		if ( markers[i].type == 'O' ) {
 			Com_sprintf( entry, sizeof( entry ), "O,%i,%i,%i,%s", px, py, pz,
-			             markers[i].label[0] ? markers[i].label : "OBJECTIVE" );
+						 markers[i].label[0] ? markers[i].label : "OBJECTIVE" );
 		} else {
 			Com_sprintf( entry, sizeof( entry ), "%c,%i,%i,%i", markers[i].type, px, py, pz );
 		}
@@ -783,7 +806,7 @@ void G_SendSofiaMarkers( void ) {
 	}
 
 	if ( g_markerForceSync || strcmp( buf, g_lastMarkerBuf ) != 0 ||
-	     ( level.time - g_lastMarkerSendTime ) >= SOFIA_MARKER_RESYNC_MS ) {
+		 ( level.time - g_lastMarkerSendTime ) >= SOFIA_MARKER_RESYNC_MS ) {
 		Q_strncpyz( g_lastMarkerBuf, buf, sizeof( g_lastMarkerBuf ) );
 		g_lastMarkerSendTime = level.time;
 		g_markerForceSync = qfalse;
@@ -820,7 +843,7 @@ void G_SendSofiaMarkers( void ) {
 		}
 
 		Com_sprintf( rpcBuf, sizeof( rpcBuf ), "%s|%d|%s|%d|%d|%d|%d|%d|%d|%d|%d",
-			map, hp, weap, secF, level.numSecrets, treasF, level.numTreasure, isSurv, wave, kills, score );
+					 map, hp, weap, secF, level.numSecrets, treasF, level.numTreasure, isSurv, wave, kills, score );
 		if ( strcmp( rpcBuf, g_lastRpcState ) != 0 ) {
 			Q_strncpyz( g_lastRpcState, rpcBuf, sizeof( g_lastRpcState ) );
 			trap_Cvar_Set( "cl_sofiaRpcState", rpcBuf );

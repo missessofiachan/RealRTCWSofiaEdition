@@ -8,37 +8,37 @@
 #define GL_SYNC_GPU_COMMANDS_COMPLETE 0x9117
 #endif
 #ifndef GL_SYNC_FLUSH_COMMANDS_BIT
-#define GL_SYNC_FLUSH_COMMANDS_BIT    0x00000001
+#define GL_SYNC_FLUSH_COMMANDS_BIT 0x00000001
 #endif
 #ifndef GL_ALREADY_SIGNALED
-#define GL_ALREADY_SIGNALED           0x911A
+#define GL_ALREADY_SIGNALED 0x911A
 #endif
 #ifndef GL_TIMEOUT_EXPIRED
-#define GL_TIMEOUT_EXPIRED            0x911B
+#define GL_TIMEOUT_EXPIRED 0x911B
 #endif
 #ifndef GL_CONDITION_SATISFIED
-#define GL_CONDITION_SATISFIED        0x911C
+#define GL_CONDITION_SATISFIED 0x911C
 #endif
 
 typedef struct __GLsync *sofiaGLsync_t;
 typedef sofiaGLsync_t ( *pfnGlFenceSync_t )( unsigned int condition, unsigned int flags );
-typedef unsigned int  ( *pfnGlClientWaitSync_t )( sofiaGLsync_t sync, unsigned int flags, uint64_t timeout );
-typedef void          ( *pfnGlDeleteSync_t )( sofiaGLsync_t sync );
+typedef unsigned int ( *pfnGlClientWaitSync_t )( sofiaGLsync_t sync, unsigned int flags, uint64_t timeout );
+typedef void ( *pfnGlDeleteSync_t )( sofiaGLsync_t sync );
 
-#define SOFIA_SYNC_RING_SIZE  4
+#define SOFIA_SYNC_RING_SIZE 4
 #define SOFIA_SYNC_TIMEOUT_NS 100000000ULL /* 100 ms deadlock safety ceiling */
 
-static pfnGlFenceSync_t      s_glFenceSync = NULL;
+static pfnGlFenceSync_t s_glFenceSync = NULL;
 static pfnGlClientWaitSync_t s_glClientWaitSync = NULL;
-static pfnGlDeleteSync_t     s_glDeleteSync = NULL;
+static pfnGlDeleteSync_t s_glDeleteSync = NULL;
 
 static sofiaGLsync_t s_fences[SOFIA_SYNC_RING_SIZE];
-static int           s_head = 0; /* oldest pending fence */
-static int           s_tail = 0; /* next insert slot */
-static int           s_count = 0;
-static int64_t       s_prevCompleteNs = 0;
-static int64_t       s_lastGpuFrameNs = 0;
-static double        s_refreshHz = 0.0;
+static int s_head = 0; /* oldest pending fence */
+static int s_tail = 0; /* next insert slot */
+static int s_count = 0;
+static int64_t s_prevCompleteNs = 0;
+static int64_t s_lastGpuFrameNs = 0;
+static double s_refreshHz = 0.0;
 
 static int64_t R_SofiaSync_NowNs( void ) {
 	struct timespec ts;
@@ -55,9 +55,9 @@ void R_SofiaSync_Init( void ) {
 	s_prevCompleteNs = 0;
 	s_lastGpuFrameNs = 0;
 
-	s_glFenceSync      = (pfnGlFenceSync_t)SDL_GL_GetProcAddress( "glFenceSync" );
+	s_glFenceSync = (pfnGlFenceSync_t)SDL_GL_GetProcAddress( "glFenceSync" );
 	s_glClientWaitSync = (pfnGlClientWaitSync_t)SDL_GL_GetProcAddress( "glClientWaitSync" );
-	s_glDeleteSync     = (pfnGlDeleteSync_t)SDL_GL_GetProcAddress( "glDeleteSync" );
+	s_glDeleteSync = (pfnGlDeleteSync_t)SDL_GL_GetProcAddress( "glDeleteSync" );
 }
 
 void R_SofiaSync_Shutdown( void ) {

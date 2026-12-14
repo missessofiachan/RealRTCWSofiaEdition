@@ -1,8 +1,8 @@
 #include "client.h"
 #include "cl_sofia_subtick.h"
 
-#define SOFIA_SUBTICK_MIN_FLUSH_MS  4
-#define SOFIA_SUBTICK_MAX_AGE_MS    50
+#define SOFIA_SUBTICK_MIN_FLUSH_MS 4
+#define SOFIA_SUBTICK_MAX_AGE_MS 50
 
 #ifndef WBUTTON_ATTACK2
 #define WBUTTON_ATTACK2 1
@@ -10,7 +10,7 @@
 #ifndef WBUTTON_ZOOM
 #define WBUTTON_ZOOM 2
 #endif
-#define SOFIA_SUBTICK_WBUTTON_MASK  ( WBUTTON_ATTACK2 | WBUTTON_ZOOM )
+#define SOFIA_SUBTICK_WBUTTON_MASK ( WBUTTON_ATTACK2 | WBUTTON_ZOOM )
 
 static cvar_t *cl_subtickAim = NULL;
 static qboolean cl_subtickFlushPending = qfalse;
@@ -95,7 +95,7 @@ qboolean CL_SofiaSubtickShouldFlushPacket( void ) {
 	/* Clear if a normal packet already carried this command or the edge aged out */
 	age = cls.realtime - cl_subtickPendingTime;
 	if ( clc.netchan.outgoingSequence != cl_subtickPendingSeq ||
-	     age < 0 || age > SOFIA_SUBTICK_MAX_AGE_MS ) {
+		 age < 0 || age > SOFIA_SUBTICK_MAX_AGE_MS ) {
 		cl_subtickFlushPending = qfalse;
 		return qfalse;
 	}

@@ -168,10 +168,22 @@ static inline void SofiaAI_SurvivalSearchOffset( int entNum, int timeMs, float *
 	unsigned phase = ( (unsigned)( timeMs > 0 ? timeMs / 6000 : 0 ) + (unsigned)entNum ) & 3u;
 	float x = 0.0f, y = 0.0f;
 	switch ( phase ) {
-		case 0:  x =  180.0f; y =  120.0f; break;
-		case 1:  x = -180.0f; y =  120.0f; break;
-		case 2:  x = -220.0f; y = -140.0f; break;
-		default: x =  220.0f; y = -140.0f; break;
+	case 0:
+		x = 180.0f;
+		y = 120.0f;
+		break;
+	case 1:
+		x = -180.0f;
+		y = 120.0f;
+		break;
+	case 2:
+		x = -220.0f;
+		y = -140.0f;
+		break;
+	default:
+		x = 220.0f;
+		y = -140.0f;
+		break;
 	}
 	if ( outX ) *outX = x;
 	if ( outY ) *outY = y;

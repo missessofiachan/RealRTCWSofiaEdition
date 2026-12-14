@@ -4,19 +4,19 @@
 #include <math.h>
 #include <stdint.h>
 
-#define SOFIA_LAT_NS_PER_US       1000LL
-#define SOFIA_LAT_NS_PER_MS       1000000LL
-#define SOFIA_LAT_NS_PER_SEC      1000000000LL
-#define SOFIA_LAT_MAX_SLEEP_NS    ( 50LL * SOFIA_LAT_NS_PER_MS )
-#define SOFIA_LAT_SPIN_TAIL_NS    ( 1200LL * SOFIA_LAT_NS_PER_US ) /* 1.2 ms spin tail */
+#define SOFIA_LAT_NS_PER_US 1000LL
+#define SOFIA_LAT_NS_PER_MS 1000000LL
+#define SOFIA_LAT_NS_PER_SEC 1000000000LL
+#define SOFIA_LAT_MAX_SLEEP_NS ( 50LL * SOFIA_LAT_NS_PER_MS )
+#define SOFIA_LAT_SPIN_TAIL_NS ( 1200LL * SOFIA_LAT_NS_PER_US ) /* 1.2 ms spin tail */
 
 typedef struct {
-	int64_t cpuWorkEstNs;     /* Smoothed InputPoll -> PostSwap CPU work */
-	int64_t gpuFrameEstNs;    /* Smoothed GPU frame interval from fence completion */
+	int64_t cpuWorkEstNs;	  /* Smoothed InputPoll -> PostSwap CPU work */
+	int64_t gpuFrameEstNs;	  /* Smoothed GPU frame interval from fence completion */
 	int64_t lastSleepNs;
 	int64_t lastFenceWaitNs;
 	int64_t lastInputToSwapNs;
-	int     initialized;
+	int initialized;
 } sofiaLatencyTracker_t;
 
 static inline int64_t SofiaLatency_ClampI64( int64_t v, int64_t lo, int64_t hi ) {
@@ -34,7 +34,7 @@ static inline double SofiaLatency_ClampF64( double v, double lo, double hi ) {
 
 /* Asymmetric envelope tracker: fast rise on load spikes, slow decay when load drops */
 static inline int64_t SofiaLatency_UpdateEstimateNs( int64_t prevEstNs, int64_t sampleNs,
-                                                   int initialized ) {
+													 int initialized ) {
 	double alpha;
 	double nextVal;
 
@@ -88,8 +88,7 @@ static inline int64_t SofiaLatency_ComputeJitSleepNs(
 	int64_t cpuEstNs,
 	int64_t gpuEstNs,
 	int64_t marginNs,
-	int     mode )
-{
+	int mode ) {
 	int64_t effectivePeriodNs;
 	int64_t leadNs;
 	int64_t idealWakeNs;
@@ -109,7 +108,7 @@ static inline int64_t SofiaLatency_ComputeJitSleepNs(
 
 	if ( cpuEstNs < 0 ) cpuEstNs = 0;
 	marginNs = SofiaLatency_ClampI64( marginNs, 100LL * SOFIA_LAT_NS_PER_US,
-	                                  4000LL * SOFIA_LAT_NS_PER_US );
+									  4000LL * SOFIA_LAT_NS_PER_US );
 
 	/* Mode 2 (Ultra): tighter margin by 35% for minimum possible latency */
 	if ( mode >= 2 ) {

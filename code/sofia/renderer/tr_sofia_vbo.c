@@ -23,10 +23,10 @@ static GLuint vboIdxId = 0;
 static sofiaVboSurf_t *vboSurfs = NULL;
 static int vboNumSurfs = 0;
 
-static void ( APIENTRY *pglBindBuffer )( GLenum target, GLuint buffer ) = NULL;
-static void ( APIENTRY *pglDeleteBuffers )( GLsizei n, const GLuint *buffers ) = NULL;
-static void ( APIENTRY *pglGenBuffers )( GLsizei n, GLuint *buffers ) = NULL;
-static void ( APIENTRY *pglBufferData )( GLenum target, GLsizeiptr size, const void *data, GLenum usage ) = NULL;
+static void( APIENTRY *pglBindBuffer )( GLenum target, GLuint buffer ) = NULL;
+static void( APIENTRY *pglDeleteBuffers )( GLsizei n, const GLuint *buffers ) = NULL;
+static void( APIENTRY *pglGenBuffers )( GLsizei n, GLuint *buffers ) = NULL;
+static void( APIENTRY *pglBufferData )( GLenum target, GLsizeiptr size, const void *data, GLenum usage ) = NULL;
 static qboolean vboProcsLoaded = qfalse;
 
 static void R_SofiaVBO_LoadProcs( void ) {
@@ -34,10 +34,10 @@ static void R_SofiaVBO_LoadProcs( void ) {
 		return;
 	}
 	vboProcsLoaded = qtrue;
-	pglBindBuffer = (void ( APIENTRY * )( GLenum, GLuint ))SDL_GL_GetProcAddress( "glBindBuffer" );
-	pglDeleteBuffers = (void ( APIENTRY * )( GLsizei, const GLuint * ))SDL_GL_GetProcAddress( "glDeleteBuffers" );
-	pglGenBuffers = (void ( APIENTRY * )( GLsizei, GLuint * ))SDL_GL_GetProcAddress( "glGenBuffers" );
-	pglBufferData = (void ( APIENTRY * )( GLenum, GLsizeiptr, const void *, GLenum ))SDL_GL_GetProcAddress( "glBufferData" );
+	pglBindBuffer = (void( APIENTRY * )( GLenum, GLuint ))SDL_GL_GetProcAddress( "glBindBuffer" );
+	pglDeleteBuffers = (void( APIENTRY * )( GLsizei, const GLuint * ))SDL_GL_GetProcAddress( "glDeleteBuffers" );
+	pglGenBuffers = (void( APIENTRY * )( GLsizei, GLuint * ))SDL_GL_GetProcAddress( "glGenBuffers" );
+	pglBufferData = (void( APIENTRY * )( GLenum, GLsizeiptr, const void *, GLenum ))SDL_GL_GetProcAddress( "glBufferData" );
 }
 
 static int R_SofiaVBO_CmpSurf( const void *a, const void *b ) {
@@ -79,7 +79,7 @@ static qboolean R_SofiaVBO_IsEligibleShader( const shader_t *shader ) {
 			return qfalse;
 		}
 		if ( ( s1->stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) != ( GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO ) &&
-		     ( s1->stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) != ( GLS_SRCBLEND_ZERO | GLS_DSTBLEND_SRC_COLOR ) ) {
+			 ( s1->stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) != ( GLS_SRCBLEND_ZERO | GLS_DSTBLEND_SRC_COLOR ) ) {
 			return qfalse;
 		}
 	}
@@ -198,7 +198,7 @@ void R_SofiaVBO_BuildWorld( world_t *world ) {
 	ri.Hunk_FreeTempMemory( verts );
 
 	ri.Printf( PRINT_ALL, "Sofia VBO: cached %d world faces (%d verts, %d tris)\n",
-		vboNumSurfs, totalVerts, totalIndices / 3 );
+			   vboNumSurfs, totalVerts, totalIndices / 3 );
 }
 
 static const sofiaVboSurf_t *R_SofiaVBO_FindFace( const srfSurfaceFace_t *face ) {

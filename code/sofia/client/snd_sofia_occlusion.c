@@ -5,25 +5,25 @@
 #include "client.h"
 #include "../qcommon/cm_public.h"
 
-#define SOFIA_OCC_MAX_SOURCES      256
-#define SOFIA_OCC_MAX_BMODELS      128
-#define SOFIA_OCC_RETRACE_MS       60
-#define SOFIA_OCC_MIN_DIST         24.0f
-#define SOFIA_OCC_PROBE_OFFSET     24.0f
-#define SOFIA_OCC_DEBUG_INTERVAL   500
+#define SOFIA_OCC_MAX_SOURCES 256
+#define SOFIA_OCC_MAX_BMODELS 128
+#define SOFIA_OCC_RETRACE_MS 60
+#define SOFIA_OCC_MIN_DIST 24.0f
+#define SOFIA_OCC_PROBE_OFFSET 24.0f
+#define SOFIA_OCC_DEBUG_INTERVAL 500
 
 /* Dynamic EFX function pointers resolved via qalGetProcAddress */
-typedef void ( AL_APIENTRY *LPALGENFILTERS_SOFIA )( ALsizei n, ALuint *filters );
-typedef void ( AL_APIENTRY *LPALDELETEFILTERS_SOFIA )( ALsizei n, const ALuint *filters );
-typedef ALboolean ( AL_APIENTRY *LPALISFILTER_SOFIA )( ALuint filter );
-typedef void ( AL_APIENTRY *LPALFILTERI_SOFIA )( ALuint filter, ALenum param, ALint value );
-typedef void ( AL_APIENTRY *LPALFILTERF_SOFIA )( ALuint filter, ALenum param, ALfloat value );
+typedef void( AL_APIENTRY *LPALGENFILTERS_SOFIA )( ALsizei n, ALuint *filters );
+typedef void( AL_APIENTRY *LPALDELETEFILTERS_SOFIA )( ALsizei n, const ALuint *filters );
+typedef ALboolean( AL_APIENTRY *LPALISFILTER_SOFIA )( ALuint filter );
+typedef void( AL_APIENTRY *LPALFILTERI_SOFIA )( ALuint filter, ALenum param, ALint value );
+typedef void( AL_APIENTRY *LPALFILTERF_SOFIA )( ALuint filter, ALenum param, ALfloat value );
 
-static LPALGENFILTERS_SOFIA    qalGenFiltersSofia = NULL;
+static LPALGENFILTERS_SOFIA qalGenFiltersSofia = NULL;
 static LPALDELETEFILTERS_SOFIA qalDeleteFiltersSofia = NULL;
-static LPALISFILTER_SOFIA      qalIsFilterSofia = NULL;
-static LPALFILTERI_SOFIA       qalFilteriSofia = NULL;
-static LPALFILTERF_SOFIA       qalFilterfSofia = NULL;
+static LPALISFILTER_SOFIA qalIsFilterSofia = NULL;
+static LPALFILTERI_SOFIA qalFilteriSofia = NULL;
+static LPALFILTERF_SOFIA qalFilterfSofia = NULL;
 
 static cvar_t *s_sofiaOcclusion = NULL;
 static cvar_t *s_sofiaOcclusionStrength = NULL;
@@ -98,11 +98,11 @@ static void SofiaOcc_EvalTrajectory( const trajectory_t *tr, int atTime, vec3_t 
 }
 
 void S_SofiaOcc_RegisterCvars( void ) {
-	s_sofiaOcclusion         = Cvar_Get( "s_sofiaOcclusion", "1", CVAR_ARCHIVE );
+	s_sofiaOcclusion = Cvar_Get( "s_sofiaOcclusion", "1", CVAR_ARCHIVE );
 	s_sofiaOcclusionStrength = Cvar_Get( "s_sofiaOcclusionStrength", "0.25", CVAR_ARCHIVE );
-	s_sofiaOcclusionDoors    = Cvar_Get( "s_sofiaOcclusionDoors", "1", CVAR_ARCHIVE );
-	s_sofiaHRTF              = Cvar_Get( "s_sofiaHRTF", "1", CVAR_ARCHIVE );
-	s_sofiaOcclusionDebug    = Cvar_Get( "s_sofiaOcclusionDebug", "0", CVAR_ARCHIVE );
+	s_sofiaOcclusionDoors = Cvar_Get( "s_sofiaOcclusionDoors", "1", CVAR_ARCHIVE );
+	s_sofiaHRTF = Cvar_Get( "s_sofiaHRTF", "1", CVAR_ARCHIVE );
+	s_sofiaOcclusionDebug = Cvar_Get( "s_sofiaOcclusionDebug", "0", CVAR_ARCHIVE );
 }
 
 qboolean S_SofiaOcc_BuildContextAttrs( ALCdevice *device, ALCint *attrs, int maxAttrs ) {
@@ -133,7 +133,7 @@ void S_SofiaOcc_LogHRTFStatus( ALCdevice *device ) {
 	}
 	qalcGetIntegerv( device, ALC_HRTF_STATUS_SOFT, 1, &status );
 	Com_Printf( "Sofia Audio: OpenAL Soft HRTF %s\n",
-	            ( status == ALC_HRTF_ENABLED_SOFT ) ? "enabled" : "disabled" );
+				( status == ALC_HRTF_ENABLED_SOFT ) ? "enabled" : "disabled" );
 }
 
 void S_SofiaOcc_Init( ALCdevice *device, int maxSources ) {
@@ -158,14 +158,14 @@ void S_SofiaOcc_Init( ALCdevice *device, int maxSources ) {
 		return;
 	}
 
-	qalGenFiltersSofia    = (LPALGENFILTERS_SOFIA)qalGetProcAddress( "alGenFilters" );
+	qalGenFiltersSofia = (LPALGENFILTERS_SOFIA)qalGetProcAddress( "alGenFilters" );
 	qalDeleteFiltersSofia = (LPALDELETEFILTERS_SOFIA)qalGetProcAddress( "alDeleteFilters" );
-	qalIsFilterSofia      = (LPALISFILTER_SOFIA)qalGetProcAddress( "alIsFilter" );
-	qalFilteriSofia       = (LPALFILTERI_SOFIA)qalGetProcAddress( "alFilteri" );
-	qalFilterfSofia       = (LPALFILTERF_SOFIA)qalGetProcAddress( "alFilterf" );
+	qalIsFilterSofia = (LPALISFILTER_SOFIA)qalGetProcAddress( "alIsFilter" );
+	qalFilteriSofia = (LPALFILTERI_SOFIA)qalGetProcAddress( "alFilteri" );
+	qalFilterfSofia = (LPALFILTERF_SOFIA)qalGetProcAddress( "alFilterf" );
 
 	if ( !qalGenFiltersSofia || !qalDeleteFiltersSofia || !qalIsFilterSofia ||
-	     !qalFilteriSofia || !qalFilterfSofia ) {
+		 !qalFilteriSofia || !qalFilterfSofia ) {
 		Com_Printf( "Sofia Audio: EFX filter symbols unavailable, using gain fallback\n" );
 		S_SofiaOcc_Shutdown();
 		return;
@@ -371,10 +371,10 @@ void S_SofiaOcc_EndFrame( int nowMs ) {
 
 	if ( g_occDebugActiveCount > 0 ) {
 		Com_Printf( "SofiaOcc: EFX=%d active=%d avgOcc=%.2f bmodels=%d\n",
-		            g_occEFXAvailable ? 1 : 0,
-		            g_occDebugActiveCount,
-		            g_occDebugSum / (float)g_occDebugActiveCount,
-		            g_occNumBmodels );
+					g_occEFXAvailable ? 1 : 0,
+					g_occDebugActiveCount,
+					g_occDebugSum / (float)g_occDebugActiveCount,
+					g_occNumBmodels );
 	}
 }
 
@@ -401,7 +401,7 @@ static float SofiaOcc_CastSingleProbe( const vec3_t start, const vec3_t end, int
 		}
 
 		CM_TransformedBoxTrace( &btr, start, end, vec3_origin, vec3_origin,
-		                        bm->model, MASK_SOLID, bm->origin, bm->angles, qfalse );
+								bm->model, MASK_SOLID, bm->origin, bm->angles, qfalse );
 		if ( btr.allsolid || btr.startsolid ) {
 			return SofiaOcc_MaterialWeight( btr.surfaceFlags );
 		}
@@ -448,15 +448,24 @@ static float S_SofiaOcc_TraceOcclusion( const vec3_t listenerPos, const vec3_t s
 	/* Probes 1..4: perpendicular offsets around source */
 	VectorMA( sourcePos, offsetDist, right, target );
 	probeHits[1] = SofiaOcc_CastSingleProbe( listenerPos, target, sourceEntNum );
-	if ( outProbe ) { VectorCopy( target, outProbe->probePos[0] ); outProbe->probeClear[0] = 1.0f - probeHits[1]; }
+	if ( outProbe ) {
+		VectorCopy( target, outProbe->probePos[0] );
+		outProbe->probeClear[0] = 1.0f - probeHits[1];
+	}
 
 	VectorMA( sourcePos, -offsetDist, right, target );
 	probeHits[2] = SofiaOcc_CastSingleProbe( listenerPos, target, sourceEntNum );
-	if ( outProbe ) { VectorCopy( target, outProbe->probePos[1] ); outProbe->probeClear[1] = 1.0f - probeHits[2]; }
+	if ( outProbe ) {
+		VectorCopy( target, outProbe->probePos[1] );
+		outProbe->probeClear[1] = 1.0f - probeHits[2];
+	}
 
 	VectorMA( sourcePos, offsetDist, up, target );
 	probeHits[3] = SofiaOcc_CastSingleProbe( listenerPos, target, sourceEntNum );
-	if ( outProbe ) { VectorCopy( target, outProbe->probePos[2] ); outProbe->probeClear[2] = 1.0f - probeHits[3]; }
+	if ( outProbe ) {
+		VectorCopy( target, outProbe->probePos[2] );
+		outProbe->probeClear[2] = 1.0f - probeHits[3];
+	}
 
 	VectorMA( sourcePos, -offsetDist, up, target );
 	probeHits[4] = SofiaOcc_CastSingleProbe( listenerPos, target, sourceEntNum );
@@ -479,8 +488,8 @@ static float SofiaOcc_ApplyToSource( int srcIndex, ALuint alSource, float occ, i
 		SofiaOcc_CalcLowpassParams( occ, strength, inWater, &gain, &gainHF );
 
 		if ( !slot->filterAttached ||
-		     fabsf( gain - slot->lastGain ) > 0.002f ||
-		     fabsf( gainHF - slot->lastGainHF ) > 0.002f ) {
+			 fabsf( gain - slot->lastGain ) > 0.002f ||
+			 fabsf( gainHF - slot->lastGainHF ) > 0.002f ) {
 			qalFilterfSofia( slot->filter, AL_LOWPASS_GAIN, gain );
 			qalFilterfSofia( slot->filter, AL_LOWPASS_GAINHF, gainHF );
 			slot->lastGain = gain;
@@ -497,9 +506,9 @@ static float SofiaOcc_ApplyToSource( int srcIndex, ALuint alSource, float occ, i
 }
 
 float S_SofiaOcc_OnSourceStart( int srcIndex, ALuint alSource,
-                                const vec3_t listenerPos, const vec3_t sourcePos,
-                                int sourceEntNum, int listenerEntNum,
-                                qboolean isExempt, int inWater, int nowMs ) {
+								const vec3_t listenerPos, const vec3_t sourcePos,
+								int sourceEntNum, int listenerEntNum,
+								qboolean isExempt, int inWater, int nowMs ) {
 	sofiaOccSlot_t *slot;
 	float occ;
 
@@ -508,7 +517,7 @@ float S_SofiaOcc_OnSourceStart( int srcIndex, ALuint alSource,
 	}
 
 	if ( !S_SofiaOcc_IsEnabled() || isExempt ||
-	     ( sourceEntNum >= 0 && sourceEntNum == listenerEntNum ) ) {
+		 ( sourceEntNum >= 0 && sourceEntNum == listenerEntNum ) ) {
 		S_SofiaOcc_DetachSource( srcIndex, alSource );
 		return 1.0f;
 	}
@@ -523,10 +532,10 @@ float S_SofiaOcc_OnSourceStart( int srcIndex, ALuint alSource,
 }
 
 float S_SofiaOcc_UpdateSource( int srcIndex, ALuint alSource,
-                               const vec3_t listenerPos, const vec3_t sourcePos,
-                               int sourceEntNum, int listenerEntNum,
-                               qboolean isExempt, int inWater,
-                               int nowMs, float dt ) {
+							   const vec3_t listenerPos, const vec3_t sourcePos,
+							   int sourceEntNum, int listenerEntNum,
+							   qboolean isExempt, int inWater,
+							   int nowMs, float dt ) {
 	sofiaOccSlot_t *slot;
 
 	if ( srcIndex < 0 || srcIndex >= SOFIA_OCC_MAX_SOURCES ) {
@@ -534,7 +543,7 @@ float S_SofiaOcc_UpdateSource( int srcIndex, ALuint alSource,
 	}
 
 	if ( !S_SofiaOcc_IsEnabled() || isExempt ||
-	     ( sourceEntNum >= 0 && sourceEntNum == listenerEntNum ) ) {
+		 ( sourceEntNum >= 0 && sourceEntNum == listenerEntNum ) ) {
 		S_SofiaOcc_DetachSource( srcIndex, alSource );
 		return 1.0f;
 	}

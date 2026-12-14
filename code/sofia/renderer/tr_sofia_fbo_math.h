@@ -43,9 +43,9 @@ static inline int SofiaFBO_ClampSamples( int requested, int maxSamples ) {
 	}
 	/* Normalize down to nearest power of two (2, 4, 8, 16) */
 	if ( s >= 16 ) return 16;
-	if ( s >= 8 )  return 8;
-	if ( s >= 4 )  return 4;
-	if ( s >= 2 )  return 2;
+	if ( s >= 8 ) return 8;
+	if ( s >= 4 ) return 4;
+	if ( s >= 2 ) return 2;
 	return 0;
 }
 

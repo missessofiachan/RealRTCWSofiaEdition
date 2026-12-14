@@ -5,9 +5,9 @@
 
 static void test_air_absorption( void ) {
 	float nearHF = SofiaAudio_AirAbsorptionGainHF( 150.0f, 300.0f, 2000.0f, 0.45f );
-	float midHF  = SofiaAudio_AirAbsorptionGainHF( 1150.0f, 300.0f, 2000.0f, 0.45f );
-	float farHF  = SofiaAudio_AirAbsorptionGainHF( 3000.0f, 300.0f, 2000.0f, 0.45f );
-	float nanHF  = SofiaAudio_AirAbsorptionGainHF( NAN, 300.0f, 2000.0f, 0.45f );
+	float midHF = SofiaAudio_AirAbsorptionGainHF( 1150.0f, 300.0f, 2000.0f, 0.45f );
+	float farHF = SofiaAudio_AirAbsorptionGainHF( 3000.0f, 300.0f, 2000.0f, 0.45f );
+	float nanHF = SofiaAudio_AirAbsorptionGainHF( NAN, 300.0f, 2000.0f, 0.45f );
 
 	assert( fabsf( nearHF - 1.0f ) < 0.0001f );
 	assert( midHF < nearHF && midHF > farHF );
@@ -18,11 +18,10 @@ static void test_air_absorption( void ) {
 static void test_diffraction( void ) {
 	const float src[3] = { 0.0f, 0.0f, 0.0f };
 	const float probes[4][3] = {
-		{  200.0f, 0.0f, 0.0f }, /* right open */
+		{ 200.0f, 0.0f, 0.0f }, /* right open */
 		{ -200.0f, 0.0f, 0.0f }, /* left blocked */
-		{    0.0f, 0.0f, 24.0f },
-		{    0.0f, 0.0f,-24.0f }
-	};
+		{ 0.0f, 0.0f, 24.0f },
+		{ 0.0f, 0.0f, -24.0f } };
 	const float rightOpen[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
 	const float allBlocked[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	float off[3];

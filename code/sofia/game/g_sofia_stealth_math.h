@@ -51,9 +51,12 @@ static inline float SofiaStealth_CalcNoiseRadius( float baseRadius, int isMetal,
 	if ( baseRadius <= 0.0f ) {
 		return 0.0f;
 	}
-	if ( isMetal ) mult *= 1.30f;
-	else if ( isWood ) mult *= 1.10f;
-	else if ( isSoft ) mult *= 0.60f;
+	if ( isMetal )
+		mult *= 1.30f;
+	else if ( isWood )
+		mult *= 1.10f;
+	else if ( isSoft )
+		mult *= 0.60f;
 	if ( isCrouched ) mult *= 0.35f;
 	if ( wallBlocked ) mult *= 0.45f;
 	return baseRadius * mult;

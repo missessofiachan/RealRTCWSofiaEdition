@@ -23,7 +23,7 @@ int main( void ) {
 
 	/* 2. Reflex VRR auto-cap */
 	{
-		double c60  = SofiaLatency_CalcVrrCapHz( 60.0 );
+		double c60 = SofiaLatency_CalcVrrCapHz( 60.0 );
 		double c144 = SofiaLatency_CalcVrrCapHz( 144.0 );
 		double c240 = SofiaLatency_CalcVrrCapHz( 240.0 );
 		assert( fabs( c60 - 59.0 ) < 0.01 );
@@ -35,11 +35,11 @@ int main( void ) {
 	/* 3. JIT pre-input sleep */
 	{
 		int64_t prevSwap = 1000000000LL;
-		int64_t now      = 1000500000LL; /* 0.5ms after swap */
-		int64_t period   = 6944444LL;    /* 144 Hz */
-		int64_t cpu      = 1500000LL;    /* 1.5ms */
-		int64_t gpu      = 2000000LL;    /* 2.0ms */
-		int64_t margin   = 600000LL;     /* 0.6ms */
+		int64_t now = 1000500000LL; /* 0.5ms after swap */
+		int64_t period = 6944444LL;	   /* 144 Hz */
+		int64_t cpu = 1500000LL;	/* 1.5ms */
+		int64_t gpu = 2000000LL;	/* 2.0ms */
+		int64_t margin = 600000LL;	   /* 0.6ms */
 
 		int64_t s1 = SofiaLatency_ComputeJitSleepNs( now, prevSwap, period, cpu, gpu, margin, 1 );
 		int64_t s2 = SofiaLatency_ComputeJitSleepNs( now, prevSwap, period, cpu, gpu, margin, 2 );

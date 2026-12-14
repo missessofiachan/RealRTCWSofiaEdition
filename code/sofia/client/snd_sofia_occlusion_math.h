@@ -14,12 +14,12 @@
 #define SURF_GLASS 0x200000
 #endif
 
-#define SOFIA_OCC_NUM_PROBES         5
-#define SOFIA_OCC_TAU_OCCLUDE        0.14f
-#define SOFIA_OCC_TAU_UNOCCLUDE      0.06f
-#define SOFIA_OCC_MIN_GAINHF         0.10f
-#define SOFIA_OCC_MIN_GAIN           0.55f
-#define SOFIA_OCC_FALLBACK_MIN_GAIN  0.45f
+#define SOFIA_OCC_NUM_PROBES 5
+#define SOFIA_OCC_TAU_OCCLUDE 0.14f
+#define SOFIA_OCC_TAU_UNOCCLUDE 0.06f
+#define SOFIA_OCC_MIN_GAINHF 0.10f
+#define SOFIA_OCC_MIN_GAIN 0.55f
+#define SOFIA_OCC_FALLBACK_MIN_GAIN 0.45f
 
 static inline float SofiaOcc_Clamp( float v, float lo, float hi ) {
 	if ( !( v >= lo ) ) {

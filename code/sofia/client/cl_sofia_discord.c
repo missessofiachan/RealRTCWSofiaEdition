@@ -19,16 +19,16 @@
 #define DISCORD_APP_ID "1500118711774744737"
 
 #define DISCORD_OP_HANDSHAKE 0u
-#define DISCORD_OP_FRAME     1u
-#define DISCORD_OP_CLOSE     2u
-#define DISCORD_OP_PING      3u
-#define DISCORD_OP_PONG      4u
+#define DISCORD_OP_FRAME 1u
+#define DISCORD_OP_CLOSE 2u
+#define DISCORD_OP_PING 3u
+#define DISCORD_OP_PONG 4u
 
-#define RPC_MAX_FRAME_LEN         65536u
-#define RPC_SOCKET_TIMEOUT_MS     1500
+#define RPC_MAX_FRAME_LEN 65536u
+#define RPC_SOCKET_TIMEOUT_MS 1500
 #define RPC_RECONNECT_INTERVAL_MS 3000
-#define RPC_IDLE_POLL_MS          2000
-#define RPC_STAT_THROTTLE_SEC     5
+#define RPC_IDLE_POLL_MS 2000
+#define RPC_STAT_THROTTLE_SEC 5
 
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
@@ -38,7 +38,7 @@
 #define SOCK_CLOEXEC 0
 #endif
 
-#if defined(CLOCK_MONOTONIC) && !defined(__APPLE__)
+#if defined( CLOCK_MONOTONIC ) && !defined( __APPLE__ )
 #define RPC_USE_MONOTONIC_COND 1
 #else
 #define RPC_USE_MONOTONIC_COND 0
@@ -160,8 +160,7 @@ static const sofiaMapName_t g_sofiaMapNames[] = {
 	{ "sv_ee6", "Survival: Temple" },
 	{ "sv_ee7", "Survival: Heart of Darkness" },
 
-	{ NULL, NULL }
-};
+	{ NULL, NULL } };
 
 static void rpc_strlcpy( char *dst, const char *src, size_t dstsz ) {
 	if ( !dst || dstsz == 0 ) {
@@ -176,7 +175,7 @@ static void rpc_strlcpy( char *dst, const char *src, size_t dstsz ) {
 
 static int64_t rpc_mono_ms( void ) {
 	struct timespec ts;
-#if defined(CLOCK_MONOTONIC)
+#if defined( CLOCK_MONOTONIC )
 	if ( clock_gettime( CLOCK_MONOTONIC, &ts ) == 0 ) {
 		return (int64_t)ts.tv_sec * 1000 + (int64_t)( ts.tv_nsec / 1000000 );
 	}
@@ -654,11 +653,11 @@ static void *discord_worker( void *arg ) {
 					if ( st.isSurv ) {
 						snprintf( details, sizeof( details ), "Survival - Wave %d (%s)", st.wave, prettyMap );
 						snprintf( state, sizeof( state ), "HP %d%% | %s | Kills %d | Score %d",
-						          st.hp, st.weap, st.kills, st.score );
+								  st.hp, st.weap, st.kills, st.score );
 					} else {
 						rpc_strlcpy( details, prettyMap, sizeof( details ) );
 						snprintf( state, sizeof( state ), "HP %d%% | %s | Kills %d | S:%d/%d G:%d/%d",
-						          st.hp, st.weap, st.kills, st.sF, st.sT, st.tF, st.tT );
+								  st.hp, st.weap, st.kills, st.sF, st.sT, st.tF, st.tT );
 					}
 				}
 			}
@@ -673,8 +672,8 @@ static void *discord_worker( void *arg ) {
 				json_escape( details, dEsc, sizeof( dEsc ) );
 				json_escape( state, sEsc, sizeof( sEsc ) );
 				snprintf( payload, sizeof( payload ),
-					"{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%d,\"activity\":{\"details\":\"%s\",\"state\":\"%s\",\"timestamps\":{\"start\":%ld}}},\"nonce\":\"%lu\"}",
-					(int)getpid(), dEsc, sEsc, (long)g_rpcStartTime, ++nonce );
+						  "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%d,\"activity\":{\"details\":\"%s\",\"state\":\"%s\",\"timestamps\":{\"start\":%ld}}},\"nonce\":\"%lu\"}",
+						  (int)getpid(), dEsc, sEsc, (long)g_rpcStartTime, ++nonce );
 
 				if ( ipc_send_frame( fd, DISCORD_OP_FRAME, payload ) != 0 ) {
 					close( fd );

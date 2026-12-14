@@ -5,16 +5,16 @@
 #include <stdint.h>
 
 typedef enum {
-	SOFIA_SND_ROLE_LOCKED = 0,   /* UI, music, dialogue, cutscenes, unknown */
+	SOFIA_SND_ROLE_LOCKED = 0,	 /* UI, music, dialogue, cutscenes, unknown */
 	SOFIA_SND_ROLE_GUNFIRE,
 	SOFIA_SND_ROLE_IMPACT,
-	SOFIA_SND_ROLE_FOLEY,        /* Footsteps, reloads, shells, debris */
+	SOFIA_SND_ROLE_FOLEY,		 /* Footsteps, reloads, shells, debris */
 	SOFIA_SND_ROLE_EXPLOSION,
-	SOFIA_SND_ROLE_AMBIENT       /* Fires, water, generators, wind loops */
+	SOFIA_SND_ROLE_AMBIENT		 /* Fires, water, generators, wind loops */
 } sofiaSoundRole_t;
 
 typedef struct {
-	float intensity;             /* [0.0, 1.0] current blast concussion level */
+	float intensity;			 /* [0.0, 1.0] current blast concussion level */
 } sofiaConcussionState_t;
 
 /* ---- Core Safe Math ---- */
@@ -81,8 +81,7 @@ static inline void SofiaAudio_CalcDiffractionOffset(
 	const float probePos[4][3],
 	const float probeClear[4],
 	float maxShift,
-	float outOffset[3] )
-{
+	float outOffset[3] ) {
 	float sumX = 0.0f, sumY = 0.0f, sumZ = 0.0f;
 	float weightSum = 0.0f;
 	float lenSq, len, scale;
@@ -96,7 +95,7 @@ static inline void SofiaAudio_CalcDiffractionOffset(
 	outOffset[2] = 0.0f;
 
 	if ( !centerBlocked || !srcPos || !probePos || !probeClear ||
-	     !SofiaAudio_IsFinite( maxShift ) || maxShift <= 0.0f ) {
+		 !SofiaAudio_IsFinite( maxShift ) || maxShift <= 0.0f ) {
 		return;
 	}
 
@@ -171,8 +170,7 @@ static inline void SofiaAudio_MicroVariation(
 	uint32_t seed,
 	float strength,
 	float *outPitch,
-	float *outGain )
-{
+	float *outGain ) {
 	float s = SofiaAudio_Clamp( strength, 0.0f, 1.5f );
 	float pitchSpan = 0.0f;
 	float gainSpan = 0.0f;
@@ -181,23 +179,23 @@ static inline void SofiaAudio_MicroVariation(
 
 	if ( !isLooping && s > 0.0f ) {
 		switch ( role ) {
-			case SOFIA_SND_ROLE_GUNFIRE:
-			case SOFIA_SND_ROLE_IMPACT:
-				pitchSpan = 0.025f * s;
-				gainSpan  = 0.040f * s;
-				break;
-			case SOFIA_SND_ROLE_FOLEY:
-				pitchSpan = 0.050f * s;
-				gainSpan  = 0.060f * s;
-				break;
-			case SOFIA_SND_ROLE_EXPLOSION:
-				pitchSpan = 0.035f * s;
-				gainSpan  = 0.040f * s;
-				break;
-			case SOFIA_SND_ROLE_LOCKED:
-			case SOFIA_SND_ROLE_AMBIENT:
-			default:
-				break;
+		case SOFIA_SND_ROLE_GUNFIRE:
+		case SOFIA_SND_ROLE_IMPACT:
+			pitchSpan = 0.025f * s;
+			gainSpan = 0.040f * s;
+			break;
+		case SOFIA_SND_ROLE_FOLEY:
+			pitchSpan = 0.050f * s;
+			gainSpan = 0.060f * s;
+			break;
+		case SOFIA_SND_ROLE_EXPLOSION:
+			pitchSpan = 0.035f * s;
+			gainSpan = 0.040f * s;
+			break;
+		case SOFIA_SND_ROLE_LOCKED:
+		case SOFIA_SND_ROLE_AMBIENT:
+		default:
+			break;
 		}
 	}
 
@@ -209,7 +207,7 @@ static inline void SofiaAudio_MicroVariation(
 	}
 
 	if ( outPitch ) *outPitch = p;
-	if ( outGain )  *outGain  = g;
+	if ( outGain ) *outGain = g;
 }
 
 /* ---- 4. Volumetric Source Radius (Quake units) ---- */
@@ -236,11 +234,10 @@ static inline void SofiaAudio_ConcussionTrigger(
 	sofiaConcussionState_t *st,
 	float dist,
 	float maxRadius,
-	float strength )
-{
+	float strength ) {
 	float s, norm, hit;
 	if ( !st || !SofiaAudio_IsFinite( dist ) || !SofiaAudio_IsFinite( maxRadius ) ||
-	     maxRadius <= 1.0f || dist < 0.0f || dist >= maxRadius ) {
+		 maxRadius <= 1.0f || dist < 0.0f || dist >= maxRadius ) {
 		return;
 	}
 	s = SofiaAudio_Clamp( strength, 0.0f, 1.5f );
@@ -275,19 +272,18 @@ static inline void SofiaAudio_ConcussionModulators(
 	const sofiaConcussionState_t *st,
 	sofiaSoundRole_t role,
 	float *outGainMult,
-	float *outGainHF )
-{
+	float *outGainHF ) {
 	float i = st ? SofiaAudio_Clamp01( st->intensity ) : 0.0f;
 	float g = 1.0f;
 	float hf = 1.0f;
 
 	if ( i > 0.0f && role != SOFIA_SND_ROLE_EXPLOSION && role != SOFIA_SND_ROLE_LOCKED ) {
-		g  = SofiaAudio_Clamp( 1.0f - 0.42f * i, 0.58f, 1.0f );
+		g = SofiaAudio_Clamp( 1.0f - 0.42f * i, 0.58f, 1.0f );
 		hf = SofiaAudio_Clamp( 1.0f - 0.75f * i, 0.25f, 1.0f );
 	}
 
 	if ( outGainMult ) *outGainMult = g;
-	if ( outGainHF )   *outGainHF   = hf;
+	if ( outGainHF ) *outGainHF = hf;
 }
 
 #endif /* SND_SOFIA_ACOUSTICS_MATH_H */

@@ -26,20 +26,20 @@ typedef struct {
 	qboolean initialized;
 	qboolean active;
 	qboolean hdrActive;
-	int      width;
-	int      height;
-	int      samples;
-	GLuint   sceneFbo;
-	GLuint   colorTexOrRb;
-	GLuint   depthRb;
-	GLint    prevDrawFbo;
+	int width;
+	int height;
+	int samples;
+	GLuint sceneFbo;
+	GLuint colorTexOrRb;
+	GLuint depthRb;
+	GLint prevDrawFbo;
 } sofiaFboState_t;
 
 static sofiaFboState_t g_sofiaFbo;
 
 void R_SofiaFBO_RegisterCvars( void ) {
-	r_sofiaFbo   = ri.Cvar_Get( "r_sofiaFbo", "1", CVAR_ARCHIVE );
-	r_hdr        = ri.Cvar_Get( "r_hdr", "1", CVAR_ARCHIVE );
+	r_sofiaFbo = ri.Cvar_Get( "r_sofiaFbo", "1", CVAR_ARCHIVE );
+	r_hdr = ri.Cvar_Get( "r_hdr", "1", CVAR_ARCHIVE );
 	r_sofiaBloom = ri.Cvar_Get( "r_sofiaBloom", "0", CVAR_ARCHIVE );
 }
 
@@ -95,7 +95,7 @@ static qboolean R_SofiaFBO_CreateTargets( int width, int height, qboolean useHdr
 		qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
 		qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
 		qglTexImage2D( GL_TEXTURE_2D, 0, internalFormat, width, height, 0,
-		               GL_RGBA, useHdr ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, NULL );
+					   GL_RGBA, useHdr ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, NULL );
 		qglFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_sofiaFbo.colorTexOrRb, 0 );
 
 		qglGenRenderbuffers( 1, &g_sofiaFbo.depthRb );
@@ -135,7 +135,7 @@ void R_SofiaFBO_Init( int width, int height ) {
 		return;
 	}
 	if ( !glRefConfig.framebufferObject || !glRefConfig.framebufferBlit ||
-	     !qglGenFramebuffers || !qglBindFramebuffer || !qglBlitFramebuffer ) {
+		 !qglGenFramebuffers || !qglBindFramebuffer || !qglBlitFramebuffer ) {
 		ri.Printf( PRINT_ALL, "Sofia FBO: framebuffer_object/blit unavailable, using default framebuffer\n" );
 		return;
 	}
@@ -145,7 +145,7 @@ void R_SofiaFBO_Init( int width, int height ) {
 	g_sofiaFbo.height = height;
 
 	if ( glRefConfig.framebufferMultisample && qglRenderbufferStorageMultisample &&
-	     r_ext_multisample && r_ext_multisample->integer > 1 ) {
+		 r_ext_multisample && r_ext_multisample->integer > 1 ) {
 		qglGetIntegerv( GL_MAX_SAMPLES, &maxSamples );
 		reqSamples = SofiaFBO_ClampSamples( r_ext_multisample->integer, (int)maxSamples );
 	}
@@ -211,7 +211,7 @@ void R_SofiaFBO_EndSceneAndPresent( int width, int height ) {
 	qglBindFramebuffer( GL_READ_FRAMEBUFFER, g_sofiaFbo.sceneFbo );
 	qglBindFramebuffer( GL_DRAW_FRAMEBUFFER, (GLuint)g_sofiaFbo.prevDrawFbo );
 	qglBlitFramebuffer( 0, 0, g_sofiaFbo.width, g_sofiaFbo.height,
-	                    0, 0, width, height,
-	                    GL_COLOR_BUFFER_BIT, GL_LINEAR );
+						0, 0, width, height,
+						GL_COLOR_BUFFER_BIT, GL_LINEAR );
 	qglBindFramebuffer( GL_FRAMEBUFFER, (GLuint)g_sofiaFbo.prevDrawFbo );
 }

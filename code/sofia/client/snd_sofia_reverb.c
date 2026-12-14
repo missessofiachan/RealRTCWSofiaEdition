@@ -5,47 +5,47 @@
 #include "client.h"
 #include "../qcommon/cm_public.h"
 
-#define SOFIA_REV_MAX_SOURCES    256
+#define SOFIA_REV_MAX_SOURCES 256
 #define SOFIA_REV_RAYS_PER_FRAME 3
-#define SOFIA_REV_UPLOAD_MS      100
-#define SOFIA_REV_DEBUG_MS       500
+#define SOFIA_REV_UPLOAD_MS 100
+#define SOFIA_REV_DEBUG_MS 500
 
 /* Dynamic EFX effect/slot/filter function pointers */
-typedef void ( AL_APIENTRY *LPALGENEFFECTS_REV )( ALsizei n, ALuint *effects );
-typedef void ( AL_APIENTRY *LPALDELETEEFFECTS_REV )( ALsizei n, const ALuint *effects );
-typedef ALboolean ( AL_APIENTRY *LPALISEFFECT_REV )( ALuint effect );
-typedef void ( AL_APIENTRY *LPALEFFECTI_REV )( ALuint effect, ALenum param, ALint value );
-typedef void ( AL_APIENTRY *LPALEFFECTF_REV )( ALuint effect, ALenum param, ALfloat value );
+typedef void( AL_APIENTRY *LPALGENEFFECTS_REV )( ALsizei n, ALuint *effects );
+typedef void( AL_APIENTRY *LPALDELETEEFFECTS_REV )( ALsizei n, const ALuint *effects );
+typedef ALboolean( AL_APIENTRY *LPALISEFFECT_REV )( ALuint effect );
+typedef void( AL_APIENTRY *LPALEFFECTI_REV )( ALuint effect, ALenum param, ALint value );
+typedef void( AL_APIENTRY *LPALEFFECTF_REV )( ALuint effect, ALenum param, ALfloat value );
 
-typedef void ( AL_APIENTRY *LPALGENAUXEFFECTSLOTS_REV )( ALsizei n, ALuint *slots );
-typedef void ( AL_APIENTRY *LPALDELETEAUXEFFECTSLOTS_REV )( ALsizei n, const ALuint *slots );
-typedef ALboolean ( AL_APIENTRY *LPALISAUXEFFECTSLOT_REV )( ALuint slot );
-typedef void ( AL_APIENTRY *LPALAUXEFFECTSLOTI_REV )( ALuint slot, ALenum param, ALint value );
-typedef void ( AL_APIENTRY *LPALAUXEFFECTSLOTF_REV )( ALuint slot, ALenum param, ALfloat value );
+typedef void( AL_APIENTRY *LPALGENAUXEFFECTSLOTS_REV )( ALsizei n, ALuint *slots );
+typedef void( AL_APIENTRY *LPALDELETEAUXEFFECTSLOTS_REV )( ALsizei n, const ALuint *slots );
+typedef ALboolean( AL_APIENTRY *LPALISAUXEFFECTSLOT_REV )( ALuint slot );
+typedef void( AL_APIENTRY *LPALAUXEFFECTSLOTI_REV )( ALuint slot, ALenum param, ALint value );
+typedef void( AL_APIENTRY *LPALAUXEFFECTSLOTF_REV )( ALuint slot, ALenum param, ALfloat value );
 
-typedef void ( AL_APIENTRY *LPALGENFILTERS_REV )( ALsizei n, ALuint *filters );
-typedef void ( AL_APIENTRY *LPALDELETEFILTERS_REV )( ALsizei n, const ALuint *filters );
-typedef ALboolean ( AL_APIENTRY *LPALISFILTER_REV )( ALuint filter );
-typedef void ( AL_APIENTRY *LPALFILTERI_REV )( ALuint filter, ALenum param, ALint value );
-typedef void ( AL_APIENTRY *LPALFILTERF_REV )( ALuint filter, ALenum param, ALfloat value );
+typedef void( AL_APIENTRY *LPALGENFILTERS_REV )( ALsizei n, ALuint *filters );
+typedef void( AL_APIENTRY *LPALDELETEFILTERS_REV )( ALsizei n, const ALuint *filters );
+typedef ALboolean( AL_APIENTRY *LPALISFILTER_REV )( ALuint filter );
+typedef void( AL_APIENTRY *LPALFILTERI_REV )( ALuint filter, ALenum param, ALint value );
+typedef void( AL_APIENTRY *LPALFILTERF_REV )( ALuint filter, ALenum param, ALfloat value );
 
-static LPALGENEFFECTS_REV            qalGenEffectsRev = NULL;
-static LPALDELETEEFFECTS_REV         qalDeleteEffectsRev = NULL;
-static LPALISEFFECT_REV              qalIsEffectRev = NULL;
-static LPALEFFECTI_REV               qalEffectiRev = NULL;
-static LPALEFFECTF_REV               qalEffectfRev = NULL;
+static LPALGENEFFECTS_REV qalGenEffectsRev = NULL;
+static LPALDELETEEFFECTS_REV qalDeleteEffectsRev = NULL;
+static LPALISEFFECT_REV qalIsEffectRev = NULL;
+static LPALEFFECTI_REV qalEffectiRev = NULL;
+static LPALEFFECTF_REV qalEffectfRev = NULL;
 
-static LPALGENAUXEFFECTSLOTS_REV     qalGenAuxSlotsRev = NULL;
-static LPALDELETEAUXEFFECTSLOTS_REV  qalDeleteAuxSlotsRev = NULL;
-static LPALISAUXEFFECTSLOT_REV       qalIsAuxSlotRev = NULL;
-static LPALAUXEFFECTSLOTI_REV        qalAuxSlotiRev = NULL;
-static LPALAUXEFFECTSLOTF_REV        qalAuxSlotfRev = NULL;
+static LPALGENAUXEFFECTSLOTS_REV qalGenAuxSlotsRev = NULL;
+static LPALDELETEAUXEFFECTSLOTS_REV qalDeleteAuxSlotsRev = NULL;
+static LPALISAUXEFFECTSLOT_REV qalIsAuxSlotRev = NULL;
+static LPALAUXEFFECTSLOTI_REV qalAuxSlotiRev = NULL;
+static LPALAUXEFFECTSLOTF_REV qalAuxSlotfRev = NULL;
 
-static LPALGENFILTERS_REV            qalGenFiltersRev = NULL;
-static LPALDELETEFILTERS_REV         qalDeleteFiltersRev = NULL;
-static LPALISFILTER_REV              qalIsFilterRev = NULL;
-static LPALFILTERI_REV               qalFilteriRev = NULL;
-static LPALFILTERF_REV               qalFilterfRev = NULL;
+static LPALGENFILTERS_REV qalGenFiltersRev = NULL;
+static LPALDELETEFILTERS_REV qalDeleteFiltersRev = NULL;
+static LPALISFILTER_REV qalIsFilterRev = NULL;
+static LPALFILTERI_REV qalFilteriRev = NULL;
+static LPALFILTERF_REV qalFilterfRev = NULL;
 
 static cvar_t *s_sofiaReverb = NULL;
 static cvar_t *s_sofiaReverbStrength = NULL;
@@ -150,9 +150,9 @@ static void SofiaRev_UploadParams( const sofiaRevParams_t *p ) {
 }
 
 void S_SofiaRev_RegisterCvars( void ) {
-	s_sofiaReverb         = Cvar_Get( "s_sofiaReverb", "1", CVAR_ARCHIVE );
+	s_sofiaReverb = Cvar_Get( "s_sofiaReverb", "1", CVAR_ARCHIVE );
 	s_sofiaReverbStrength = Cvar_Get( "s_sofiaReverbStrength", "1.0", CVAR_ARCHIVE );
-	s_sofiaReverbDebug    = Cvar_Get( "s_sofiaReverbDebug", "0", CVAR_ARCHIVE );
+	s_sofiaReverbDebug = Cvar_Get( "s_sofiaReverbDebug", "0", CVAR_ARCHIVE );
 }
 
 void S_SofiaRev_Init( ALCdevice *device, int maxSources ) {
@@ -184,27 +184,27 @@ void S_SofiaRev_Init( ALCdevice *device, int maxSources ) {
 		return;
 	}
 
-	qalGenEffectsRev     = (LPALGENEFFECTS_REV)qalGetProcAddress( "alGenEffects" );
-	qalDeleteEffectsRev  = (LPALDELETEEFFECTS_REV)qalGetProcAddress( "alDeleteEffects" );
-	qalIsEffectRev       = (LPALISEFFECT_REV)qalGetProcAddress( "alIsEffect" );
-	qalEffectiRev        = (LPALEFFECTI_REV)qalGetProcAddress( "alEffecti" );
-	qalEffectfRev        = (LPALEFFECTF_REV)qalGetProcAddress( "alEffectf" );
+	qalGenEffectsRev = (LPALGENEFFECTS_REV)qalGetProcAddress( "alGenEffects" );
+	qalDeleteEffectsRev = (LPALDELETEEFFECTS_REV)qalGetProcAddress( "alDeleteEffects" );
+	qalIsEffectRev = (LPALISEFFECT_REV)qalGetProcAddress( "alIsEffect" );
+	qalEffectiRev = (LPALEFFECTI_REV)qalGetProcAddress( "alEffecti" );
+	qalEffectfRev = (LPALEFFECTF_REV)qalGetProcAddress( "alEffectf" );
 
-	qalGenAuxSlotsRev    = (LPALGENAUXEFFECTSLOTS_REV)qalGetProcAddress( "alGenAuxiliaryEffectSlots" );
+	qalGenAuxSlotsRev = (LPALGENAUXEFFECTSLOTS_REV)qalGetProcAddress( "alGenAuxiliaryEffectSlots" );
 	qalDeleteAuxSlotsRev = (LPALDELETEAUXEFFECTSLOTS_REV)qalGetProcAddress( "alDeleteAuxiliaryEffectSlots" );
-	qalIsAuxSlotRev      = (LPALISAUXEFFECTSLOT_REV)qalGetProcAddress( "alIsAuxiliaryEffectSlot" );
-	qalAuxSlotiRev       = (LPALAUXEFFECTSLOTI_REV)qalGetProcAddress( "alAuxiliaryEffectSloti" );
-	qalAuxSlotfRev       = (LPALAUXEFFECTSLOTF_REV)qalGetProcAddress( "alAuxiliaryEffectSlotf" );
+	qalIsAuxSlotRev = (LPALISAUXEFFECTSLOT_REV)qalGetProcAddress( "alIsAuxiliaryEffectSlot" );
+	qalAuxSlotiRev = (LPALAUXEFFECTSLOTI_REV)qalGetProcAddress( "alAuxiliaryEffectSloti" );
+	qalAuxSlotfRev = (LPALAUXEFFECTSLOTF_REV)qalGetProcAddress( "alAuxiliaryEffectSlotf" );
 
-	qalGenFiltersRev     = (LPALGENFILTERS_REV)qalGetProcAddress( "alGenFilters" );
-	qalDeleteFiltersRev  = (LPALDELETEFILTERS_REV)qalGetProcAddress( "alDeleteFilters" );
-	qalIsFilterRev       = (LPALISFILTER_REV)qalGetProcAddress( "alIsFilter" );
-	qalFilteriRev        = (LPALFILTERI_REV)qalGetProcAddress( "alFilteri" );
-	qalFilterfRev        = (LPALFILTERF_REV)qalGetProcAddress( "alFilterf" );
+	qalGenFiltersRev = (LPALGENFILTERS_REV)qalGetProcAddress( "alGenFilters" );
+	qalDeleteFiltersRev = (LPALDELETEFILTERS_REV)qalGetProcAddress( "alDeleteFilters" );
+	qalIsFilterRev = (LPALISFILTER_REV)qalGetProcAddress( "alIsFilter" );
+	qalFilteriRev = (LPALFILTERI_REV)qalGetProcAddress( "alFilteri" );
+	qalFilterfRev = (LPALFILTERF_REV)qalGetProcAddress( "alFilterf" );
 
 	if ( !qalGenEffectsRev || !qalDeleteEffectsRev || !qalIsEffectRev || !qalEffectiRev || !qalEffectfRev ||
-	     !qalGenAuxSlotsRev || !qalDeleteAuxSlotsRev || !qalIsAuxSlotRev || !qalAuxSlotiRev || !qalAuxSlotfRev ||
-	     !qalGenFiltersRev || !qalDeleteFiltersRev || !qalIsFilterRev || !qalFilteriRev || !qalFilterfRev ) {
+		 !qalGenAuxSlotsRev || !qalDeleteAuxSlotsRev || !qalIsAuxSlotRev || !qalAuxSlotiRev || !qalAuxSlotfRev ||
+		 !qalGenFiltersRev || !qalDeleteFiltersRev || !qalIsFilterRev || !qalFilteriRev || !qalFilterfRev ) {
 		Com_Printf( "Sofia Audio: EFX reverb symbols unavailable, reverb disabled\n" );
 		S_SofiaRev_Shutdown();
 		return;
@@ -279,7 +279,7 @@ void S_SofiaRev_Init( ALCdevice *device, int maxSources ) {
 
 	g_revAvailable = qtrue;
 	Com_Printf( "Sofia Audio: EFX %s reverb initialized (%d send filters)\n",
-	            g_revIsEAX ? "EAXREVERB" : "REVERB", g_revNumSlots );
+				g_revIsEAX ? "EAXREVERB" : "REVERB", g_revNumSlots );
 }
 
 void S_SofiaRev_Shutdown( void ) {
@@ -424,12 +424,12 @@ void S_SofiaRev_UpdateEnvironment( const vec3_t listenerPos, int inWater, int no
 	if ( s_sofiaReverbDebug && s_sofiaReverbDebug->integer && nowMs >= g_revNextDebugMs ) {
 		g_revNextDebugMs = nowMs + SOFIA_REV_DEBUG_MS;
 		Com_Printf( "SofiaRev: sky=%.2f size=%.2f abs=%.2f decay=%.2fs gain=%.2f%s\n",
-		            g_revSmoothedEnv.skyRatio,
-		            g_revSmoothedEnv.roomSize,
-		            g_revSmoothedEnv.absorption,
-		            params.decayTime,
-		            params.gain,
-		            submerged ? " [WATER]" : "" );
+					g_revSmoothedEnv.skyRatio,
+					g_revSmoothedEnv.roomSize,
+					g_revSmoothedEnv.absorption,
+					params.decayTime,
+					params.gain,
+					submerged ? " [WATER]" : "" );
 	}
 }
 
@@ -454,8 +454,8 @@ void S_SofiaRev_UpdateSource( int srcIndex, ALuint alSource, float roleWeight, f
 	SofiaRev_CalcSendFilterParams( roleWeight, occlusion, &sendGain, &sendGainHF );
 
 	if ( !slot->sendAttached ||
-	     fabsf( sendGain - slot->lastSendGain ) > 0.002f ||
-	     fabsf( sendGainHF - slot->lastSendGainHF ) > 0.002f ) {
+		 fabsf( sendGain - slot->lastSendGain ) > 0.002f ||
+		 fabsf( sendGainHF - slot->lastSendGainHF ) > 0.002f ) {
 		qalFilterfRev( slot->sendFilter, AL_LOWPASS_GAIN, sendGain );
 		qalFilterfRev( slot->sendFilter, AL_LOWPASS_GAINHF, sendGainHF );
 		slot->lastSendGain = sendGain;

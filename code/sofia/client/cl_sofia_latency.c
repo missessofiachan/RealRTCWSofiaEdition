@@ -14,7 +14,7 @@ static cvar_t *cl_sofiaLateLatch = NULL;
 static cvar_t *cl_sofiaLatencyDebug = NULL;
 
 static sofiaLatencyTracker_t s_lat;
-static double  s_displayHz = 0.0;
+static double s_displayHz = 0.0;
 static int64_t s_inputPollNs = 0;
 static int64_t s_prevSwapNs = 0;
 static int64_t s_lastDebugPrintNs = 0;
@@ -60,12 +60,12 @@ void CL_SofiaLatency_Reset( void ) {
 }
 
 void CL_SofiaLatency_Init( void ) {
-	cl_sofiaLowLatency      = Cvar_Get( "cl_sofiaLowLatency",      "1",   CVAR_ARCHIVE );
+	cl_sofiaLowLatency = Cvar_Get( "cl_sofiaLowLatency", "1", CVAR_ARCHIVE );
 	cl_sofiaLatencyMarginUs = Cvar_Get( "cl_sofiaLatencyMarginUs", "600", CVAR_ARCHIVE );
-	cl_sofiaVrrAutoCap      = Cvar_Get( "cl_sofiaVrrAutoCap",      "0",   CVAR_ARCHIVE );
-	cl_sofiaSpZeroLag       = Cvar_Get( "cl_sofiaSpZeroLag",       "1",   CVAR_ARCHIVE );
-	cl_sofiaLateLatch       = Cvar_Get( "cl_sofiaLateLatch",       "0",   CVAR_ARCHIVE );
-	cl_sofiaLatencyDebug    = Cvar_Get( "cl_sofiaLatencyDebug",    "0",   CVAR_ARCHIVE );
+	cl_sofiaVrrAutoCap = Cvar_Get( "cl_sofiaVrrAutoCap", "0", CVAR_ARCHIVE );
+	cl_sofiaSpZeroLag = Cvar_Get( "cl_sofiaSpZeroLag", "1", CVAR_ARCHIVE );
+	cl_sofiaLateLatch = Cvar_Get( "cl_sofiaLateLatch", "0", CVAR_ARCHIVE );
+	cl_sofiaLatencyDebug = Cvar_Get( "cl_sofiaLatencyDebug", "0", CVAR_ARCHIVE );
 	CL_SofiaLatency_Reset();
 }
 
@@ -124,8 +124,7 @@ void CL_SofiaLatency_WaitBeforeInput( int targetFps, sofiaFenceWaitFn_t waitFenc
 	}
 
 	targetPeriodNs = SofiaLatency_HzToPeriodNs( effectiveFps );
-	marginNs = (int64_t)( cl_sofiaLatencyMarginUs ? cl_sofiaLatencyMarginUs->integer : 600 )
-	           * SOFIA_LAT_NS_PER_US;
+	marginNs = (int64_t)( cl_sofiaLatencyMarginUs ? cl_sofiaLatencyMarginUs->integer : 600 ) * SOFIA_LAT_NS_PER_US;
 
 	/* 3. Just-In-Time sleep right before SDL input poll */
 	nowNs = CL_SofiaLatency_NowNs();
@@ -136,8 +135,7 @@ void CL_SofiaLatency_WaitBeforeInput( int targetFps, sofiaFenceWaitFn_t waitFenc
 		s_lat.cpuWorkEstNs,
 		s_lat.gpuFrameEstNs,
 		marginNs,
-		mode
-	);
+		mode );
 
 	s_lat.lastSleepNs = sleepNs;
 	CL_SofiaLatency_HybridSleepNs( sleepNs );
@@ -166,15 +164,15 @@ void CL_SofiaLatency_MarkPostSwap( int64_t gpuFrameNs ) {
 	s_prevSwapNs = nowNs;
 
 	if ( cl_sofiaLatencyDebug && cl_sofiaLatencyDebug->integer &&
-	     ( nowNs - s_lastDebugPrintNs ) >= SOFIA_LAT_NS_PER_SEC ) {
+		 ( nowNs - s_lastDebugPrintNs ) >= SOFIA_LAT_NS_PER_SEC ) {
 		s_lastDebugPrintNs = nowNs;
 		Com_Printf( "^5[SofiaLatency]^7 mode=%d cpu=%.2fms gpu=%.2fms sleep=%.2fms fence=%.2fms estTotal=%.2fms\n",
-		            CL_SofiaLatency_Mode(),
-		            (double)s_lat.cpuWorkEstNs / 1e6,
-		            (double)s_lat.gpuFrameEstNs / 1e6,
-		            (double)s_lat.lastSleepNs / 1e6,
-		            (double)s_lat.lastFenceWaitNs / 1e6,
-		            SofiaLatency_TotalEngineMs( &s_lat ) );
+					CL_SofiaLatency_Mode(),
+					(double)s_lat.cpuWorkEstNs / 1e6,
+					(double)s_lat.gpuFrameEstNs / 1e6,
+					(double)s_lat.lastSleepNs / 1e6,
+					(double)s_lat.lastFenceWaitNs / 1e6,
+					SofiaLatency_TotalEngineMs( &s_lat ) );
 	}
 }
 

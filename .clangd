@@ -1,0 +1,17 @@
+CompileFlags:
+  Remove:
+    - -flto=auto
+    - -flto=thin
+    - -fuse-ld=mold
+  Add:
+    - -Icode/cgame
+    - -Icode/game
+    - -Icode/client
+    - -Icode/renderer
+    - -Icode/qcommon
+    - -Icode/botai
+    - -Icode/sofia/cgame
+    - -Icode/sofia/game
+    - -Icode/sofia/client
+    - -Icode/sofia/renderer
+    

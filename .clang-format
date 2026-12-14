@@ -1,0 +1,81 @@
+---
+BasedOnStyle: LLVM
+Language: Cpp
+
+# General & Indentation
+LineEnding: LF
+InsertNewlineAtEOF: true
+ColumnLimit: 0
+UseTab: Always
+IndentWidth: 4
+TabWidth: 4
+ContinuationIndentWidth: 4
+IndentCaseLabels: false
+IndentCaseBlocks: false
+IndentGotoLabels: false
+IndentPPDirectives: None
+NamespaceIndentation: None
+MaxEmptyLinesToKeep: 2
+KeepEmptyLines:
+  AtEndOfFile: false
+  AtStartOfBlock: true
+  AtStartOfFile: true
+
+# Braces, Newlines & One-Liners
+BreakBeforeBraces: Attach
+InsertBraces: false
+RemoveBracesLLVM: false
+RemoveSemicolon: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortEnumsOnASingleLine: true
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine:
+  Empty: true
+  Inline: true
+  Other: true
+
+# Spacing
+PointerAlignment: Right
+DerivePointerAlignment: true
+SpaceAfterCStyleCast: false
+SpaceAfterLogicalNot: false
+SpaceBeforeAssignmentOperators: true
+SpaceBeforeCaseColon: false
+SpaceBeforeParens: ControlStatements
+SpaceBeforeSquareBrackets: false
+SpaceInEmptyBraces: Never
+SpacesBeforeTrailingComments: 1
+SpacesInSquareBrackets: false
+SpacesInParens: Custom
+SpacesInParensOptions:
+  ExceptDoubleParentheses: false
+  InCStyleCasts: false
+  InConditionalStatements: true
+  InEmptyParentheses: false
+  Other: true
+
+# Alignment (matches align_*_span = 0 and align_nl_cont = false)
+AlignAfterOpenBracket: true
+AlignEscapedNewlines: DontAlign
+AlignOperands: Align
+AlignConsecutiveAssignments:
+  Enabled: false
+AlignConsecutiveBitFields:
+  Enabled: false
+AlignConsecutiveDeclarations:
+  Enabled: false
+AlignConsecutiveMacros:
+  Enabled: false
+AlignTrailingComments:
+  Kind: Leave
+
+# Comments, Strings & Includes
+BreakStringLiterals: false
+ReflowComments: Never
+SortIncludes:
+  Enabled: false
+IncludeBlocks: Preserve
+...
+

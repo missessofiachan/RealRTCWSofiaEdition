@@ -29,12 +29,12 @@
 #define SURF_CARPET 0x2000000
 #endif
 
-#define SOFIA_REV_NUM_RAYS          14
-#define SOFIA_REV_MAX_DIST          1600.0f
-#define SOFIA_REV_SMOOTH_TAU        0.70f
-#define SOFIA_REV_MAX_WET_GAIN      0.34f
-#define SOFIA_REV_MAX_DECAY         1.95f
-#define SOFIA_REV_MAX_GAINHF        0.60f
+#define SOFIA_REV_NUM_RAYS 14
+#define SOFIA_REV_MAX_DIST 1600.0f
+#define SOFIA_REV_SMOOTH_TAU 0.70f
+#define SOFIA_REV_MAX_WET_GAIN 0.34f
+#define SOFIA_REV_MAX_DECAY 1.95f
+#define SOFIA_REV_MAX_GAINHF 0.60f
 #define SOFIA_REV_MAX_DECAY_HFRATIO 0.70f
 
 typedef struct {
@@ -166,8 +166,8 @@ static inline float SofiaRev_StepSmoothScalar( float current, float target, floa
 
 static inline sofiaRevEnv_t SofiaRev_StepSmoothEnv( sofiaRevEnv_t current, sofiaRevEnv_t target, float dt ) {
 	sofiaRevEnv_t out;
-	out.skyRatio   = SofiaRev_StepSmoothScalar( current.skyRatio, target.skyRatio, dt );
-	out.roomSize   = SofiaRev_StepSmoothScalar( current.roomSize, target.roomSize, dt );
+	out.skyRatio = SofiaRev_StepSmoothScalar( current.skyRatio, target.skyRatio, dt );
+	out.roomSize = SofiaRev_StepSmoothScalar( current.roomSize, target.roomSize, dt );
 	out.absorption = SofiaRev_StepSmoothScalar( current.absorption, target.absorption, dt );
 	return out;
 }
@@ -180,21 +180,21 @@ static inline sofiaRevParams_t SofiaRev_CalcParams( sofiaRevEnv_t env, int isUnd
 	float absb = SofiaRev_Clamp01( env.absorption );
 
 	if ( isUnderwater ) {
-		p.density             = 0.90f;
-		p.diffusion           = 0.90f;
-		p.gain                = SofiaRev_Clamp( 0.24f * str, 0.0f, 0.55f );
-		p.gainHF              = 0.12f;
-		p.gainLF              = 0.72f;
-		p.decayTime           = 0.45f;
-		p.decayHFRatio        = 0.25f;
-		p.reflectionsGain     = 0.35f;
-		p.reflectionsDelay    = 0.006f;
-		p.lateReverbGain      = 0.65f;
-		p.lateReverbDelay     = 0.012f;
+		p.density = 0.90f;
+		p.diffusion = 0.90f;
+		p.gain = SofiaRev_Clamp( 0.24f * str, 0.0f, 0.55f );
+		p.gainHF = 0.12f;
+		p.gainLF = 0.72f;
+		p.decayTime = 0.45f;
+		p.decayHFRatio = 0.25f;
+		p.reflectionsGain = 0.35f;
+		p.reflectionsDelay = 0.006f;
+		p.lateReverbGain = 0.65f;
+		p.lateReverbDelay = 0.012f;
 		p.airAbsorptionGainHF = 0.985f;
-		p.roomRolloffFactor   = 0.0f;
-		p.modulationDepth     = 0.0f;
-		p.echoDepth           = 0.0f;
+		p.roomRolloffFactor = 0.0f;
+		p.modulationDepth = 0.0f;
+		p.echoDepth = 0.0f;
 		return p;
 	}
 
@@ -216,21 +216,21 @@ static inline sofiaRevParams_t SofiaRev_CalcParams( sofiaRevEnv_t env, int isUnd
 		baseGain = ( 0.14f + 0.14f * size + 0.06f * refl ) * skyKeep;
 		baseGain = SofiaRev_Clamp( baseGain, 0.0f, SOFIA_REV_MAX_WET_GAIN );
 
-		p.density             = SofiaRev_Clamp( 0.85f + 0.15f * size, 0.85f, 1.0f );
-		p.diffusion           = SofiaRev_Clamp( 0.88f + 0.12f * refl, 0.85f, 1.0f );
-		p.gain                = SofiaRev_Clamp( baseGain * str, 0.0f, 0.55f );
-		p.gainHF              = SofiaRev_Clamp( 0.32f + 0.26f * refl, 0.15f, SOFIA_REV_MAX_GAINHF );
-		p.gainLF              = SofiaRev_Clamp( 0.50f + 0.22f * size, 0.50f, 0.75f );
-		p.decayTime           = SofiaRev_Clamp( ( 0.35f + 1.25f * size + 0.35f * refl ) * ( 0.45f + 0.55f * skyKeep ), 0.18f, SOFIA_REV_MAX_DECAY );
-		p.decayHFRatio        = SofiaRev_Clamp( 0.35f + 0.35f * refl, 0.20f, SOFIA_REV_MAX_DECAY_HFRATIO );
-		p.reflectionsGain     = SofiaRev_Clamp( 0.40f + 0.35f * refl, 0.10f, 1.0f );
-		p.reflectionsDelay    = SofiaRev_Clamp( 0.005f + 0.015f * size, 0.005f, 0.025f );
-		p.lateReverbGain      = SofiaRev_Clamp( 0.65f + 0.45f * size, 0.20f, 1.40f );
-		p.lateReverbDelay     = SofiaRev_Clamp( 0.010f + 0.015f * size, 0.005f, 0.025f );
+		p.density = SofiaRev_Clamp( 0.85f + 0.15f * size, 0.85f, 1.0f );
+		p.diffusion = SofiaRev_Clamp( 0.88f + 0.12f * refl, 0.85f, 1.0f );
+		p.gain = SofiaRev_Clamp( baseGain * str, 0.0f, 0.55f );
+		p.gainHF = SofiaRev_Clamp( 0.32f + 0.26f * refl, 0.15f, SOFIA_REV_MAX_GAINHF );
+		p.gainLF = SofiaRev_Clamp( 0.50f + 0.22f * size, 0.50f, 0.75f );
+		p.decayTime = SofiaRev_Clamp( ( 0.35f + 1.25f * size + 0.35f * refl ) * ( 0.45f + 0.55f * skyKeep ), 0.18f, SOFIA_REV_MAX_DECAY );
+		p.decayHFRatio = SofiaRev_Clamp( 0.35f + 0.35f * refl, 0.20f, SOFIA_REV_MAX_DECAY_HFRATIO );
+		p.reflectionsGain = SofiaRev_Clamp( 0.40f + 0.35f * refl, 0.10f, 1.0f );
+		p.reflectionsDelay = SofiaRev_Clamp( 0.005f + 0.015f * size, 0.005f, 0.025f );
+		p.lateReverbGain = SofiaRev_Clamp( 0.65f + 0.45f * size, 0.20f, 1.40f );
+		p.lateReverbDelay = SofiaRev_Clamp( 0.010f + 0.015f * size, 0.005f, 0.025f );
 		p.airAbsorptionGainHF = 0.992f;
-		p.roomRolloffFactor   = 0.0f;
-		p.modulationDepth     = 0.0f;
-		p.echoDepth           = 0.0f;
+		p.roomRolloffFactor = 0.0f;
+		p.modulationDepth = 0.0f;
+		p.echoDepth = 0.0f;
 	}
 
 	return p;

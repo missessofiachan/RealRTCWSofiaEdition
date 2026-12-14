@@ -126,22 +126,40 @@ void CG_DrawSofiaOverlay( void ) {
 
 		if ( m->type == 'T' ) {
 			tag = "GOLD";
-			accentColor[0] = 1.0f; accentColor[1] = 0.84f; accentColor[2] = 0.15f; accentColor[3] = alpha;
+			accentColor[0] = 1.0f;
+			accentColor[1] = 0.84f;
+			accentColor[2] = 0.15f;
+			accentColor[3] = alpha;
 		} else if ( m->type == 'S' ) {
 			tag = "SECRET";
-			accentColor[0] = 0.30f; accentColor[1] = 0.88f; accentColor[2] = 1.0f; accentColor[3] = alpha;
+			accentColor[0] = 0.30f;
+			accentColor[1] = 0.88f;
+			accentColor[2] = 1.0f;
+			accentColor[3] = alpha;
 		} else if ( m->type == 'N' ) {
 			tag = "ENTRY";
-			accentColor[0] = 0.25f; accentColor[1] = 0.92f; accentColor[2] = 0.55f; accentColor[3] = alpha;
+			accentColor[0] = 0.25f;
+			accentColor[1] = 0.92f;
+			accentColor[2] = 0.55f;
+			accentColor[3] = alpha;
 		} else if ( m->type == 'O' ) {
 			tag = m->label[0] ? m->label : "OBJECTIVE";
-			accentColor[0] = 0.85f; accentColor[1] = 0.45f; accentColor[2] = 1.0f; accentColor[3] = alpha;
+			accentColor[0] = 0.85f;
+			accentColor[1] = 0.45f;
+			accentColor[2] = 1.0f;
+			accentColor[3] = alpha;
 		} else {
 			tag = "EXIT";
-			accentColor[0] = 1.0f; accentColor[1] = 0.52f; accentColor[2] = 0.18f; accentColor[3] = alpha;
+			accentColor[0] = 1.0f;
+			accentColor[1] = 0.52f;
+			accentColor[2] = 0.18f;
+			accentColor[3] = alpha;
 		}
 
-		bgColor[0] = 0.04f; bgColor[1] = 0.05f; bgColor[2] = 0.07f; bgColor[3] = 0.55f * alpha;
+		bgColor[0] = 0.04f;
+		bgColor[1] = 0.05f;
+		bgColor[2] = 0.07f;
+		bgColor[3] = 0.55f * alpha;
 		if ( offscreen ) {
 			CG_FillRect( sx - 1.5f, sy - 1.5f, 3.0f, 3.0f, accentColor );
 			continue;
@@ -152,7 +170,10 @@ void CG_DrawSofiaOverlay( void ) {
 		if ( i == bestIdx ) {
 			accentColor[3] = 0.85f;
 			bgColor[3] = 0.55f;
-			textColor[0] = 0.92f; textColor[1] = 0.94f; textColor[2] = 0.96f; textColor[3] = 0.80f;
+			textColor[0] = 0.92f;
+			textColor[1] = 0.94f;
+			textColor[2] = 0.96f;
+			textColor[3] = 0.80f;
 			distStr = va( " %dm", (int)( distM + 0.5f ) );
 
 			tagW = (float)CG_Text_Width( tag, 0, 0.13f, 0 );
