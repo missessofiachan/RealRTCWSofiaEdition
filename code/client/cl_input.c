@@ -4,7 +4,7 @@
 Return to Castle Wolfenstein single player GPL Source Code
 Copyright (C) 1999-2010 id Software LLC, a ZeniMax Media company. 
 
-This file is part of the Return to Castle Wolfenstein single player GPL Source Code (RTCW SP Source Code).  
+This file is part of the Return to Castle Wolfenstein single player GPL Source Code (“RTCW SP Source Code”).  
 
 RTCW SP Source Code is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -21,12 +21,12 @@ along with RTCW SP Source Code.  If not, see <http://www.gnu.org/licenses/>.
 
 In addition, the RTCW SP Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the RTCW SP Source Code.  If not, please request a copy in writing from id Software at the address below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 200, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
 
-// cl.input.c  -- builds an intended movement command to send to the server
+// cl_input.c  -- builds an intended movement command to send to the server
 
 #include "client.h"
 #include "cl_sofia_subtick.h"
@@ -60,6 +60,7 @@ at the same time.
 static kbutton_t kb[NUM_BUTTONS];
 
 static qboolean s_isToggledCrouch = qfalse;
+static qboolean s_forcedWalk = qfalse;
 
 #ifdef USE_VOIP
 kbutton_t	in_voiprecord;
@@ -143,22 +144,21 @@ void IN_KeyUp( kbutton_t *b ) {
 	// save timestamp for partial frame summing
 	c = Cmd_Argv( 2 );
 	uptime = atoi( c );
-	if ( uptime ) {
-		b->msec += uptime - b->downtime;
+	if ( uptime && b->downtime ) {
+		int dt = (int)( uptime - b->downtime );
+		if ( dt > 0 ) {
+			b->msec += dt;
+		}
 	} else {
 		b->msec += frame_msec / 2;
 	}
-
-	b->active = qfalse;
 }
 
 void IN_KeyToggle( kbutton_t *b ) {
 	if ( s_isToggledCrouch ) {
-	 	IN_KeyUp(b);
-	 	// Com_Printf("= 1 -> %i\n", s_isToggledCrouch);
+		IN_KeyUp( b );
 	} else {
-	 	IN_KeyDown(b);
-	 	// Com_Printf("= 0 -> %i\n", s_isToggledCrouch);
+		IN_KeyDown( b );
 	}
 
 	s_isToggledCrouch = !s_isToggledCrouch;
@@ -229,11 +229,11 @@ void IN_ForceUntoggleCrouch( void ) {
 void IN_DownToggle( void ) {IN_KeyToggle( &kb[KB_DOWN] );}
 
 void IN_UpDown( void ) {
-    if ( s_isToggledCrouch ) {
-        IN_ForceUntoggleCrouch();
-        return;
-    }
-    IN_KeyDown( &kb[KB_UP] );
+	if ( s_isToggledCrouch ) {
+		IN_ForceUntoggleCrouch();
+		return;
+	}
+	IN_KeyDown( &kb[KB_UP] );
 }
 void IN_UpUp( void ) {IN_KeyUp( &kb[KB_UP] );}
 void IN_DownDown( void ) {IN_KeyDown( &kb[KB_DOWN] );}
@@ -261,16 +261,14 @@ void IN_StrafeDown( void ) {IN_KeyDown( &kb[KB_STRAFE] );}
 void IN_StrafeUp( void ) {IN_KeyUp( &kb[KB_STRAFE] );}
 
 #ifdef USE_VOIP
-void IN_VoipRecordDown(void)
-{
-	IN_KeyDown(&in_voiprecord);
-	Cvar_Set("cl_voipSend", "1");
+void IN_VoipRecordDown( void ) {
+	IN_KeyDown( &in_voiprecord );
+	Cvar_Set( "cl_voipSend", "1" );
 }
 
-void IN_VoipRecordUp(void)
-{
-	IN_KeyUp(&in_voiprecord);
-	Cvar_Set("cl_voipSend", "0");
+void IN_VoipRecordUp( void ) {
+	IN_KeyUp( &in_voiprecord );
+	Cvar_Set( "cl_voipSend", "0" );
 }
 #endif
 
@@ -284,11 +282,6 @@ void IN_Button3Down( void ) {IN_KeyDown( &kb[KB_BUTTONS3] );}
 void IN_Button3Up( void ) {IN_KeyUp( &kb[KB_BUTTONS3] );}
 void IN_Button4Down( void ) {IN_KeyDown( &kb[KB_BUTTONS4] );}
 void IN_Button4Up( void ) {IN_KeyUp( &kb[KB_BUTTONS4] );}
-// void IN_Button5Down(void) {IN_KeyDown(&kb[KB_BUTTONS5]);}
-// void IN_Button5Up(void) {IN_KeyUp(&kb[KB_BUTTONS5]);}
-
-// void IN_Button6Down(void) {IN_KeyDown(&kb[KB_BUTTONS6]);}
-// void IN_Button6Up(void) {IN_KeyUp(&kb[KB_BUTTONS6]);}
 
 // Rafael activate
 void IN_ActivateDown( void ) {IN_KeyDown( &kb[KB_BUTTONS6] );}
@@ -305,24 +298,24 @@ void IN_SprintUp( void ) {IN_KeyUp( &kb[KB_BUTTONS5] );}
 
 
 // wbuttons (wolf buttons)
-void IN_Wbutton0Down( void )  { IN_KeyDown( &kb[KB_WBUTTONS0] );    }   //----(SA) secondary fire button
-void IN_Wbutton0Up( void )    { IN_KeyUp( &kb[KB_WBUTTONS0] );  }
-void IN_ZoomDown( void )      { IN_KeyDown( &kb[KB_WBUTTONS1] );    }   //----(SA)	zoom key
-void IN_ZoomUp( void )        { IN_KeyUp( &kb[KB_WBUTTONS1] );  }
-void IN_QuickGrenDown( void ) { IN_KeyDown( &kb[KB_WBUTTONS2] );    }   //----(SA)	"Quickgrenade"
-void IN_QuickGrenUp( void )   { IN_KeyUp( &kb[KB_WBUTTONS2] );  }
-void IN_ReloadDown( void )    { IN_KeyDown( &kb[KB_WBUTTONS3] );    }   //----(SA)	manual weapon re-load
-void IN_ReloadUp( void )      { IN_KeyUp( &kb[KB_WBUTTONS3] );  }
-void IN_LeanLeftDown( void )  { IN_KeyDown( &kb[KB_WBUTTONS4] );    }   //----(SA)	lean left
-void IN_LeanLeftUp( void )    { IN_KeyUp( &kb[KB_WBUTTONS4] );  }
-void IN_LeanRightDown( void ) { IN_KeyDown( &kb[KB_WBUTTONS5] );    }   //----(SA)	lean right
-void IN_LeanRightUp( void )   { IN_KeyUp( &kb[KB_WBUTTONS5] );  }
+void IN_Wbutton0Down( void )  { IN_KeyDown( &kb[KB_WBUTTONS0] ); }   //----(SA) secondary fire button
+void IN_Wbutton0Up( void )    { IN_KeyUp( &kb[KB_WBUTTONS0] ); }
+void IN_ZoomDown( void )      { IN_KeyDown( &kb[KB_WBUTTONS1] ); }   //----(SA) zoom key
+void IN_ZoomUp( void )        { IN_KeyUp( &kb[KB_WBUTTONS1] ); }
+void IN_QuickGrenDown( void ) { IN_KeyDown( &kb[KB_WBUTTONS2] ); }   //----(SA) "Quickgrenade"
+void IN_QuickGrenUp( void )   { IN_KeyUp( &kb[KB_WBUTTONS2] ); }
+void IN_ReloadDown( void )    { IN_KeyDown( &kb[KB_WBUTTONS3] ); }   //----(SA) manual weapon re-load
+void IN_ReloadUp( void )      { IN_KeyUp( &kb[KB_WBUTTONS3] ); }
+void IN_LeanLeftDown( void )  { IN_KeyDown( &kb[KB_WBUTTONS4] ); }   //----(SA) lean left
+void IN_LeanLeftUp( void )    { IN_KeyUp( &kb[KB_WBUTTONS4] ); }
+void IN_LeanRightDown( void ) { IN_KeyDown( &kb[KB_WBUTTONS5] ); }   //----(SA) lean right
+void IN_LeanRightUp( void )   { IN_KeyUp( &kb[KB_WBUTTONS5] ); }
 
 // unused
-void IN_Wbutton6Down( void )  { IN_KeyDown( &kb[KB_WBUTTONS6] );    }
-void IN_Wbutton6Up( void )    { IN_KeyUp( &kb[KB_WBUTTONS6] );  }
-void IN_Wbutton7Down( void )  { IN_KeyDown( &kb[KB_WBUTTONS7] );    }
-void IN_Wbutton7Up( void )    { IN_KeyUp( &kb[KB_WBUTTONS7] );  }
+void IN_Wbutton6Down( void )  { IN_KeyDown( &kb[KB_WBUTTONS6] ); }
+void IN_Wbutton6Up( void )    { IN_KeyUp( &kb[KB_WBUTTONS6] ); }
+void IN_Wbutton7Down( void )  { IN_KeyDown( &kb[KB_WBUTTONS7] ); }
+void IN_Wbutton7Up( void )    { IN_KeyUp( &kb[KB_WBUTTONS7] ); }
 
 void IN_CenterView( void ) {
 	cl.viewangles[PITCH] = -SHORT2ANGLE( cl.snap.ps.delta_angles[PITCH] );
@@ -358,9 +351,9 @@ void CL_AdjustAngles( void ) {
 	float speed;
 
 	if ( kb[KB_SPEED].active ) {
-		speed = 0.001 * cls.frametime * cl_anglespeedkey->value;
+		speed = 0.001f * cls.frametime * cl_anglespeedkey->value;
 	} else {
-		speed = 0.001 * cls.frametime;
+		speed = 0.001f * cls.frametime;
 	}
 
 	if ( !kb[KB_STRAFE].active ) {
@@ -438,7 +431,6 @@ void CL_KeyMove( usercmd_t *cmd ) {
 		// Rafael - Kick
 		cmd->wolfkick = ClampChar( kick );
 		// done
-
 	}
 }
 
@@ -448,30 +440,29 @@ CL_MouseEvent
 =================
 */
 void CL_MouseEvent( int dx, int dy, int time ) {
-    // Any real mouse movement marks KBM as active input device
-    if ( dx || dy ) {
-        s_lastMouseInputTime = time;
-    }
+	// Any real mouse movement marks KBM as active input device
+	if ( dx || dy ) {
+		s_lastMouseInputTime = time;
+	}
 
 	if ( cl_weaponWheelActive && cl_weaponWheelActive->integer ) {
-        VM_Call( cgvm, CG_MOUSE_EVENT, dx, dy );
-        return;
-    }
+		VM_Call( cgvm, CG_MOUSE_EVENT, dx, dy );
+		return;
+	}
 
-    if ( Key_GetCatcher( ) & KEYCATCH_UI ) {
-        VM_Call( uivm, UI_MOUSE_EVENT, dx, dy );
-    } else if (Key_GetCatcher( ) & KEYCATCH_CGAME) {
-        VM_Call( cgvm, CG_MOUSE_EVENT, dx, dy );
-    } else {
-        cl.mouseDx[cl.mouseIndex] += dx;
-        cl.mouseDy[cl.mouseIndex] += dy;
-    }
+	if ( Key_GetCatcher() & KEYCATCH_UI ) {
+		VM_Call( uivm, UI_MOUSE_EVENT, dx, dy );
+	} else if ( Key_GetCatcher() & KEYCATCH_CGAME ) {
+		VM_Call( cgvm, CG_MOUSE_EVENT, dx, dy );
+	} else {
+		cl.mouseDx[cl.mouseIndex] += dx;
+		cl.mouseDy[cl.mouseIndex] += dy;
+	}
 }
 
-static float CL_NormalizeJoyAxis16(int v)
-{
-    // v is Sint16-ish in [-32768..32767]
-    return (v >= 0) ? (v / 32767.0f) : (v / 32768.0f);
+static float CL_NormalizeJoyAxis16( int v ) {
+	// v is Sint16-ish in [-32768..32767]
+	return ( v >= 0 ) ? ( v / 32767.0f ) : ( v / 32768.0f );
 }
 
 /*
@@ -482,177 +473,195 @@ Joystick values stay set until changed
 =================
 */
 void CL_JoystickEvent( int axis, int value, int time ) {
-    if ( axis < 0 || axis >= MAX_JOYSTICK_AXIS ) {
-        Com_Error( ERR_DROP, "CL_JoystickEvent: bad axis %i", axis );
-    }
+	float norm;
 
-    float norm = CL_NormalizeJoyAxis16(value);
-    cl.joystickAxis[axis] = norm;
+	if ( axis < 0 || axis >= MAX_JOYSTICK_AXIS ) {
+		Com_Error( ERR_DROP, "CL_JoystickEvent: bad axis %i", axis );
+	}
 
-    // Mark gamepad as active only if it exceeds a small noise floor.
-    // Use something close to your deadzone (or a little smaller).
-    if ( fabsf(norm) > 0.08f ) {
-        s_lastJoyInputTime = time;
-    }
+	norm = CL_NormalizeJoyAxis16( value );
+	cl.joystickAxis[axis] = norm;
 
-	if (cl_weaponWheelActive && cl_weaponWheelActive->integer)
-	{
-		VM_Call(cgvm, CG_JOYSTICK_EVENT, axis, value);
+	// Mark gamepad as active only if it exceeds a small noise floor.
+	if ( fabsf( norm ) > 0.08f ) {
+		s_lastJoyInputTime = time;
+	}
+
+	if ( cl_weaponWheelActive && cl_weaponWheelActive->integer ) {
+		VM_Call( cgvm, CG_JOYSTICK_EVENT, axis, value );
 		return;
 	}
-	
 }
 
-static qboolean CL_UsingGamepadNow( void )
-{
-    // If the most recent meaningful input was joystick, we’re in gamepad mode.
-    // Also add a small “hold” so tiny mouse bumps don’t instantly kill AA.
-    const int HOLD_MS = 250;
+static qboolean CL_UsingGamepadNow( void ) {
+	// If the most recent meaningful input was joystick, we're in gamepad mode.
+	// Also add a small hold so tiny mouse bumps don't instantly kill AA.
+	const int HOLD_MS = 250;
 
-    if ( (cls.realtime - s_lastJoyInputTime) > 2000 ) {
-        // No joystick activity for a while -> definitely not using gamepad
-        return qfalse;
-    }
+	if ( s_lastJoyInputTime <= 0 || cls.realtime < s_lastJoyInputTime ) {
+		return qfalse;
+	}
 
-    // If mouse input happened very recently after joystick, treat as KBM.
-    if ( (cls.realtime - s_lastMouseInputTime) < HOLD_MS &&
-         s_lastMouseInputTime > s_lastJoyInputTime ) {
-        return qfalse;
-    }
+	if ( ( cls.realtime - s_lastJoyInputTime ) > 2000 ) {
+		return qfalse;
+	}
 
-    return (s_lastJoyInputTime >= s_lastMouseInputTime);
+	// If mouse input happened very recently after joystick, treat as KBM.
+	if ( s_lastMouseInputTime > s_lastJoyInputTime &&
+	     ( cls.realtime - s_lastMouseInputTime ) < HOLD_MS ) {
+		return qfalse;
+	}
+
+	return ( s_lastJoyInputTime >= s_lastMouseInputTime ) ? qtrue : qfalse;
 }
 
-
-static float CL_DeadzoneRescale(float x, float dz)
-{
-    float ax = fabsf(x);
-    if (ax <= dz) return 0.0f;
-    float sign = (x < 0.0f) ? -1.0f : 1.0f;
-    return sign * ((ax - dz) / (1.0f - dz));
+static float CL_Blend60Hz( float perFrame60, float dt ) {
+	if ( perFrame60 <= 0.0f || dt <= 0.0f ) {
+		return 0.0f;
+	}
+	if ( perFrame60 >= 1.0f ) {
+		return 1.0f;
+	}
+	return 1.0f - powf( 1.0f - perFrame60, dt * 60.0f );
 }
 
-static float CL_ApplyExpo(float x, float expo)
-{
-    float ax = fabsf(x);
-    float sign = (x < 0.0f) ? -1.0f : 1.0f;
-    return sign * powf(ax, expo);
+static float CL_DeadzoneRescale( float x, float dz ) {
+	float ax = fabsf( x );
+	float sign;
+
+	if ( ax <= dz ) {
+		return 0.0f;
+	}
+	sign = ( x < 0.0f ) ? -1.0f : 1.0f;
+	return sign * ( ( ax - dz ) / ( 1.0f - dz ) );
+}
+
+static float CL_ApplyExpo( float x, float expo ) {
+	float ax = fabsf( x );
+	float sign = ( x < 0.0f ) ? -1.0f : 1.0f;
+	return sign * powf( ax, expo );
 }
 
 void CL_GamepadUIMouseMove( void ) {
-    if ( !(Key_GetCatcher() & KEYCATCH_UI) ) {
-        return;
-    }
+	static float fracX = 0.0f;
+	static float fracY = 0.0f;
+	float lx, ly, dt, dz, expo, speed, fx, fy;
+	int dx, dy;
 
-float lx = cl.joystickAxis[0];
-float ly = cl.joystickAxis[1];
+	if ( !( Key_GetCatcher() & KEYCATCH_UI ) ) {
+		fracX = 0.0f;
+		fracY = 0.0f;
+		return;
+	}
 
-    float dt = cls.frametime * 0.001f;
-    if ( dt <= 0.0f ) dt = 1.0f / 60.0f;
+	lx = cl.joystickAxis[0];
+	ly = cl.joystickAxis[1];
 
-    // Tunables
-    float dz   = j_uiDeadzone->value; 
-    float expo = j_uiExpo->value;      
-    float speed = j_uiSpeed->value;    
+	dt = cls.frametime * 0.001f;
+	if ( dt <= 0.0f ) {
+		dt = 1.0f / 60.0f;
+	}
 
-    // Deadzone + rescale
-    lx = CL_DeadzoneRescale(lx, dz);
-    ly = CL_DeadzoneRescale(ly, dz);
+	dz    = j_uiDeadzone->value;
+	expo  = j_uiExpo->value;
+	speed = j_uiSpeed->value;
 
-    if ( lx == 0.0f && ly == 0.0f ) {
-        return;
-    }
+	lx = CL_DeadzoneRescale( lx, dz );
+	ly = CL_DeadzoneRescale( ly, dz );
 
-    // Expo for precision near center
-    lx = CL_ApplyExpo(lx, expo);
-    ly = CL_ApplyExpo(ly, expo);
+	if ( lx == 0.0f && ly == 0.0f ) {
+		fracX = 0.0f;
+		fracY = 0.0f;
+		return;
+	}
 
-    static float fracX = 0.0f;
-    static float fracY = 0.0f;
+	lx = CL_ApplyExpo( lx, expo );
+	ly = CL_ApplyExpo( ly, expo );
 
-    float fx = lx * speed * dt + fracX;
-    float fy = ly * speed * dt + fracY;
+	fx = lx * speed * dt + fracX;
+	fy = ly * speed * dt + fracY;
 
-    int dx = (int)fx;
-    int dy = (int)fy;
+	dx = (int)fx;
+	dy = (int)fy;
 
-    fracX = fx - dx;
-    fracY = fy - dy;
+	fracX = fx - dx;
+	fracY = fy - dy;
 
-    if ( dx || dy ) {
-        CL_MouseEvent( dx, dy, cls.realtime );
-    }
+	// Dispatch directly to UI VM so stick cursor movement never stamps s_lastMouseInputTime
+	if ( ( dx || dy ) && uivm ) {
+		VM_Call( uivm, UI_MOUSE_EVENT, dx, dy );
+	}
 }
 
 
 static int s_lastAimAssistPreset = -999;
 
 static void CL_ApplyAimAssistPreset( int preset ) {
-    switch ( preset ) {
-    default:
-    case 0: // OFF
-        Cvar_SetValue( "j_aimassist_slowdown",       0.0f );
-        Cvar_SetValue( "j_aimassist_magnet",         0.0f );
-        Cvar_SetValue( "j_aimassist_strafemagnet",   0.0f );
-        Cvar_SetValue( "j_aimassist_minstrength",    1.0f );
-        Cvar_SetValue( "j_aimassist_minstick",       0.12f );
-        Cvar_SetValue( "j_aimassist_turnrate",       0.0f );
-        Cvar_SetValue( "j_aimassist_turnrate_ads",   0.0f );
-		Cvar_SetValue( "j_aimassist_recoil", 0.0f );
-        break;
+	switch ( preset ) {
+	default:
+	case 0: // OFF
+		Cvar_SetValue( "j_aimassist_slowdown",     0.0f );
+		Cvar_SetValue( "j_aimassist_magnet",       0.0f );
+		Cvar_SetValue( "j_aimassist_strafemagnet", 0.0f );
+		Cvar_SetValue( "j_aimassist_minstrength",  1.0f );
+		Cvar_SetValue( "j_aimassist_minstick",     0.12f );
+		Cvar_SetValue( "j_aimassist_turnrate",     0.0f );
+		Cvar_SetValue( "j_aimassist_turnrate_ads", 0.0f );
+		Cvar_SetValue( "j_aimassist_recoil",       0.0f );
+		break;
 
-    case 1: // LIGHT (noticeably on, still subtle)
-        Cvar_SetValue( "j_aimassist_slowdown",       0.42f );   // was 0.34
-        Cvar_SetValue( "j_aimassist_magnet",         0.26f );   // was 0.16 (biggest bump)
-        Cvar_SetValue( "j_aimassist_strafemagnet",   0.14f );   // was 0.10
-        Cvar_SetValue( "j_aimassist_minstrength",    0.55f );   // keep
-        Cvar_SetValue( "j_aimassist_minstick",       0.11f );   // slightly easier engage
-        Cvar_SetValue( "j_aimassist_turnrate",       130.0f );  // was 105
-        Cvar_SetValue( "j_aimassist_turnrate_ads",   95.0f );   // was 75
-		Cvar_SetValue( "j_aimassist_recoil", 0.10f );
-        break;
+	case 1: // LIGHT
+		Cvar_SetValue( "j_aimassist_slowdown",     0.42f );
+		Cvar_SetValue( "j_aimassist_magnet",       0.26f );
+		Cvar_SetValue( "j_aimassist_strafemagnet", 0.14f );
+		Cvar_SetValue( "j_aimassist_minstrength",  0.55f );
+		Cvar_SetValue( "j_aimassist_minstick",     0.11f );
+		Cvar_SetValue( "j_aimassist_turnrate",     130.0f );
+		Cvar_SetValue( "j_aimassist_turnrate_ads", 95.0f );
+		Cvar_SetValue( "j_aimassist_recoil",       0.10f );
+		break;
 
-    case 2: // MEDIUM (strong, “modern shooter” feeling)
-        Cvar_SetValue( "j_aimassist_slowdown",       0.60f );   // was 0.52
-        Cvar_SetValue( "j_aimassist_magnet",         0.42f );   // was 0.28
-        Cvar_SetValue( "j_aimassist_strafemagnet",   0.24f );   // was 0.20
-        Cvar_SetValue( "j_aimassist_minstrength",    0.40f );   // engage a bit more often than 0.42
-        Cvar_SetValue( "j_aimassist_minstick",       0.10f );   // easier micro-corrections
-        Cvar_SetValue( "j_aimassist_turnrate",       175.0f );  // was 140
-        Cvar_SetValue( "j_aimassist_turnrate_ads",   125.0f );  // was 95
-		Cvar_SetValue( "j_aimassist_recoil", 0.22f );
-        break;
+	case 2: // MEDIUM
+		Cvar_SetValue( "j_aimassist_slowdown",     0.60f );
+		Cvar_SetValue( "j_aimassist_magnet",       0.42f );
+		Cvar_SetValue( "j_aimassist_strafemagnet", 0.24f );
+		Cvar_SetValue( "j_aimassist_minstrength",  0.40f );
+		Cvar_SetValue( "j_aimassist_minstick",     0.10f );
+		Cvar_SetValue( "j_aimassist_turnrate",     175.0f );
+		Cvar_SetValue( "j_aimassist_turnrate_ads", 125.0f );
+		Cvar_SetValue( "j_aimassist_recoil",       0.22f );
+		break;
 
-    case 3: // STRONG (very noticeable, but breakout+escape still prevent glue)
-        Cvar_SetValue( "j_aimassist_slowdown",       0.78f );   // was 0.68
-        Cvar_SetValue( "j_aimassist_magnet",         0.60f );   // was 0.42
-        Cvar_SetValue( "j_aimassist_strafemagnet",   0.34f );   // was 0.30
-        Cvar_SetValue( "j_aimassist_minstrength",    0.30f );   // a bit more strafe follow engagement
-        Cvar_SetValue( "j_aimassist_minstick",       0.09f );   // allows “sticky” micro-aim
-        Cvar_SetValue( "j_aimassist_turnrate",       220.0f );  // was 175 (more correction bandwidth)
-        Cvar_SetValue( "j_aimassist_turnrate_ads",   160.0f );  // was 120
-		 Cvar_SetValue( "j_aimassist_recoil", 0.35f );
-        break;
-    }
+	case 3: // STRONG
+		Cvar_SetValue( "j_aimassist_slowdown",     0.78f );
+		Cvar_SetValue( "j_aimassist_magnet",       0.60f );
+		Cvar_SetValue( "j_aimassist_strafemagnet", 0.34f );
+		Cvar_SetValue( "j_aimassist_minstrength",  0.30f );
+		Cvar_SetValue( "j_aimassist_minstick",     0.09f );
+		Cvar_SetValue( "j_aimassist_turnrate",     220.0f );
+		Cvar_SetValue( "j_aimassist_turnrate_ads", 160.0f );
+		Cvar_SetValue( "j_aimassist_recoil",       0.35f );
+		break;
+	}
 }
 
 void CL_UpdateAimAssistPreset( void ) {
-    int preset;
+	int preset;
 
-    if ( !j_aimassist ) {
-        return;
-    }
+	if ( !j_aimassist ) {
+		return;
+	}
 
-    preset = j_aimassist->integer;
-    if ( preset < 0 ) preset = 0;
-    if ( preset > 3 ) preset = 3;
+	preset = j_aimassist->integer;
+	if ( preset < 0 ) preset = 0;
+	if ( preset > 3 ) preset = 3;
 
-    if ( preset == s_lastAimAssistPreset ) {
-        return; // no change
-    }
+	if ( preset == s_lastAimAssistPreset ) {
+		return;
+	}
 
-    s_lastAimAssistPreset = preset;
-    CL_ApplyAimAssistPreset( preset );
+	s_lastAimAssistPreset = preset;
+	CL_ApplyAimAssistPreset( preset );
 }
 
 /*
@@ -661,350 +670,235 @@ CL_JoystickMove
 =================
 */
 void CL_JoystickMove( usercmd_t *cmd ) {
+	qboolean weaponWheelActive = ( cl_weaponWheelActive && cl_weaponWheelActive->integer ) ? qtrue : qfalse;
+	float anglespeed;
+	float yawAxis, pitchAxis, yaw, pitch;
+	float forward, right, up;
+
 	CL_UpdateAimAssistPreset();
-    float anglespeed;
 
-    float yawAxis   = cl.joystickAxis[j_yaw_axis->integer];
-    float pitchAxis = cl.joystickAxis[j_pitch_axis->integer];
+	yawAxis   = cl.joystickAxis[j_yaw_axis->integer];
+	pitchAxis = cl.joystickAxis[j_pitch_axis->integer];
 
-    float yaw   = (j_yaw->value   * j_lookSens->value) * yawAxis;
-    float pitch = (j_pitch->value * j_lookSens->value) * pitchAxis;
+	yaw   = ( j_yaw->value   * j_lookSens->value ) * yawAxis;
+	pitch = ( j_pitch->value * j_lookSens->value ) * pitchAxis;
 
-	if (j_invertLook && j_invertLook->integer)
-	{
+	if ( j_invertLook && j_invertLook->integer ) {
 		pitch = -pitch;
 	}
 
-	float forward = (j_forward->value * j_moveSens->value) * cl.joystickAxis[j_forward_axis->integer];
-    float right   = (j_side->value    * j_moveSens->value) * cl.joystickAxis[j_side_axis->integer];
-	float up = (j_up->value * j_moveSens->value) * cl.joystickAxis[j_up_axis->integer];
+	forward = ( j_forward->value * j_moveSens->value ) * cl.joystickAxis[j_forward_axis->integer];
+	right   = ( j_side->value    * j_moveSens->value ) * cl.joystickAxis[j_side_axis->integer];
+	up      = ( j_up->value      * j_moveSens->value ) * cl.joystickAxis[j_up_axis->integer];
 
-	if (cl_useKeyLean->integer && (cmd->buttons & BUTTON_ACTIVATE))
-	{
+	if ( cl_useKeyLean->integer && ( cmd->buttons & BUTTON_ACTIVATE ) ) {
 		const float leanDeadzone = 0.25f;
 
-		if (right > leanDeadzone)
-		{
+		if ( right > leanDeadzone ) {
 			cmd->wbuttons |= WBUTTON_LEANRIGHT;
 			right = 0.0f;
-		}
-		else if (right < -leanDeadzone)
-		{
+		} else if ( right < -leanDeadzone ) {
 			cmd->wbuttons |= WBUTTON_LEANLEFT;
 			right = 0.0f;
 		}
 	}
 
-	// Analog-walk
-	if (j_walk_threshold && j_walk_threshold->value > 0.0f)
-	{
-		float moveMag = sqrtf(forward * forward + right * right);
-
-		// hysteresis band to prevent rapid toggling near the threshold.
+	// Analog-walk (CL_KeyMove already initialized BUTTON_WALKING from KB_SPEED ^ cl_run)
+	if ( j_walk_threshold && j_walk_threshold->value > 0.0f ) {
+		float moveMag = sqrtf( forward * forward + right * right );
 		float thresh = j_walk_threshold->value;
-		float hyst = (j_walk_hysteresis) ? j_walk_hysteresis->value : 0.0f;
+		float hyst = j_walk_hysteresis ? j_walk_hysteresis->value : 0.0f;
 
-		static qboolean s_forcedWalk = qfalse;
-
-		if (!s_forcedWalk)
-		{
-			if (moveMag > 0.0f && moveMag < (thresh - hyst))
-			{
+		if ( !s_forcedWalk ) {
+			if ( moveMag > 0.0f && moveMag < ( thresh - hyst ) ) {
 				s_forcedWalk = qtrue;
 			}
-		}
-		else
-		{
-			if (moveMag >= (thresh + hyst) || moveMag <= 0.0f)
-			{
+		} else {
+			if ( moveMag >= ( thresh + hyst ) || moveMag <= 0.0f ) {
 				s_forcedWalk = qfalse;
 			}
 		}
 
-		if (s_forcedWalk)
-		{
+		if ( s_forcedWalk ) {
 			cmd->buttons |= BUTTON_WALKING;
 		}
-		else
-		{
-			// IMPORTANT:
-			// Don't blindly clear BUTTON_WALKING here, because keyboard logic (speed/run)
-			// may have set it intentionally. We'll only clear it if joystick is the reason.
-			// If you want joystick to override completely, uncomment the clear below.
-			// cmd->buttons &= ~BUTTON_WALKING;
-		}
 	}
 
-	if (!(kb[KB_SPEED].active ^ cl_run->integer))
-	{
-		cmd->buttons |= BUTTON_WALKING;
-	}
-
-	if (kb[KB_SPEED].active)
-	{
+	if ( kb[KB_SPEED].active ) {
 		anglespeed = 0.001f * cls.frametime * cl_anglespeedkey->value;
-	}
-	else
-	{
+	} else {
 		anglespeed = 0.001f * cls.frametime;
 	}
 
-// ---------------------------------------------------------
-// Aim Assist (gamepad) - affects only look (yaw/pitch)
-// Drop-in replacement for your current aim assist block inside CL_JoystickMove()
-// ---------------------------------------------------------
-if ( j_aimassist && j_aimassist->integer && CL_UsingGamepadNow() && !cl_weaponWheelActive->integer ) {
-    float strength = cl.cgameAA_Strength; // 0..1 from cgame
-    if ( strength > 0.0f ) {
+	// ---------------------------------------------------------
+	// Aim Assist (gamepad) - affects only look (yaw/pitch)
+	// ---------------------------------------------------------
+	if ( j_aimassist && j_aimassist->integer && CL_UsingGamepadNow() && !weaponWheelActive ) {
+		float strength = cl.cgameAA_Strength; // 0..1 from cgame
+		if ( strength > 0.0f ) {
+			float stickMag = sqrtf( yawAxis * yawAxis + pitchAxis * pitchAxis );
+			float dt = cls.frametime * 0.001f;
+			float turnRate = j_aimassist_turnrate->value;
+			float maxStep, dy, dp;
+			float escape = 1.0f;
+			const float breakout = 0.75f;
 
-        float stickMag = sqrtf( yawAxis * yawAxis + pitchAxis * pitchAxis );
+			if ( cl.cgameIsZoomed && j_aimassist_turnrate_ads ) {
+				turnRate = j_aimassist_turnrate_ads->value;
+			}
 
-        // Seconds
-        float dt = cls.frametime * 0.001f;
+			maxStep = turnRate * dt;
 
-        // Turn rate (deg/sec), optional ADS
-        float turnRate = j_aimassist_turnrate->value;
-        if ( cl.cgameIsZoomed && j_aimassist_turnrate_ads ) {
-            turnRate = j_aimassist_turnrate_ads->value;
-        }
+			dy = cl.cgameAA_DYaw;
+			dp = cl.cgameAA_DPitch;
 
-        // Max correction this frame in degrees (from turn rate)
-        float maxStep = turnRate * dt;
+			if ( dy >  maxStep ) dy =  maxStep;
+			if ( dy < -maxStep ) dy = -maxStep;
+			if ( dp >  maxStep ) dp =  maxStep;
+			if ( dp < -maxStep ) dp = -maxStep;
 
-        // Read deltas in degrees from cgame
-        float dy = cl.cgameAA_DYaw;
-        float dp = cl.cgameAA_DPitch;
+			// HARD BREAKOUT: disengage completely when pushing stick hard
+			if ( stickMag >= breakout ) {
+				goto aimassist_done;
+			}
 
-        // Clamp correction per frame
-        if ( dy >  maxStep ) dy =  maxStep;
-        if ( dy < -maxStep ) dy = -maxStep;
-        if ( dp >  maxStep ) dp =  maxStep;
-        if ( dp < -maxStep ) dp = -maxStep;
+			// ESCAPE LOGIC: compare stick push in viewangles sign space against (dy, dp)
+			if ( stickMag >= 0.06f ) {
+				float corLen = sqrtf( dy * dy + dp * dp );
+				if ( corLen > 0.001f ) {
+					qboolean invertPitch = ( j_pitch->value < 0.0f ) ? qtrue : qfalse;
+					float signedYaw = ( j_yaw->value < 0.0f ) ? -yawAxis : yawAxis;
+					float signedPitch;
+					float align;
 
+					if ( j_invertLook && j_invertLook->integer ) {
+						invertPitch = !invertPitch;
+					}
+					signedPitch = invertPitch ? -pitchAxis : pitchAxis;
 
-        // ---------------------------------------------------------
-        // HARD BREAKOUT:
-        // If player pushes stick hard, aim assist must fully disengage.
-        // This prevents any "glue / can't move away" behavior.
-        // ---------------------------------------------------------
-        {
-            const float breakout = 0.75f; // tune 0.45..0.70
-            if ( stickMag >= breakout ) {
-                // Do not apply slowdown or any magnetism this frame.
-                goto aimassist_done;
-            }
-        }
+					align = ( signedYaw / stickMag ) * ( dy / corLen ) +
+					        ( signedPitch / stickMag ) * ( dp / corLen );
 
-        // ---------------------------------------------------------
-        // ESCAPE LOGIC:
-        // If player pushes against the correction direction,
-        // weaken or fully disable the assist.
-        // (Use a SMALL threshold so it triggers earlier than minstick.)
-        // ---------------------------------------------------------
-		float escape = 1.0f;
-		if (stickMag >= 0.06f)
-		{
-			// input vs correction alignment (-1 resisting, +1 helping)
-			float inLen = stickMag;
-			float corLen = sqrtf(dy * dy + dp * dp);
-
-			if (corLen > 0.001f)
-			{
-				float nx = yawAxis / inLen;
-				float ny = pitchAxis / inLen;
-
-				float cx = dy / corLen;
-				float cy = dp / corLen;
-
-				float align = nx * cx + ny * cy; // -1..+1
-
-				// If resisting (align < 0), fade out smoothly instead of hard-off
-				if (align < 0.0f)
-				{
-					// tune 0.15..0.40 : bigger = more forgiving
-					float resist = (-align) / 0.25f;
-					if (resist > 1.0f)
-						resist = 1.0f;
-					escape = 1.0f - resist;
+					if ( align < 0.0f ) {
+						float resist = ( -align ) / 0.25f;
+						if ( resist > 1.0f ) {
+							resist = 1.0f;
+						}
+						escape = 1.0f - resist;
+					}
 				}
 			}
-		}
 
-		// ---------------------------------------------------------
-		// 0) Recoil compensation (pitch-only) while firing & locked
-		// ---------------------------------------------------------
-		if (j_aimassist_recoil && j_aimassist_recoil->value > 0.0f)
-		{
+			// 0) Recoil compensation (pitch-only) while firing & locked
+			if ( j_aimassist_recoil && j_aimassist_recoil->value > 0.0f ) {
+				if ( ( cmd->buttons & BUTTON_ATTACK ) && stickMag < 0.22f &&
+				     strength > 0.25f && escape > 0.0f ) {
+					float recoilRate = cl.cgameIsZoomed ? 70.0f : 90.0f;
+					float maxRecoilStep = recoilRate * dt;
+					float rdp = dp;
+					float rc = j_aimassist_recoil->value * strength * escape;
+					float relief = 1.0f - ( stickMag / breakout );
 
-			// Only when actually firing
-			if (cmd->buttons & BUTTON_ATTACK)
+					if ( rdp >  maxRecoilStep ) rdp =  maxRecoilStep;
+					if ( rdp < -maxRecoilStep ) rdp = -maxRecoilStep;
+					if ( relief < 0.0f ) relief = 0.0f;
+					rc *= relief;
+
+					cl.viewangles[PITCH] += rdp * CL_Blend60Hz( rc, dt );
+				}
+			}
+
+			// 1) Slowdown (friction) when actively aiming
+			if ( stickMag >= j_aimassist_minstick->value && j_aimassist_slowdown->value > 0.0f ) {
+				float inputRelief = 1.0f - ( stickMag / breakout );
+				float slowdown, scale;
+
+				if ( inputRelief < 0.0f ) {
+					inputRelief = 0.0f;
+				}
+				slowdown = j_aimassist_slowdown->value * inputRelief * escape;
+				scale = 1.0f - ( strength * slowdown );
+				if ( scale < 0.65f ) {
+					scale = 0.65f;
+				}
+
+				yaw   *= scale;
+				pitch *= scale;
+			}
+
+			// 2) Stick magnet (micro-corrections)
 			{
+				const float magnetMaxStick = 0.65f;
+				if ( j_aimassist_magnet->value > 0.0f &&
+				     stickMag >= j_aimassist_minstick->value &&
+				     stickMag <= magnetMaxStick &&
+				     escape > 0.0f ) {
+					float m = j_aimassist_magnet->value * strength * escape;
+					float stickW = 1.0f - ( stickMag / magnetMaxStick );
+					float blend;
 
-				// Only when stick is mostly idle (prevents fighting player aim)
-				if (stickMag < 0.22f)
-				{
+					if ( stickW < 0.0f ) {
+						stickW = 0.0f;
+					}
+					stickW = stickW * stickW;
+					blend = CL_Blend60Hz( m * stickW, dt );
 
-					// Only when we have a confident lock
-					if (strength > 0.25f && escape > 0.0f)
-					{
+					cl.viewangles[YAW]   += dy * blend;
+					cl.viewangles[PITCH] += dp * ( blend * 0.65f );
+				}
+			}
 
-						// Cap recoil compensation independently (deg/sec)
-						// (Keep modest so it feels like stabilization, not auto-aim)
-						float recoilRate = 90.0f; // tune 60..140
-						if (cl.cgameIsZoomed)
-							recoilRate = 70.0f; // tune ADS separately
-						float maxRecoilStep = recoilRate * dt;
+			// 3) Strafe magnet (subtle follow while moving + right stick mostly idle)
+			if ( j_aimassist_strafemagnet && j_aimassist_minstrength &&
+			     j_aimassist_strafemagnet->value > 0.0f &&
+			     strength >= j_aimassist_minstrength->value ) {
+				if ( stickMag < 0.10f ) {
+					float moveMag = sqrtf( right * right + forward * forward );
+					if ( moveMag > 8.0f ) {
+						float maxStrafeStep = 30.0f * dt;
+						float sdy = dy;
+						float sdp = dp;
+						float m = j_aimassist_strafemagnet->value * strength * escape;
+						float sblend = CL_Blend60Hz( m, dt );
 
-						// Use dp as "how far target is from crosshair in pitch"
-						float rdp = dp;
+						if ( sdy >  maxStrafeStep ) sdy =  maxStrafeStep;
+						if ( sdy < -maxStrafeStep ) sdy = -maxStrafeStep;
+						if ( sdp >  maxStrafeStep ) sdp =  maxStrafeStep;
+						if ( sdp < -maxStrafeStep ) sdp = -maxStrafeStep;
 
-						if (rdp > maxRecoilStep)
-							rdp = maxRecoilStep;
-						if (rdp < -maxRecoilStep)
-							rdp = -maxRecoilStep;
-
-						// Scale by preset strength and escape
-						float rc = j_aimassist_recoil->value * strength * escape;
-
-						// Optional: fade out as stick approaches breakout
-						// (avoids weirdness if player starts aiming harder)
-						{
-							const float breakout = 0.75f;
-							float relief = 1.0f - (stickMag / breakout);
-							if (relief < 0.0f)
-								relief = 0.0f;
-							rc *= relief;
-						}
-
-						// Apply pitch-only stabilization
-						cl.viewangles[PITCH] += rdp * rc;
+						cl.viewangles[YAW]   += sdy * sblend;
+						cl.viewangles[PITCH] += sdp * ( sblend * 0.25f );
 					}
 				}
 			}
 		}
-
-		// ---------------------------------------------------------
-        // 1) Slowdown (friction) when actively aiming
-        // - fades out as stick approaches breakout
-        // - never applies during escape
-        // - clamp kept high to avoid "stuck" feeling
-        // ---------------------------------------------------------
-        if ( stickMag >= j_aimassist_minstick->value && j_aimassist_slowdown->value > 0.0f ) {
-            const float breakout = 0.75f;
-
-            // 1.0 when barely moving, 0.0 near breakout
-            float inputRelief = 1.0f - (stickMag / breakout);
-            if ( inputRelief < 0.0f ) inputRelief = 0.0f;
-
-            float slowdown = j_aimassist_slowdown->value * inputRelief * escape;
-
-            float scale = 1.0f - ( strength * slowdown );
-
-            // IMPORTANT: keep high; low values feel like glue
-            if ( scale < 0.65f ) scale = 0.65f;
-
-            yaw   *= scale;
-            pitch *= scale;
-        }
-
-        // ---------------------------------------------------------
-        // 2) Stick magnet:
-        // Only help for SMALL stick input ("micro-corrections"),
-        // never when player is turning hard.
-        // Also respects escape.
-        // ---------------------------------------------------------
-        {
-            const float magnetMaxStick = 0.65f; // tune 0.25..0.45
-            if ( j_aimassist_magnet->value > 0.0f &&
-                 stickMag >= j_aimassist_minstick->value &&
-                 stickMag <= magnetMaxStick &&
-                 escape > 0.0f )
-            {
-                float m = j_aimassist_magnet->value * strength * escape;
-
-				float stickW = 1.0f - (stickMag / magnetMaxStick); // 1 at tiny input, 0 at max band
-				if (stickW < 0.0f)
-					stickW = 0.0f;
-				stickW = stickW * stickW; // optional curve
-				cl.viewangles[YAW] += dy * m * stickW;
-				cl.viewangles[PITCH] += dp * m * stickW * 0.65f;
-			}
-        }
-
-        // ---------------------------------------------------------
-        // 3) Strafe magnet:
-        // Very subtle follow while moving + right stick mostly idle.
-        // - HARD capped to low deg/sec
-        // - respects escape
-        // ---------------------------------------------------------
-        if ( j_aimassist_strafemagnet && j_aimassist_minstrength &&
-             j_aimassist_strafemagnet->value > 0.0f &&
-             strength >= j_aimassist_minstrength->value )
-        {
-            // Gate: only help when right stick is basically idle
-            if ( stickMag < 0.10f ) {
-
-                float moveMag = sqrtf( right * right + forward * forward );
-                if ( moveMag > 8.0f ) {
-
-                    // Cap strafe-follow authority independently of main turn rate
-                    float maxStrafeStep = 30.0f * dt; // 25 deg/sec equivalent (tune 15..35)
-
-                    float sdy = dy;
-                    float sdp = dp;
-
-                    if ( sdy >  maxStrafeStep ) sdy =  maxStrafeStep;
-                    if ( sdy < -maxStrafeStep ) sdy = -maxStrafeStep;
-                    if ( sdp >  maxStrafeStep ) sdp =  maxStrafeStep;
-                    if ( sdp < -maxStrafeStep ) sdp = -maxStrafeStep;
-
-                    float m = j_aimassist_strafemagnet->value * strength * escape;
-
-                    cl.viewangles[YAW]   += sdy * m;
-                    cl.viewangles[PITCH] += sdp * (m * 0.25f);
-                }
-            }
-        }
-    }
-}
+	}
 
 aimassist_done:
-;
-
-	if (!cl_weaponWheelActive->integer)
-	{
-
-		if (!kb[KB_STRAFE].active)
-		{
-			cl.viewangles[YAW] += anglespeed * (yaw * cl.cgameSensitivity);
-			cmd->rightmove = ClampChar(cmd->rightmove + (int)right);
-		}
-		else
-		{
-			cl.viewangles[YAW] += anglespeed * (right * cl.cgameSensitivity);
-			cmd->rightmove = ClampChar(cmd->rightmove + (int)yaw);
+	if ( !weaponWheelActive ) {
+		if ( !kb[KB_STRAFE].active ) {
+			cl.viewangles[YAW] += anglespeed * ( yaw * cl.cgameSensitivity );
+			cmd->rightmove = ClampChar( cmd->rightmove + (int)right );
+		} else {
+			cl.viewangles[YAW] += anglespeed * ( right * cl.cgameSensitivity );
+			cmd->rightmove = ClampChar( cmd->rightmove + (int)yaw );
 		}
 
-		if (kb[KB_MLOOK].active)
-		{
-			cl.viewangles[PITCH] += anglespeed * (forward * cl.cgameSensitivity);
-			cmd->forwardmove = ClampChar(cmd->forwardmove + (int)pitch);
+		if ( kb[KB_MLOOK].active ) {
+			cl.viewangles[PITCH] += anglespeed * ( forward * cl.cgameSensitivity );
+			cmd->forwardmove = ClampChar( cmd->forwardmove + (int)pitch );
+		} else {
+			cl.viewangles[PITCH] += anglespeed * ( pitch * cl.cgameSensitivity );
+			cmd->forwardmove = ClampChar( cmd->forwardmove + (int)forward );
 		}
-		else
-		{
-			cl.viewangles[PITCH] += anglespeed * (pitch * cl.cgameSensitivity);
-			cmd->forwardmove = ClampChar(cmd->forwardmove + (int)forward);
-		}
-	}
-	else
-	{
+	} else {
 		// still allow movement, but no camera
-		cmd->rightmove = ClampChar(cmd->rightmove + (int)right);
-		cmd->forwardmove = ClampChar(cmd->forwardmove + (int)forward);
+		cmd->rightmove = ClampChar( cmd->rightmove + (int)right );
+		cmd->forwardmove = ClampChar( cmd->forwardmove + (int)forward );
 	}
 
 	cmd->upmove = ClampChar( cmd->upmove + (int)up );
-    CL_GamepadUIMouseMove();
+	CL_GamepadUIMouseMove();
 }
 
 
@@ -1013,7 +907,7 @@ aimassist_done:
 CL_MouseMove
 =================
 */
-void CL_MouseMove(usercmd_t *cmd) {
+void CL_MouseMove( usercmd_t *cmd ) {
 	float mx, my;
 
 	// allow mouse smoothing
@@ -1028,94 +922,86 @@ void CL_MouseMove(usercmd_t *cmd) {
 	cl.mouseDx[cl.mouseIndex] = 0;
 	cl.mouseDy[cl.mouseIndex] = 0;
 
-	if (mx == 0.0f && my == 0.0f)
+	if ( mx == 0.0f && my == 0.0f ) {
 		return;
-	
-	if (cl_mouseAccel->value != 0.0f)
-	{
-		if(cl_mouseAccelStyle->integer == 0)
-		{
+	}
+
+	if ( cl_mouseAccel->value != 0.0f ) {
+		if ( cl_mouseAccelStyle->integer == 0 ) {
 			float accelSensitivity;
 			float rate;
-			
-			rate = sqrt(mx * mx + my * my) / (float) frame_msec;
+
+			rate = sqrtf( mx * mx + my * my ) / (float)frame_msec;
 
 			accelSensitivity = cl_sensitivity->value + rate * cl_mouseAccel->value;
 			mx *= accelSensitivity;
 			my *= accelSensitivity;
-			
-			if(cl_showMouseRate->integer)
-				Com_Printf("rate: %f, accelSensitivity: %f\n", rate, accelSensitivity);
+
+			if ( cl_showMouseRate->integer ) {
+				Com_Printf( "rate: %f, accelSensitivity: %f\n", rate, accelSensitivity );
+			}
+		} else {
+			float offset = cl_mouseAccelOffset->value;
+
+			if ( offset > 0.0f ) {
+				float rate[2];
+				float power[2];
+
+				rate[0] = fabsf( mx ) / (float)frame_msec;
+				rate[1] = fabsf( my ) / (float)frame_msec;
+				power[0] = ( rate[0] > 0.0f ) ? powf( rate[0] / offset, cl_mouseAccel->value ) : 0.0f;
+				power[1] = ( rate[1] > 0.0f ) ? powf( rate[1] / offset, cl_mouseAccel->value ) : 0.0f;
+
+				mx = cl_sensitivity->value * ( mx + ( ( mx < 0.0f ) ? -power[0] : power[0] ) * offset );
+				my = cl_sensitivity->value * ( my + ( ( my < 0.0f ) ? -power[1] : power[1] ) * offset );
+
+				if ( cl_showMouseRate->integer ) {
+					Com_Printf( "ratex: %f, ratey: %f, powx: %f, powy: %f\n", rate[0], rate[1], power[0], power[1] );
+				}
+			} else {
+				mx *= cl_sensitivity->value;
+				my *= cl_sensitivity->value;
+			}
 		}
-		else
-		{
-			float rate[2];
-			float power[2];
-
-			// sensitivity remains pretty much unchanged at low speeds
-			// cl_mouseAccel is a power value to how the acceleration is shaped
-			// cl_mouseAccelOffset is the rate for which the acceleration will have doubled the non accelerated amplification
-			// NOTE: decouple the config cvars for independent acceleration setup along X and Y?
-
-			rate[0] = fabs(mx) / (float) frame_msec;
-			rate[1] = fabs(my) / (float) frame_msec;
-			power[0] = powf(rate[0] / cl_mouseAccelOffset->value, cl_mouseAccel->value);
-			power[1] = powf(rate[1] / cl_mouseAccelOffset->value, cl_mouseAccel->value);
-
-			mx = cl_sensitivity->value * (mx + ((mx < 0) ? -power[0] : power[0]) * cl_mouseAccelOffset->value);
-			my = cl_sensitivity->value * (my + ((my < 0) ? -power[1] : power[1]) * cl_mouseAccelOffset->value);
-
-			if(cl_showMouseRate->integer)
-				Com_Printf("ratex: %f, ratey: %f, powx: %f, powy: %f\n", rate[0], rate[1], power[0], power[1]);
-		}
-	}
-	else
-	{
+	} else {
 		// Rafael - mg42
 		if ( cl.snap.ps.persistant[PERS_HWEAPON_USE] ) {
-			mx *= 2.5; //(accelSensitivity * 0.1);
-			my *= 2; //(accelSensitivity * 0.075);
-		} else
-		{
+			mx *= 2.5f;
+			my *= 2.0f;
+		} else {
 			mx *= cl_sensitivity->value;
 			my *= cl_sensitivity->value;
 		}
 	}
 
 	// ingame FOV
-	if (cl.cgameIsZoomed) {
-
-		if (cl_zoomSensitivityFovScaled->integer) {
+	if ( cl.cgameIsZoomed ) {
+		if ( cl_zoomSensitivityFovScaled->integer ) {
 			mx *= cl.cgameSensitivity;
 			my *= cl.cgameSensitivity;
 		}
 
 		mx *= cl_zoomSensitivity->value;
 		my *= cl_zoomSensitivity->value;
-	}
-	else
-	{
+	} else {
 		mx *= cl.cgameSensitivity;
 		my *= cl.cgameSensitivity;
 	}
 
 	// add mouse X/Y movement to cmd
-if ( !cl_weaponWheelActive->integer ) {
+	if ( !( cl_weaponWheelActive && cl_weaponWheelActive->integer ) ) {
+		if ( kb[KB_STRAFE].active ) {
+			cmd->rightmove = ClampChar( cmd->rightmove + m_side->value * mx );
+		} else {
+			cl.viewangles[YAW] -= m_yaw->value * mx;
+		}
 
-	if ( kb[KB_STRAFE].active ) {
-		cmd->rightmove = ClampChar( cmd->rightmove + m_side->value * mx );
-	} else {
-		cl.viewangles[YAW] -= m_yaw->value * mx;
+		if ( ( kb[KB_MLOOK].active || cl_freelook->integer ) && !kb[KB_STRAFE].active ) {
+			cl.viewangles[PITCH] += m_pitch->value * my;
+		} else {
+			cmd->forwardmove = ClampChar( cmd->forwardmove - m_forward->value * my );
+		}
 	}
-
-	if ( ( kb[KB_MLOOK].active || cl_freelook->integer ) && !kb[KB_STRAFE].active ) {
-		cl.viewangles[PITCH] += m_pitch->value * my;
-	} else {
-		cmd->forwardmove = ClampChar( cmd->forwardmove - m_forward->value * my );
-	}
-
-}
-
 }
 
 
@@ -1146,13 +1032,13 @@ void CL_CmdButtons( usercmd_t *cmd ) {
 		kb[KB_WBUTTONS0 + i].wasPressed = qfalse;
 	}
 
-	if ( Key_GetCatcher( ) ) {
+	if ( Key_GetCatcher() ) {
 		cmd->buttons |= BUTTON_TALK;
 	}
 
 	// allow the game to know if any key at all is
 	// currently pressed, even if it isn't bound to anything
-	if ( anykeydown && Key_GetCatcher( ) == 0 ) {
+	if ( anykeydown && Key_GetCatcher() == 0 ) {
 		cmd->buttons |= BUTTON_ANY;
 	}
 }
@@ -1199,7 +1085,7 @@ usercmd_t CL_CreateCmd( void ) {
 	memset( &cmd, 0, sizeof( cmd ) );
 
 	CL_CmdButtons( &cmd );
-	CL_SofiaSubtickTrackAttack( cmd.buttons );
+	CL_SofiaSubtickTrackButtons( cmd.buttons, cmd.wbuttons );
 
 	// get basic movement from keyboard
 	CL_KeyMove( &cmd );
@@ -1219,7 +1105,7 @@ usercmd_t CL_CreateCmd( void ) {
 
 	// RF, set the kickAngles so aiming is effected
 	recoilAdd = cl_recoilPitch->value;
-	if ( fabs( cl.viewangles[PITCH] + recoilAdd ) < 40 ) {
+	if ( fabsf( cl.viewangles[PITCH] + recoilAdd ) < 40.0f ) {
 		cl.viewangles[PITCH] += recoilAdd;
 	}
 	// the recoilPitch has been used, so clear it out
@@ -1231,10 +1117,10 @@ usercmd_t CL_CreateCmd( void ) {
 	// draw debug graphs of turning for mouse testing
 	if ( cl_debugMove->integer ) {
 		if ( cl_debugMove->integer == 1 ) {
-			SCR_DebugGraph( fabs(cl.viewangles[YAW] - oldAngles[YAW]) );
+			SCR_DebugGraph( fabsf( cl.viewangles[YAW] - oldAngles[YAW] ) );
 		}
 		if ( cl_debugMove->integer == 2 ) {
-			SCR_DebugGraph( fabs(cl.viewangles[PITCH] - oldAngles[PITCH]) );
+			SCR_DebugGraph( fabsf( cl.viewangles[PITCH] - oldAngles[PITCH] ) );
 		}
 	}
 
@@ -1316,10 +1202,6 @@ qboolean CL_ReadyToSendPacket( void ) {
 		return qfalse;
 	}
 
-	if ( CL_SofiaSubtickShouldFlushPacket() ) {
-		return qtrue;
-	}
-
 	// send every frame for loopbacks
 	if ( clc.netchan.remoteAddress.type == NA_LOOPBACK ) {
 		return qtrue;
@@ -1337,8 +1219,11 @@ qboolean CL_ReadyToSendPacket( void ) {
 		Cvar_Set( "cl_maxpackets", "125" );
 	}
 	oldPacketNum = ( clc.netchan.outgoingSequence - 1 ) & PACKET_MASK;
-	delta = cls.realtime -  cl.outPackets[ oldPacketNum ].p_realtime;
+	delta = cls.realtime - cl.outPackets[ oldPacketNum ].p_realtime;
 	if ( delta < 1000 / cl_maxpackets->integer ) {
+		if ( CL_SofiaSubtickShouldFlushPacket() ) {
+			return qtrue;
+		}
 		// the accumulated commands will go out in the next packet
 		return qfalse;
 	}
@@ -1423,49 +1308,44 @@ void CL_WritePacket( void ) {
 	}
 
 #ifdef USE_VOIP
-	if (clc.voipOutgoingDataSize > 0)
-	{
-		if((clc.voipFlags & VOIP_SPATIAL) || Com_IsVoipTarget(clc.voipTargets, sizeof(clc.voipTargets), -1))
-		{
-			MSG_WriteByte (&buf, clc_voipOpus);
-			MSG_WriteByte (&buf, clc.voipOutgoingGeneration);
-			MSG_WriteLong (&buf, clc.voipOutgoingSequence);
-			MSG_WriteByte (&buf, clc.voipOutgoingDataFrames);
-			MSG_WriteData (&buf, clc.voipTargets, sizeof(clc.voipTargets));
-			MSG_WriteByte(&buf, clc.voipFlags);
-			MSG_WriteShort (&buf, clc.voipOutgoingDataSize);
-			MSG_WriteData (&buf, clc.voipOutgoingData, clc.voipOutgoingDataSize);
+	if ( clc.voipOutgoingDataSize > 0 ) {
+		if ( ( clc.voipFlags & VOIP_SPATIAL ) || Com_IsVoipTarget( clc.voipTargets, sizeof( clc.voipTargets ), -1 ) ) {
+			MSG_WriteByte( &buf, clc_voipOpus );
+			MSG_WriteByte( &buf, clc.voipOutgoingGeneration );
+			MSG_WriteLong( &buf, clc.voipOutgoingSequence );
+			MSG_WriteByte( &buf, clc.voipOutgoingDataFrames );
+			MSG_WriteData( &buf, clc.voipTargets, sizeof( clc.voipTargets ) );
+			MSG_WriteByte( &buf, clc.voipFlags );
+			MSG_WriteShort( &buf, clc.voipOutgoingDataSize );
+			MSG_WriteData( &buf, clc.voipOutgoingData, clc.voipOutgoingDataSize );
 
 			// If we're recording a demo, we have to fake a server packet with
 			//  this VoIP data so it gets to disk; the server doesn't send it
 			//  back to us, and we might as well eliminate concerns about dropped
 			//  and misordered packets here.
-			if(clc.demorecording && !clc.demowaiting)
-			{
+			if ( clc.demorecording && !clc.demowaiting ) {
 				const int voipSize = clc.voipOutgoingDataSize;
 				msg_t fakemsg;
 				byte fakedata[MAX_MSGLEN];
-				MSG_Init (&fakemsg, fakedata, sizeof (fakedata));
-				MSG_Bitstream (&fakemsg);
-				MSG_WriteLong (&fakemsg, clc.reliableAcknowledge);
-				MSG_WriteByte (&fakemsg, svc_voipOpus);
-				MSG_WriteShort (&fakemsg, clc.clientNum);
-				MSG_WriteByte (&fakemsg, clc.voipOutgoingGeneration);
-				MSG_WriteLong (&fakemsg, clc.voipOutgoingSequence);
-				MSG_WriteByte (&fakemsg, clc.voipOutgoingDataFrames);
-				MSG_WriteShort (&fakemsg, clc.voipOutgoingDataSize );
-				MSG_WriteBits (&fakemsg, clc.voipFlags, VOIP_FLAGCNT);
-				MSG_WriteData (&fakemsg, clc.voipOutgoingData, voipSize);
-				MSG_WriteByte (&fakemsg, svc_EOF);
-				CL_WriteDemoMessage (&fakemsg, 0);
+				MSG_Init( &fakemsg, fakedata, sizeof( fakedata ) );
+				MSG_Bitstream( &fakemsg );
+				MSG_WriteLong( &fakemsg, clc.reliableAcknowledge );
+				MSG_WriteByte( &fakemsg, svc_voipOpus );
+				MSG_WriteShort( &fakemsg, clc.clientNum );
+				MSG_WriteByte( &fakemsg, clc.voipOutgoingGeneration );
+				MSG_WriteLong( &fakemsg, clc.voipOutgoingSequence );
+				MSG_WriteByte( &fakemsg, clc.voipOutgoingDataFrames );
+				MSG_WriteShort( &fakemsg, clc.voipOutgoingDataSize );
+				MSG_WriteBits( &fakemsg, clc.voipFlags, VOIP_FLAGCNT );
+				MSG_WriteData( &fakemsg, clc.voipOutgoingData, voipSize );
+				MSG_WriteByte( &fakemsg, svc_EOF );
+				CL_WriteDemoMessage( &fakemsg, 0 );
 			}
 
 			clc.voipOutgoingSequence += clc.voipOutgoingDataFrames;
 			clc.voipOutgoingDataSize = 0;
 			clc.voipOutgoingDataFrames = 0;
-		}
-		else
-		{
+		} else {
 			// We have data, but no targets. Silently discard all data
 			clc.voipOutgoingDataSize = 0;
 			clc.voipOutgoingDataFrames = 0;
@@ -1494,7 +1374,7 @@ void CL_WritePacket( void ) {
 		// also use the message acknowledge
 		key ^= clc.serverMessageSequence;
 		// also use the last acknowledged server command in the key
-		key ^= MSG_HashKey(clc.serverCommands[ clc.serverCommandSequence & (MAX_RELIABLE_COMMANDS-1) ], 32);
+		key ^= MSG_HashKey( clc.serverCommands[ clc.serverCommandSequence & ( MAX_RELIABLE_COMMANDS - 1 ) ], 32 );
 
 		// write all the commands, including the predicted command
 		for ( i = 0 ; i < count ; i++ ) {
@@ -1560,21 +1440,21 @@ CL_InitInput
 */
 void CL_InitInput( void ) {
 	CL_SofiaSubtickInit();
-	Cmd_AddCommand( "centerview",IN_CenterView );
+	Cmd_AddCommand( "centerview", IN_CenterView );
 
-	Cmd_AddCommand( "+moveup",IN_UpDown );
-	Cmd_AddCommand( "-moveup",IN_UpUp );
-	Cmd_AddCommand( "+movedown",IN_DownDown );
-	Cmd_AddCommand( "-movedown",IN_DownUp );
-	Cmd_AddCommand( "=movedown",IN_DownToggle );
-	Cmd_AddCommand( "+left",IN_LeftDown );
-	Cmd_AddCommand( "-left",IN_LeftUp );
-	Cmd_AddCommand( "+right",IN_RightDown );
-	Cmd_AddCommand( "-right",IN_RightUp );
-	Cmd_AddCommand( "+forward",IN_ForwardDown );
-	Cmd_AddCommand( "-forward",IN_ForwardUp );
-	Cmd_AddCommand( "+back",IN_BackDown );
-	Cmd_AddCommand( "-back",IN_BackUp );
+	Cmd_AddCommand( "+moveup", IN_UpDown );
+	Cmd_AddCommand( "-moveup", IN_UpUp );
+	Cmd_AddCommand( "+movedown", IN_DownDown );
+	Cmd_AddCommand( "-movedown", IN_DownUp );
+	Cmd_AddCommand( "=movedown", IN_DownToggle );
+	Cmd_AddCommand( "+left", IN_LeftDown );
+	Cmd_AddCommand( "-left", IN_LeftUp );
+	Cmd_AddCommand( "+right", IN_RightDown );
+	Cmd_AddCommand( "-right", IN_RightUp );
+	Cmd_AddCommand( "+forward", IN_ForwardDown );
+	Cmd_AddCommand( "-forward", IN_ForwardUp );
+	Cmd_AddCommand( "+back", IN_BackDown );
+	Cmd_AddCommand( "-back", IN_BackUp );
 	Cmd_AddCommand( "+lookup", IN_LookupDown );
 	Cmd_AddCommand( "-lookup", IN_LookupUp );
 	Cmd_AddCommand( "+lookdown", IN_LookdownDown );
@@ -1597,8 +1477,8 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand( "+useitem", IN_UseItemDown );
 	Cmd_AddCommand( "-useitem", IN_UseItemUp );
 
-	Cmd_AddCommand( "+salute",   IN_Button3Down ); //----(SA) salute
-	Cmd_AddCommand( "-salute",   IN_Button3Up );
+	Cmd_AddCommand( "+salute", IN_Button3Down ); //----(SA) salute
+	Cmd_AddCommand( "-salute", IN_Button3Up );
 
 	Cmd_AddCommand( "+button4", IN_Button4Down );
 	Cmd_AddCommand( "-button4", IN_Button4Up );
@@ -1616,25 +1496,24 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand( "+sprint", IN_SprintDown );
 	Cmd_AddCommand( "-sprint", IN_SprintUp );
 
-
 	// wolf buttons
-	Cmd_AddCommand( "+attack2",      IN_Wbutton0Down );   //----(SA) secondary firing
-	Cmd_AddCommand( "-attack2",      IN_Wbutton0Up );
-	Cmd_AddCommand( "+zoom",     IN_ZoomDown );       //
-	Cmd_AddCommand( "-zoom",     IN_ZoomUp );
-	Cmd_AddCommand( "+quickgren",    IN_QuickGrenDown );  //
-	Cmd_AddCommand( "-quickgren",    IN_QuickGrenUp );
-	Cmd_AddCommand( "+reload",       IN_ReloadDown );     //
-	Cmd_AddCommand( "-reload",       IN_ReloadUp );
-	Cmd_AddCommand( "+leanleft", IN_LeanLeftDown );
-	Cmd_AddCommand( "-leanleft", IN_LeanLeftUp );
-	Cmd_AddCommand( "+leanright",    IN_LeanRightDown );
-	Cmd_AddCommand( "-leanright",    IN_LeanRightUp );
-	Cmd_AddCommand( "+wbutton6", IN_Wbutton6Down );   //
-	Cmd_AddCommand( "-wbutton6", IN_Wbutton6Up );
-	Cmd_AddCommand( "+wbutton7", IN_Wbutton7Down );   //
-	Cmd_AddCommand( "-wbutton7", IN_Wbutton7Up );
-//----(SA) end
+	Cmd_AddCommand( "+attack2",   IN_Wbutton0Down );   //----(SA) secondary firing
+	Cmd_AddCommand( "-attack2",   IN_Wbutton0Up );
+	Cmd_AddCommand( "+zoom",      IN_ZoomDown );
+	Cmd_AddCommand( "-zoom",      IN_ZoomUp );
+	Cmd_AddCommand( "+quickgren", IN_QuickGrenDown );
+	Cmd_AddCommand( "-quickgren", IN_QuickGrenUp );
+	Cmd_AddCommand( "+reload",    IN_ReloadDown );
+	Cmd_AddCommand( "-reload",    IN_ReloadUp );
+	Cmd_AddCommand( "+leanleft",  IN_LeanLeftDown );
+	Cmd_AddCommand( "-leanleft",  IN_LeanLeftUp );
+	Cmd_AddCommand( "+leanright", IN_LeanRightDown );
+	Cmd_AddCommand( "-leanright", IN_LeanRightUp );
+	Cmd_AddCommand( "+wbutton6",  IN_Wbutton6Down );
+	Cmd_AddCommand( "-wbutton6",  IN_Wbutton6Up );
+	Cmd_AddCommand( "+wbutton7",  IN_Wbutton7Down );
+	Cmd_AddCommand( "-wbutton7",  IN_Wbutton7Up );
+	//----(SA) end
 
 	Cmd_AddCommand( "+mlook", IN_MLookDown );
 	Cmd_AddCommand( "-mlook", IN_MLookUp );
@@ -1655,87 +1534,85 @@ void CL_InitInput( void ) {
 CL_ShutdownInput
 ============
 */
-void CL_ShutdownInput(void)
-{
-	Cmd_RemoveCommand("centerview");
+void CL_ShutdownInput( void ) {
+	Cmd_RemoveCommand( "centerview" );
 
-	Cmd_RemoveCommand("+moveup");
-	Cmd_RemoveCommand("-moveup");
-	Cmd_RemoveCommand("+movedown");
-	Cmd_RemoveCommand("-movedown");
-	Cmd_RemoveCommand("=movedown");
-	Cmd_RemoveCommand("+left");
-	Cmd_RemoveCommand("-left");
-	Cmd_RemoveCommand("+right");
-	Cmd_RemoveCommand("-right");
-	Cmd_RemoveCommand("+forward");
-	Cmd_RemoveCommand("-forward");
-	Cmd_RemoveCommand("+back");
-	Cmd_RemoveCommand("-back");
-	Cmd_RemoveCommand("+lookup");
-	Cmd_RemoveCommand("-lookup");
-	Cmd_RemoveCommand("+lookdown");
-	Cmd_RemoveCommand("-lookdown");
-	Cmd_RemoveCommand("+strafe");
-	Cmd_RemoveCommand("-strafe");
-	Cmd_RemoveCommand("+moveleft");
-	Cmd_RemoveCommand("-moveleft");
-	Cmd_RemoveCommand("+moveright");
-	Cmd_RemoveCommand("-moveright");
-	Cmd_RemoveCommand("+speed");
-	Cmd_RemoveCommand("-speed");
+	Cmd_RemoveCommand( "+moveup" );
+	Cmd_RemoveCommand( "-moveup" );
+	Cmd_RemoveCommand( "+movedown" );
+	Cmd_RemoveCommand( "-movedown" );
+	Cmd_RemoveCommand( "=movedown" );
+	Cmd_RemoveCommand( "+left" );
+	Cmd_RemoveCommand( "-left" );
+	Cmd_RemoveCommand( "+right" );
+	Cmd_RemoveCommand( "-right" );
+	Cmd_RemoveCommand( "+forward" );
+	Cmd_RemoveCommand( "-forward" );
+	Cmd_RemoveCommand( "+back" );
+	Cmd_RemoveCommand( "-back" );
+	Cmd_RemoveCommand( "+lookup" );
+	Cmd_RemoveCommand( "-lookup" );
+	Cmd_RemoveCommand( "+lookdown" );
+	Cmd_RemoveCommand( "-lookdown" );
+	Cmd_RemoveCommand( "+strafe" );
+	Cmd_RemoveCommand( "-strafe" );
+	Cmd_RemoveCommand( "+moveleft" );
+	Cmd_RemoveCommand( "-moveleft" );
+	Cmd_RemoveCommand( "+moveright" );
+	Cmd_RemoveCommand( "-moveright" );
+	Cmd_RemoveCommand( "+speed" );
+	Cmd_RemoveCommand( "-speed" );
 
-	Cmd_RemoveCommand("+attack");
-	Cmd_RemoveCommand("-attack");
+	Cmd_RemoveCommand( "+attack" );
+	Cmd_RemoveCommand( "-attack" );
 
-	Cmd_RemoveCommand("+button1");
-	Cmd_RemoveCommand("-button1");
+	Cmd_RemoveCommand( "+button1" );
+	Cmd_RemoveCommand( "-button1" );
 
-	Cmd_RemoveCommand("+useitem");
-	Cmd_RemoveCommand("-useitem");
+	Cmd_RemoveCommand( "+useitem" );
+	Cmd_RemoveCommand( "-useitem" );
 
-	Cmd_RemoveCommand("+salute");
-	Cmd_RemoveCommand("-salute");
+	Cmd_RemoveCommand( "+salute" );
+	Cmd_RemoveCommand( "-salute" );
 
-	Cmd_RemoveCommand("+button4");
-	Cmd_RemoveCommand("-button4");
+	Cmd_RemoveCommand( "+button4" );
+	Cmd_RemoveCommand( "-button4" );
 
-	Cmd_RemoveCommand("+activate");
-	Cmd_RemoveCommand("-activate");
+	Cmd_RemoveCommand( "+activate" );
+	Cmd_RemoveCommand( "-activate" );
 
-	Cmd_RemoveCommand("+kick");
-	Cmd_RemoveCommand("-kick");
+	Cmd_RemoveCommand( "+kick" );
+	Cmd_RemoveCommand( "-kick" );
 
-	Cmd_RemoveCommand("+sprint");
-	Cmd_RemoveCommand("-sprint");
+	Cmd_RemoveCommand( "+sprint" );
+	Cmd_RemoveCommand( "-sprint" );
 
-	Cmd_RemoveCommand("+attack2");
-	Cmd_RemoveCommand("-attack2");
-	Cmd_RemoveCommand("+zoom");
-	Cmd_RemoveCommand("-zoom");
-	Cmd_RemoveCommand("+quickgren");
-	Cmd_RemoveCommand("-quickgren");
-	Cmd_RemoveCommand("+reload");
-	Cmd_RemoveCommand("-reload");
-	Cmd_RemoveCommand("+leanleft");
-	Cmd_RemoveCommand("-leanleft");
-	Cmd_RemoveCommand("+leanright");
-	Cmd_RemoveCommand("-leanright");
-	Cmd_RemoveCommand("+wbutton6");
-	Cmd_RemoveCommand("-wbutton6");
-	Cmd_RemoveCommand("+wbutton7");
-	Cmd_RemoveCommand("-wbutton7");
+	Cmd_RemoveCommand( "+attack2" );
+	Cmd_RemoveCommand( "-attack2" );
+	Cmd_RemoveCommand( "+zoom" );
+	Cmd_RemoveCommand( "-zoom" );
+	Cmd_RemoveCommand( "+quickgren" );
+	Cmd_RemoveCommand( "-quickgren" );
+	Cmd_RemoveCommand( "+reload" );
+	Cmd_RemoveCommand( "-reload" );
+	Cmd_RemoveCommand( "+leanleft" );
+	Cmd_RemoveCommand( "-leanleft" );
+	Cmd_RemoveCommand( "+leanright" );
+	Cmd_RemoveCommand( "-leanright" );
+	Cmd_RemoveCommand( "+wbutton6" );
+	Cmd_RemoveCommand( "-wbutton6" );
+	Cmd_RemoveCommand( "+wbutton7" );
+	Cmd_RemoveCommand( "-wbutton7" );
 
-	Cmd_RemoveCommand("+mlook");
-	Cmd_RemoveCommand("-mlook");
+	Cmd_RemoveCommand( "+mlook" );
+	Cmd_RemoveCommand( "-mlook" );
 
 #ifdef USE_VOIP
-	Cmd_RemoveCommand("+voiprecord");
-	Cmd_RemoveCommand("-voiprecord");
+	Cmd_RemoveCommand( "+voiprecord" );
+	Cmd_RemoveCommand( "-voiprecord" );
 #endif
 
 	Cmd_RemoveCommand( "notebook" );
-
 }
 
 /*
@@ -1745,4 +1622,8 @@ CL_ClearKeys
 */
 void CL_ClearKeys( void ) {
 	memset( kb, 0, sizeof( kb ) );
+	s_isToggledCrouch = qfalse;
+	s_forcedWalk = qfalse;
+	CL_SofiaSubtickReset();
 }
+
