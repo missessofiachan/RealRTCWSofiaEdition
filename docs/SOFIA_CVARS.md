@@ -51,3 +51,12 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `r_vbo` | `1` | `0` = vanilla client-side arrays, `1` = static BSP world VBO caching | Caches static BSP world faces in GPU VBOs (`GL_STATIC_DRAW`) (`vid_restart` to toggle). |
 | `fs_pk3Cache` | `1` | `0` = disabled, `1` = disk cache (`pk3cache.dat`) | Caches `.pk3` central-directory metadata and checksums on disk to speed up startup and `FS_Restart`. |
 | `g_sofiaExemptBosses` | `0` | `0` = disabled (default), `1` = exempt bosses & super-soldiers | Exempts bosses and super-soldiers (Proto/Super Soldiers, Heinrich, Helga) from human tactical AI overrides. Mindless/beast enemies (zombies, lopers, dogs, flesh) are always exempted. |
+
+### OpenAL EFX Sound Occlusion & HRTF
+| CVar | Default | Values | Description |
+| :--- | :---: | :--- | :--- |
+| `s_sofiaOcclusion` | `1` | `0` = disabled, `1` = enabled | Real-time 5-ray OpenAL EFX low-pass sound occlusion through walls and doors. |
+| `s_sofiaOcclusionStrength` | `1.0` | `0.0` – `1.5` | Scales low-pass and gain attenuation intensity. |
+| `s_sofiaOcclusionDoors` | `1` | `0` = world BSP only, `1` = include `SOLID_BMODEL` doors | Traces dynamic `SOLID_BMODEL` doors/elevators from the client snapshot. |
+| `s_sofiaHRTF` | `1` | `0` = off, `1` = request `ALC_HRTF_SOFT` | Requests OpenAL Soft HRTF binaural spatialization on context creation (`snd_restart` to apply). |
+| `s_sofiaOcclusionDebug` | `0` | `0` = off, `1` = throttled console stats | Prints active occluded source count, average occlusion, and cached bmodels. |

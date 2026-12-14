@@ -825,3 +825,5 @@ void G_SendSofiaMarkers( void ) {
 			Q_strncpyz( g_lastRpcState, rpcBuf, sizeof( g_lastRpcState ) );
 			trap_Cvar_Set( "cl_sofiaRpcState", rpcBuf );
 		}
+	}
+}
