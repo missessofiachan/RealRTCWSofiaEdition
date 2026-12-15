@@ -800,6 +800,9 @@ void Bullet_Fire( gentity_t *ent, float spread, int damage ) {
 	if ( ent ) {
 		G_SofiaStealth_OnGunfire( ent, ent->s.weapon );
 	}
+	if ( G_SofiaBallistics_Fire( ent, muzzleTrace, end, spread, damage ) ) {
+		return;
+	}
 	Bullet_Fire_Extended( ent, ent, muzzleTrace, end, spread, damage, 0 );
 }
 

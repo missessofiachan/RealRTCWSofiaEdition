@@ -90,5 +90,5 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `r_dlightMode` | `1` | `0` / `1` / `2` | Windowed inverse-square dynamic lights & bounded 2-slot point-light shadow FBOs. |
 | `r_ext_framebuffer_multisample` | `4` | `0` / `2` / `4` / `8` | MSAA sample count on the HDR FBO. |
 | `r_pshadowDist` | `256` | `0` – `512` | Grounded indoor projected entity shadow distance (skipped outdoors when CSM is active). |
-| `r_autoExposure` | `0` | `0` / `1` | Clamped eye-adaptation auto-exposure (off by default). |
+| `r_autoExposure` | `1` | `0` / `1` | Clamped eye-adaptation auto-exposure (`1.2s` smooth adaptation). |
 | `r_ssao` | `0` | `0` / `1` | Screen-space ambient occlusion (off by default; TODO). |

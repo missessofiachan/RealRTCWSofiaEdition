@@ -71,10 +71,16 @@ void RB_ToneMap(FBO_t *hdrFbo, ivec4_t hdrBox, FBO_t *ldrFbo, ivec4_t ldrBox, in
 		color[0] = 
 		color[1] =
 		color[2] = 1.0f;
-		if (glRefConfig.textureFloat)
-			color[3] = 0.03f;
-		else
-			color[3] = 0.1f;
+		{
+			static int lastMs = 0;
+			int nowMs = ri.Milliseconds();
+			float dt = (lastMs > 0 && nowMs >= lastMs) ? ((float)(nowMs - lastMs) * 0.001f) : 0.016f;
+			lastMs = nowMs;
+			if (dt < 0.001f) dt = 0.001f;
+			if (dt > 0.05f) dt = 0.05f;
+			// shortcut: 1.2s eye-adaptation tau, upgrade if per-scene adaptation curve is needed
+			color[3] = 1.0f - expf(-dt / 1.2f);
+		}
 
 		FBO_Blit(tr.targetLevelsFbo, srcBox, NULL, tr.calcLevelsFbo, NULL,  NULL, color, GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA);
 	}

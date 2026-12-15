@@ -32,8 +32,8 @@ void main()
 #endif
 
 	vec3 minAvgMax = texture2D(u_LevelsMap, var_TexCoords).rgb;
-	// shortcut: clamp auto-exposure EV range to [-1.5, 2.0] so dark crypts stay moody and snow maps don't clip
-	vec3 logMinAvgMaxLum = clamp(minAvgMax * 20.0 - 10.0, max(-u_AutoExposureMinMax.y, -2.0), min(-u_AutoExposureMinMax.x, 1.5));
+	// shortcut: clamp auto-exposure EV range to [-0.8, 1.0] so dark crypts stay moody and snow maps don't clip
+	vec3 logMinAvgMaxLum = clamp(minAvgMax * 20.0 - 10.0, max(-u_AutoExposureMinMax.y, -1.0), min(-u_AutoExposureMinMax.x, 0.8));
 
 	float invAvgLum = u_ToneMinAvgMaxLinear.y * exp2(-logMinAvgMaxLum.y);
 

@@ -98,11 +98,11 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 
 | File | Includes | Hooks & Changes |
 | :--- | :--- | :--- |
-| `code/game/g_local.h` | `../sofia/game/g_sofia_overlay.h`, `g_sofia_stealth.h`, `g_sofia_ai.h` | Shared server-side Sofia declarations. |
-| `code/game/g_main.c` | — | Initializes and ticks `G_SofiaStealth_Tick()` and `G_SofiaAI_Tick()`. |
+| `code/game/g_local.h` | `../sofia/game/g_sofia_overlay.h`, `g_sofia_stealth.h`, `g_sofia_ai.h`, `g_sofia_ballistics.h` | Shared server-side Sofia declarations. |
+| `code/game/g_main.c` | — | Initializes and ticks `G_SofiaStealth_Tick()`, `G_SofiaAI_Tick()`, and `G_SofiaBallistics_Tick()`. |
 | `code/game/g_cmds.c` | — | Receives `sofia_light` client commands (`G_SofiaStealth_SetPlayerLight`). |
 | `code/game/g_combat.c` | — | Snap-turn retaliation and combat awareness hooks (`G_SofiaAI_OnDamaged`). |
-| `code/game/g_weapon.c` | — | Muzzle-flash visibility spike (`G_SofiaStealth_OnPlayerFire`), gunfire acoustic alerts (`G_SofiaStealth_OnGunfire`), and bullet near-miss suppression (`G_SofiaAI_OnBulletTrace`). |
+| `code/game/g_weapon.c` | — | Muzzle-flash visibility spike (`G_SofiaStealth_OnPlayerFire`), gunfire acoustic alerts (`G_SofiaStealth_OnGunfire`), bullet near-miss suppression (`G_SofiaAI_OnBulletTrace`), and ballistic round dispatch (`G_SofiaBallistics_Fire`). |
 | `code/game/ai_cast_fight.c` | — | Modulates audible movement radius (`G_SofiaStealth_ScaleAudibleRange`) and suppresses weapon fire while pinned. |
 | `code/game/ai_cast_sight.c` | — | Replaces binary sight lock with gradual suspicion accumulation (`G_SofiaStealth_FilterSight`). |
 | `code/game/ai_cast_think.c` | `../sofia/game/g_sofia_ai.h` | Routes AI dodges, backpedals, bounding, and flanks through `Pmove` (`G_SofiaAI_ApplyMoveInput`). |

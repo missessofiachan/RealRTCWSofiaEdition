@@ -1454,6 +1454,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	G_SofiaOverlayInit();
 	G_SofiaStealthInit();
 	G_SofiaAI_Init();
+	G_SofiaBallistics_Init();
 
 	// don't need it.
 //	level.snd_fry = G_SoundIndex("sound/player/fry.wav");	// FIXME standing in lava / slime
@@ -2744,6 +2745,7 @@ void G_RunFrame( int levelTime ) {
 	G_SendSofiaMarkers();
 	G_SofiaStealth_Tick();
 	G_SofiaAI_Tick();
+	G_SofiaBallistics_Tick();
 
 	for ( i = 0; i < level.num_entities; i++ ) {
 		g_entities[i].runthisframe = qfalse;

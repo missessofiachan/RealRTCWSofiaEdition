@@ -1070,6 +1070,7 @@ int G_SendMissionStats( void );   // return '0' if objectives not met, '1' if me
 #include "../sofia/game/g_sofia_overlay.h"
 #include "../sofia/game/g_sofia_stealth.h"
 #include "../sofia/game/g_sofia_ai.h"
+#include "../sofia/game/g_sofia_ballistics.h"
 void G_ChangeLevel( char *mapName );
 //----(SA)	end
 
