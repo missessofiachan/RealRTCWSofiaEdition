@@ -2772,6 +2772,7 @@ Q3GOBJ_ = \
   $(B)/$(BASEGAME)/game/g_sofia_overlay.o \
   $(B)/$(BASEGAME)/game/g_sofia_stealth.o \
   $(B)/$(BASEGAME)/game/g_sofia_ai.o \
+  $(B)/$(BASEGAME)/game/g_sofia_ballistics.o \
   $(B)/$(BASEGAME)/game/ai_cast.o \
   $(B)/$(BASEGAME)/game/ai_cast_characters.o \
   $(B)/$(BASEGAME)/game/ai_cast_debug.o \
@@ -2909,6 +2910,9 @@ $(B)/$(BASEGAME)/game/%.o: $(STEAMSHIMDIR)/%.c
 	$(DO_GAME_CC)
 
 $(B)/$(BASEGAME)/game/%.o: $(STEAMDIR)/%.c
+	$(DO_GAME_CC)
+
+$(B)/$(BASEGAME)/game/g_sofia_ballistics.o: $(MOUNT_DIR)/sofia/game/g_sofia_ballistics.c
 	$(DO_GAME_CC)
 
 $(B)/$(BASEGAME)/ui/%.o: $(STEAMSHIMDIR)/%.c
