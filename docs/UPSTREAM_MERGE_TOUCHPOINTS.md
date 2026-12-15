@@ -66,7 +66,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | File | Hooks & Changes |
 | :--- | :--- |
 | `code/qcommon/common.c` | Hybrid `CLOCK_MONOTONIC` frame pacing (`com_sofiaFramePacing`), Linux P-core affinity (`com_affinityMask`), Reflex JIT pre-input sleep + fence wait (`cl_sofiaLowLatency`), and SP zero-lag loopback (`cl_sofiaSpZeroLag`). |
-| `code/qcommon/files.c` | `.pk3` central-directory disk cache (`fs_pk3Cache` / `pk3cache.dat`) and raised file/hash table limits (`MAX_FILEHASH_SIZE 4096`, `MAX_FOUND_FILES 0x4000`). |
+| `code/qcommon/files.c` | `.pk3` central-directory disk cache (`fs_pk3Cache` / `pk3cache.dat` v2 with FNV-1a integrity via `../sofia/qcommon/fs_sofia_pk3cache_math.h`) and raised file/hash table limits (`MAX_FILEHASH_SIZE 4096`, `MAX_FOUND_FILES 0x4000`). |
 | `code/qcommon/q_math.c` | Standard `sqrtf` / `fabsf` fast-paths in `Q_rsqrt`, `Q_fabs`, `VectorNormalize`, and `VectorNormalize2`. |
 
 ---

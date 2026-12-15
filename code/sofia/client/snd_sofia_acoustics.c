@@ -33,6 +33,8 @@ static qboolean g_hasOutputLimiter = qfalse;
 static uint32_t g_triggerCounter = 1u;
 static sofiaConcussionState_t g_concussion;
 static vec3_t g_diffractOffset[SOFIA_ACOUSTICS_MAX_SLOTS];
+static float g_lastSourceRadius[SOFIA_ACOUSTICS_MAX_SLOTS];
+static qboolean g_hasLastSourceRadius[SOFIA_ACOUSTICS_MAX_SLOTS];
 
 static qboolean SofiaAcoustics_StrContainsI( const char *haystack, const char *needle ) {
 	if ( !haystack || !needle || !*needle ) {
@@ -90,6 +92,8 @@ void S_SofiaAcoustics_Init( void *alcDevice ) {
 void S_SofiaAcoustics_ResetSession( void ) {
 	SofiaAudio_ConcussionReset( &g_concussion );
 	Com_Memset( g_diffractOffset, 0, sizeof( g_diffractOffset ) );
+	Com_Memset( g_lastSourceRadius, 0, sizeof( g_lastSourceRadius ) );
+	Com_Memset( g_hasLastSourceRadius, 0, sizeof( g_hasLastSourceRadius ) );
 }
 
 void S_SofiaAcoustics_Shutdown( void ) {
@@ -198,7 +202,15 @@ void S_SofiaAcoustics_OnSourceStart(
 			radius = SofiaAudio_SourceRadiusQuake( role, isLooping ? 1 : 0 ) *
 					 ( coordScale > 0.0f ? coordScale : 1.0f );
 		}
-		qalSourcef( (ALuint)alSource, AL_SOURCE_RADIUS, radius );
+		if ( srcSlot < 0 || srcSlot >= SOFIA_ACOUSTICS_MAX_SLOTS ||
+			 !g_hasLastSourceRadius[srcSlot] ||
+			 fabsf( radius - g_lastSourceRadius[srcSlot] ) > 0.001f ) {
+			qalSourcef( (ALuint)alSource, AL_SOURCE_RADIUS, radius );
+			if ( srcSlot >= 0 && srcSlot < SOFIA_ACOUSTICS_MAX_SLOTS ) {
+				g_lastSourceRadius[srcSlot] = radius;
+				g_hasLastSourceRadius[srcSlot] = qtrue;
+			}
+		}
 	}
 
 	/* 3. Nearby explosion concussion ducking */
@@ -215,7 +227,15 @@ void S_SofiaAcoustics_OnSourceStop( int srcSlot, unsigned int alSource ) {
 		VectorClear( g_diffractOffset[srcSlot] );
 	}
 	if ( g_hasSourceRadius && alSource != 0 && qalSourcef ) {
-		qalSourcef( (ALuint)alSource, AL_SOURCE_RADIUS, 0.0f );
+		if ( srcSlot < 0 || srcSlot >= SOFIA_ACOUSTICS_MAX_SLOTS ||
+			 !g_hasLastSourceRadius[srcSlot] ||
+			 fabsf( g_lastSourceRadius[srcSlot] ) > 0.001f ) {
+			qalSourcef( (ALuint)alSource, AL_SOURCE_RADIUS, 0.0f );
+			if ( srcSlot >= 0 && srcSlot < SOFIA_ACOUSTICS_MAX_SLOTS ) {
+				g_lastSourceRadius[srcSlot] = 0.0f;
+				g_hasLastSourceRadius[srcSlot] = qtrue;
+			}
+		}
 	}
 }
 

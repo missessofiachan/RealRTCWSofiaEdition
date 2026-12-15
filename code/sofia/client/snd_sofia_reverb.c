@@ -8,6 +8,9 @@
 #define SOFIA_REV_MAX_SOURCES 256
 #define SOFIA_REV_RAYS_PER_FRAME 3
 #define SOFIA_REV_UPLOAD_MS 100
+#define SOFIA_REV_IDLE_INTERVAL_MS 500
+#define SOFIA_REV_MOVE_THRESH_SQ ( 16.0f * 16.0f )
+#define SOFIA_REV_TELEPORT_THRESH_SQ ( 256.0f * 256.0f )
 #define SOFIA_REV_DEBUG_MS 500
 
 /* Dynamic EFX effect/slot/filter function pointers */
@@ -76,8 +79,13 @@ static qboolean g_revDirsInit = qfalse;
 static sofiaRevEnv_t g_revSmoothedEnv = { 0.0f, 0.25f, 0.22f };
 static sofiaRevParams_t g_revLastUploaded;
 static qboolean g_revHasUploaded = qfalse;
+static float g_revLastAuxGain = -1.0f;
 static int g_revNextUploadMs = 0;
 static int g_revNextDebugMs = 0;
+static vec3_t g_revLastListenerPos;
+static int g_revLastSubmerged = 0;
+static int g_revLastProbeMs = 0;
+static qboolean g_revHasProbed = qfalse;
 
 static void SofiaRev_InitRayDirs( void ) {
 	int i;
@@ -109,43 +117,59 @@ static void SofiaRev_InitRayDirs( void ) {
 }
 
 static void SofiaRev_UploadParams( const sofiaRevParams_t *p ) {
+	const sofiaRevParams_t *prev = &g_revLastUploaded;
+	qboolean full = !g_revHasUploaded;
+
 	if ( !g_revAvailable || g_revEffect == 0 || g_revAuxSlot == 0 ) {
 		return;
 	}
 
-	if ( g_revIsEAX ) {
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_DENSITY, p->density );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_DIFFUSION, p->diffusion );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_GAIN, p->gain );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_GAINHF, p->gainHF );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_GAINLF, p->gainLF );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_DECAY_TIME, p->decayTime );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_DECAY_HFRATIO, p->decayHFRatio );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_REFLECTIONS_GAIN, p->reflectionsGain );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_REFLECTIONS_DELAY, p->reflectionsDelay );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_LATE_REVERB_GAIN, p->lateReverbGain );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_LATE_REVERB_DELAY, p->lateReverbDelay );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_AIR_ABSORPTION_GAINHF, p->airAbsorptionGainHF );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_ROOM_ROLLOFF_FACTOR, p->roomRolloffFactor );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_MODULATION_DEPTH, p->modulationDepth );
-		qalEffectfRev( g_revEffect, AL_EAXREVERB_ECHO_DEPTH, p->echoDepth );
-	} else {
-		qalEffectfRev( g_revEffect, AL_REVERB_DENSITY, p->density );
-		qalEffectfRev( g_revEffect, AL_REVERB_DIFFUSION, p->diffusion );
-		qalEffectfRev( g_revEffect, AL_REVERB_GAIN, p->gain );
-		qalEffectfRev( g_revEffect, AL_REVERB_GAINHF, p->gainHF );
-		qalEffectfRev( g_revEffect, AL_REVERB_DECAY_TIME, p->decayTime );
-		qalEffectfRev( g_revEffect, AL_REVERB_DECAY_HFRATIO, p->decayHFRatio );
-		qalEffectfRev( g_revEffect, AL_REVERB_REFLECTIONS_GAIN, p->reflectionsGain );
-		qalEffectfRev( g_revEffect, AL_REVERB_REFLECTIONS_DELAY, p->reflectionsDelay );
-		qalEffectfRev( g_revEffect, AL_REVERB_LATE_REVERB_GAIN, p->lateReverbGain );
-		qalEffectfRev( g_revEffect, AL_REVERB_LATE_REVERB_DELAY, p->lateReverbDelay );
-		qalEffectfRev( g_revEffect, AL_REVERB_AIR_ABSORPTION_GAINHF, p->airAbsorptionGainHF );
-		qalEffectfRev( g_revEffect, AL_REVERB_ROOM_ROLLOFF_FACTOR, p->roomRolloffFactor );
-	}
+#define REV_SETF( param, field ) \
+	do { \
+		if ( full || fabsf( p->field - prev->field ) > 0.002f ) { \
+			qalEffectfRev( g_revEffect, ( param ), p->field ); \
+		} \
+	} while ( 0 )
 
-	qalAuxSlotiRev( g_revAuxSlot, AL_EFFECTSLOT_EFFECT, (ALint)g_revEffect );
-	qalAuxSlotfRev( g_revAuxSlot, AL_EFFECTSLOT_GAIN, 1.0f );
+	if ( g_revIsEAX ) {
+		REV_SETF( AL_EAXREVERB_DENSITY, density );
+		REV_SETF( AL_EAXREVERB_DIFFUSION, diffusion );
+		REV_SETF( AL_EAXREVERB_GAIN, gain );
+		REV_SETF( AL_EAXREVERB_GAINHF, gainHF );
+		REV_SETF( AL_EAXREVERB_GAINLF, gainLF );
+		REV_SETF( AL_EAXREVERB_DECAY_TIME, decayTime );
+		REV_SETF( AL_EAXREVERB_DECAY_HFRATIO, decayHFRatio );
+		REV_SETF( AL_EAXREVERB_REFLECTIONS_GAIN, reflectionsGain );
+		REV_SETF( AL_EAXREVERB_REFLECTIONS_DELAY, reflectionsDelay );
+		REV_SETF( AL_EAXREVERB_LATE_REVERB_GAIN, lateReverbGain );
+		REV_SETF( AL_EAXREVERB_LATE_REVERB_DELAY, lateReverbDelay );
+		REV_SETF( AL_EAXREVERB_AIR_ABSORPTION_GAINHF, airAbsorptionGainHF );
+		REV_SETF( AL_EAXREVERB_ROOM_ROLLOFF_FACTOR, roomRolloffFactor );
+		REV_SETF( AL_EAXREVERB_MODULATION_DEPTH, modulationDepth );
+		REV_SETF( AL_EAXREVERB_ECHO_DEPTH, echoDepth );
+	} else {
+		REV_SETF( AL_REVERB_DENSITY, density );
+		REV_SETF( AL_REVERB_DIFFUSION, diffusion );
+		REV_SETF( AL_REVERB_GAIN, gain );
+		REV_SETF( AL_REVERB_GAINHF, gainHF );
+		REV_SETF( AL_REVERB_DECAY_TIME, decayTime );
+		REV_SETF( AL_REVERB_DECAY_HFRATIO, decayHFRatio );
+		REV_SETF( AL_REVERB_REFLECTIONS_GAIN, reflectionsGain );
+		REV_SETF( AL_REVERB_REFLECTIONS_DELAY, reflectionsDelay );
+		REV_SETF( AL_REVERB_LATE_REVERB_GAIN, lateReverbGain );
+		REV_SETF( AL_REVERB_LATE_REVERB_DELAY, lateReverbDelay );
+		REV_SETF( AL_REVERB_AIR_ABSORPTION_GAINHF, airAbsorptionGainHF );
+		REV_SETF( AL_REVERB_ROOM_ROLLOFF_FACTOR, roomRolloffFactor );
+	}
+#undef REV_SETF
+
+	if ( full ) {
+		qalAuxSlotiRev( g_revAuxSlot, AL_EFFECTSLOT_EFFECT, (ALint)g_revEffect );
+	}
+	if ( full || fabsf( g_revLastAuxGain - 1.0f ) > 0.002f ) {
+		qalAuxSlotfRev( g_revAuxSlot, AL_EFFECTSLOT_GAIN, 1.0f );
+		g_revLastAuxGain = 1.0f;
+	}
 	qalGetError();
 }
 
@@ -166,9 +190,16 @@ void S_SofiaRev_Init( ALCdevice *device, int maxSources ) {
 	g_revIsEAX = qfalse;
 	g_revAvailable = qfalse;
 	g_revHasUploaded = qfalse;
+	g_revLastAuxGain = -1.0f;
+	g_revHasProbed = qfalse;
+	g_revLastAuxGain = -1.0f;
 	g_revNextUploadMs = 0;
 	g_revNextDebugMs = 0;
 	g_revProbeCursor = 0;
+	g_revHasProbed = qfalse;
+	g_revLastSubmerged = 0;
+	g_revLastProbeMs = 0;
+	VectorClear( g_revLastListenerPos );
 	memset( g_revProbes, 0, sizeof( g_revProbes ) );
 	g_revPrevEnabled = ( s_sofiaReverb && s_sofiaReverb->integer ) ? qtrue : qfalse;
 
@@ -326,6 +357,8 @@ void S_SofiaRev_Shutdown( void ) {
 	g_revIsEAX = qfalse;
 	g_revAvailable = qfalse;
 	g_revHasUploaded = qfalse;
+	g_revLastAuxGain = -1.0f;
+	g_revHasProbed = qfalse;
 
 	qalGenEffectsRev = NULL;
 	qalDeleteEffectsRev = NULL;
@@ -358,6 +391,7 @@ qboolean S_SofiaRev_CheckDisabledTransition( void ) {
 void S_SofiaRev_ZeroSlotGain( void ) {
 	if ( g_revAvailable && qalAuxSlotfRev && g_revAuxSlot != 0 ) {
 		qalAuxSlotfRev( g_revAuxSlot, AL_EFFECTSLOT_GAIN, 0.0f );
+		g_revLastAuxGain = 0.0f;
 		qalGetError();
 	}
 }
@@ -386,29 +420,56 @@ void S_SofiaRev_UpdateEnvironment( const vec3_t listenerPos, int inWater, int no
 	}
 
 	if ( clc.state != CA_ACTIVE || CM_NumInlineModels() <= 0 ) {
+		g_revHasProbed = qfalse;
 		return;
 	}
 
 	submerged = ( inWater || ( CM_PointContents( listenerPos, 0 ) & CONTENTS_WATER ) ) ? 1 : 0;
 
 	if ( !submerged ) {
-		for ( i = 0; i < SOFIA_REV_RAYS_PER_FRAME; i++ ) {
-			int rayIdx = ( g_revProbeCursor + i ) % SOFIA_REV_NUM_RAYS;
-			vec3_t end;
-			trace_t tr;
+		// shortcut: 500ms idle re-probe TTL, upgrade if dynamic world geometry changes reverb
+		int probeMode = SofiaRev_ShouldProbe(
+			g_revHasProbed ? 1 : 0,
+			submerged,
+			g_revLastSubmerged,
+			nowMs,
+			g_revLastProbeMs,
+			SOFIA_REV_IDLE_INTERVAL_MS,
+			listenerPos,
+			g_revLastListenerPos,
+			SOFIA_REV_MOVE_THRESH_SQ,
+			SOFIA_REV_TELEPORT_THRESH_SQ );
 
-			VectorMA( listenerPos, SOFIA_REV_MAX_DIST, g_revRayDirs[rayIdx], end );
-			CM_BoxTrace( &tr, listenerPos, end, vec3_origin, vec3_origin, 0, MASK_SOLID, qfalse );
+		if ( probeMode > 0 ) {
+			int numRays = ( probeMode == 2 ) ? SOFIA_REV_NUM_RAYS : SOFIA_REV_RAYS_PER_FRAME;
+			for ( i = 0; i < numRays; i++ ) {
+				int rayIdx = ( probeMode == 2 ) ? i : ( ( g_revProbeCursor + i ) % SOFIA_REV_NUM_RAYS );
+				vec3_t end;
+				trace_t tr;
 
-			g_revProbes[rayIdx].hit = ( tr.fraction < 1.0f ) ? 1 : 0;
-			g_revProbes[rayIdx].dist = tr.fraction * SOFIA_REV_MAX_DIST;
-			g_revProbes[rayIdx].isSky = ( tr.surfaceFlags & SURF_SKY ) ? 1 : 0;
-			g_revProbes[rayIdx].surfaceFlags = tr.surfaceFlags;
+				VectorMA( listenerPos, SOFIA_REV_MAX_DIST, g_revRayDirs[rayIdx], end );
+				CM_BoxTrace( &tr, listenerPos, end, vec3_origin, vec3_origin, 0, MASK_SOLID, qfalse );
+
+				g_revProbes[rayIdx].hit = ( tr.fraction < 1.0f ) ? 1 : 0;
+				g_revProbes[rayIdx].dist = tr.fraction * SOFIA_REV_MAX_DIST;
+				g_revProbes[rayIdx].isSky = ( tr.surfaceFlags & SURF_SKY ) ? 1 : 0;
+				g_revProbes[rayIdx].surfaceFlags = tr.surfaceFlags;
+			}
+			if ( probeMode == 2 ) {
+				g_revProbeCursor = 0;
+			} else {
+				g_revProbeCursor = ( g_revProbeCursor + SOFIA_REV_RAYS_PER_FRAME ) % SOFIA_REV_NUM_RAYS;
+			}
+			VectorCopy( listenerPos, g_revLastListenerPos );
+			g_revLastProbeMs = nowMs;
+			g_revHasProbed = qtrue;
 		}
-		g_revProbeCursor = ( g_revProbeCursor + SOFIA_REV_RAYS_PER_FRAME ) % SOFIA_REV_NUM_RAYS;
+		g_revLastSubmerged = 0;
 
 		targetEnv = SofiaRev_ReduceDomeProbes( g_revProbes );
 		g_revSmoothedEnv = SofiaRev_StepSmoothEnv( g_revSmoothedEnv, targetEnv, dt );
+	} else {
+		g_revLastSubmerged = 1;
 	}
 
 	strength = s_sofiaReverbStrength ? s_sofiaReverbStrength->value : 1.0f;

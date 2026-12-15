@@ -264,4 +264,30 @@ static inline void SofiaRev_CalcSendFilterParams( float roleWeight, float occlus
 	}
 }
 
+/* Returns 0 = skip, 1 = amortized subset, 2 = immediate full 14-ray probe */
+static inline int SofiaRev_ShouldProbe(
+	int hasProbed,
+	int submerged,
+	int lastSubmerged,
+	int nowMs,
+	int lastProbeMs,
+	int idleIntervalMs,
+	const float listenerPos[3],
+	const float lastListenerPos[3],
+	float moveThreshSq,
+	float teleportThreshSq ) {
+	float dx = listenerPos[0] - lastListenerPos[0];
+	float dy = listenerPos[1] - lastListenerPos[1];
+	float dz = listenerPos[2] - lastListenerPos[2];
+	float distSq = dx * dx + dy * dy + dz * dz;
+
+	if ( !hasProbed || submerged != lastSubmerged || nowMs < lastProbeMs || distSq >= teleportThreshSq ) {
+		return 2;
+	}
+	if ( distSq >= moveThreshSq || ( nowMs - lastProbeMs ) >= idleIntervalMs ) {
+		return 1;
+	}
+	return 0;
+}
+
 #endif /* SND_SOFIA_REVERB_MATH_H */

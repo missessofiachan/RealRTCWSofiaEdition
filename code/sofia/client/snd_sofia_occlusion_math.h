@@ -111,4 +111,41 @@ static inline float SofiaOcc_CalcFallbackGainScale( float occlusion, float stren
 	return SofiaOcc_Clamp01( 1.0f - ( 1.0f - SOFIA_OCC_FALLBACK_MIN_GAIN ) * eff );
 }
 
+static inline float SofiaOcc_DistSq3( const float a[3], const float b[3] ) {
+	float dx = a[0] - b[0];
+	float dy = a[1] - b[1];
+	float dz = a[2] - b[2];
+	return dx * dx + dy * dy + dz * dz;
+}
+
+static inline int SofiaOcc_ShouldRetrace(
+	int cacheValid,
+	int sourceEntNum,
+	int cachedEntNum,
+	unsigned int bmodelGen,
+	unsigned int cachedBmodelGen,
+	int nowMs,
+	int lastTraceMs,
+	int ttlMs,
+	const float listenerPos[3],
+	const float cachedListenerPos[3],
+	float listenerThreshSq,
+	const float sourcePos[3],
+	const float cachedSourcePos[3],
+	float sourceThreshSq ) {
+	if ( !cacheValid || sourceEntNum != cachedEntNum || bmodelGen != cachedBmodelGen ) {
+		return 1;
+	}
+	if ( nowMs < lastTraceMs || ( nowMs - lastTraceMs ) >= ttlMs ) {
+		return 1;
+	}
+	if ( SofiaOcc_DistSq3( listenerPos, cachedListenerPos ) >= listenerThreshSq ) {
+		return 1;
+	}
+	if ( SofiaOcc_DistSq3( sourcePos, cachedSourcePos ) >= sourceThreshSq ) {
+		return 1;
+	}
+	return 0;
+}
+
 #endif /* SND_SOFIA_OCCLUSION_MATH_H */

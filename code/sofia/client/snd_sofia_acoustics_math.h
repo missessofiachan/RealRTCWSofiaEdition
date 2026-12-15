@@ -5,16 +5,16 @@
 #include <stdint.h>
 
 typedef enum {
-	SOFIA_SND_ROLE_LOCKED = 0,	 /* UI, music, dialogue, cutscenes, unknown */
+	SOFIA_SND_ROLE_LOCKED = 0,	/* UI, music, dialogue, cutscenes, unknown */
 	SOFIA_SND_ROLE_GUNFIRE,
 	SOFIA_SND_ROLE_IMPACT,
-	SOFIA_SND_ROLE_FOLEY,		 /* Footsteps, reloads, shells, debris */
+	SOFIA_SND_ROLE_FOLEY,	/* Footsteps, reloads, shells, debris */
 	SOFIA_SND_ROLE_EXPLOSION,
-	SOFIA_SND_ROLE_AMBIENT		 /* Fires, water, generators, wind loops */
+	SOFIA_SND_ROLE_AMBIENT	 /* Fires, water, generators, wind loops */
 } sofiaSoundRole_t;
 
 typedef struct {
-	float intensity;			 /* [0.0, 1.0] current blast concussion level */
+	float intensity;	/* [0.0, 1.0] current blast concussion level */
 } sofiaConcussionState_t;
 
 /* ---- Core Safe Math ---- */

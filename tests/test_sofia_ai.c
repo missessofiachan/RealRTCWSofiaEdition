@@ -72,6 +72,21 @@ int main( void ) {
 	SofiaAI_SurvivalSearchOffset( 2, 0, &ox1, &oy1 );
 	assert( ox0 != ox1 || oy0 != oy1 ); // different guards fan out
 
+	// 9. Tiered AI bucketing & interrupt bypass
+	assert( SofiaAI_ClassifyTier( 0, 0, 1, 0, 100.0f, 102400.0f, 1440000.0f ) == SOFIA_AI_TIER_SKIP );
+	assert( SofiaAI_ClassifyTier( 1, 1, 1, 0, 100.0f, 102400.0f, 1440000.0f ) == SOFIA_AI_TIER_SKIP );
+	assert( SofiaAI_ClassifyTier( 1, 0, 1, 1, 9000000.0f, 102400.0f, 1440000.0f ) == SOFIA_AI_TIER_FULL );
+	assert( SofiaAI_ClassifyTier( 1, 0, 1, 0, 50000.0f, 102400.0f, 1440000.0f ) == SOFIA_AI_TIER_FULL );
+	assert( SofiaAI_ClassifyTier( 1, 0, 1, 0, 500000.0f, 102400.0f, 1440000.0f ) == SOFIA_AI_TIER_MID );
+	assert( SofiaAI_ClassifyTier( 1, 0, 1, 0, 2000000.0f, 102400.0f, 1440000.0f ) == SOFIA_AI_TIER_COARSE );
+
+	assert( SofiaAI_ShouldRunTier( SOFIA_AI_TIER_SKIP, 1, 0 ) == 0 );
+	assert( SofiaAI_ShouldRunTier( SOFIA_AI_TIER_FULL, 1, 0 ) == 1 );
+	assert( SofiaAI_ShouldRunTier( SOFIA_AI_TIER_MID, 1, 1 ) == 1 );
+	assert( SofiaAI_ShouldRunTier( SOFIA_AI_TIER_MID, 1, 2 ) == 0 );
+	assert( SofiaAI_ShouldRunTier( SOFIA_AI_TIER_COARSE, 2, 2 ) == 1 );
+	assert( SofiaAI_ShouldRunTier( SOFIA_AI_TIER_COARSE, 2, 3 ) == 0 );
+
 	printf( "ALL CAI TESTS PASSED\n" );
 	return 0;
 }

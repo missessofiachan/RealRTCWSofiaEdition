@@ -99,6 +99,20 @@ int main( void ) {
 		assert( approx( sghf, 0.10f, 0.001f ) );
 	}
 
+	/* 5. Reverb dome probe gating: stationary skip, subset on move/TTL, full on init/water/teleport */
+	{
+		float p0[3] = { 0.0f, 0.0f, 0.0f };
+		float pSmall[3] = { 24.0f, 0.0f, 0.0f };
+		float pTele[3] = { 512.0f, 0.0f, 0.0f };
+
+		assert( SofiaRev_ShouldProbe( 1, 0, 0, 1000, 900, 500, p0, p0, 256.0f, 65536.0f ) == 0 );
+		assert( SofiaRev_ShouldProbe( 1, 0, 0, 1000, 900, 500, pSmall, p0, 256.0f, 65536.0f ) == 1 );
+		assert( SofiaRev_ShouldProbe( 1, 0, 0, 1500, 900, 500, p0, p0, 256.0f, 65536.0f ) == 1 );
+		assert( SofiaRev_ShouldProbe( 0, 0, 0, 1000, 900, 500, p0, p0, 256.0f, 65536.0f ) == 2 );
+		assert( SofiaRev_ShouldProbe( 1, 1, 0, 1000, 900, 500, p0, p0, 256.0f, 65536.0f ) == 2 );
+		assert( SofiaRev_ShouldProbe( 1, 0, 0, 1000, 900, 500, pTele, p0, 256.0f, 65536.0f ) == 2 );
+	}
+
 	printf( "ALL REVERB TESTS PASSED\n" );
 	return 0;
 }

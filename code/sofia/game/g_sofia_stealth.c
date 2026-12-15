@@ -10,6 +10,7 @@
 #include "g_sofia_ai.h"
 #include "g_sofia_stealth.h"
 #include "g_sofia_stealth_math.h"
+#include "g_sofia_acoustic_path_math.h"
 
 #define SOFIA_STEALTH_TICK_MS 100
 #define SOFIA_LOS_GRACE_MS 250
@@ -41,6 +42,11 @@ static int g_lastMuzzleFlashTime = -10000;
 static float g_sofiaPlayerLight = 1.0f;
 static int g_nextStealthTick = 0;
 static int g_lastStealthLevelTime = 0;
+static int g_cachedVisTime = -1;
+static float g_cachedPlayerVis = 1.0f;
+static int g_cachedFloorTraceTime = -1;
+static vec3_t g_cachedFloorTracePos;
+static int g_cachedFloorSurfFlags = 0;
 static char g_lastSentHud[512] = "";
 static qboolean g_hudForceSync = qtrue;
 
@@ -79,6 +85,8 @@ static void SofiaStealth_SyncTimers( void ) {
 		SofiaStealth_ResetGunfireTimes( level.time );
 		g_lastMuzzleFlashTime = level.time - 10000;
 		g_nextStealthTick = 0;
+		g_cachedVisTime = -1;
+		g_cachedFloorTraceTime = -1;
 		g_lastSentHud[0] = '\0';
 		g_hudForceSync = qtrue;
 	}
@@ -155,6 +163,8 @@ void G_SofiaStealthInit( void ) {
 	g_sofiaPlayerLight = 1.0f;
 	g_nextStealthTick = 0;
 	g_lastStealthLevelTime = 0;
+	g_cachedVisTime = -1;
+	g_cachedFloorTraceTime = -1;
 	g_lastSentHud[0] = '\0';
 	g_hudForceSync = qtrue;
 	G_SofiaStealthUpdateCvars();
@@ -166,6 +176,19 @@ void G_SofiaStealth_OnPlayerFire( int weapon ) {
 		return;
 	}
 	g_lastMuzzleFlashTime = level.time;
+}
+
+static int SofiaStealth_TraceCallback( const float start[3], const float end[3], int passEntNum, float *outFraction, int *outSurfFlags, void *ctx ) {
+	trace_t tr;
+	(void)ctx;
+	trap_Trace( &tr, start, NULL, NULL, end, passEntNum, MASK_SOLID );
+	if ( outFraction ) {
+		*outFraction = tr.fraction;
+	}
+	if ( outSurfFlags ) {
+		*outSurfFlags = tr.surfaceFlags;
+	}
+	return ( tr.startsolid || tr.allsolid || tr.fraction < 1.0f ) ? 1 : 0;
 }
 
 void G_SofiaStealth_OnGunfire( gentity_t *shooter, int weapon ) {
@@ -216,7 +239,7 @@ void G_SofiaStealth_OnGunfire( gentity_t *shooter, int weapon ) {
 		vec3_t listenerEye;
 		trace_t tr;
 		int blocked;
-		float dist, rad;
+		float distSq, dist, rad;
 
 		if ( !ent->inuse || !ent->client || ent->health <= 0 || i == snum ) {
 			continue;
@@ -229,47 +252,55 @@ void G_SofiaStealth_OnGunfire( gentity_t *shooter, int weapon ) {
 			continue;
 		}
 
-		dist = VectorDistance( shooter->r.currentOrigin, ent->r.currentOrigin );
-		if ( dist > maxR ) {
+		distSq = DistanceSquared( shooter->r.currentOrigin, ent->r.currentOrigin );
+		if ( distSq > maxR * maxR ) {
 			continue;
 		}
+		dist = sqrtf( distSq );
 
 		VectorCopy( ent->r.currentOrigin, listenerEye );
 		listenerEye[2] += 32.0f;
-		trap_Trace( &tr, shootEye, NULL, NULL, listenerEye, snum, MASK_SOLID );
-		blocked = ( tr.fraction < 1.0f ) ? 1 : 0;
-		rad = SofiaStealth_GunfireRadius( isSilenced, isHeavy, blocked );
+		{
+			sofiaAcousticPath_t path;
+			SofiaAcoustic_EvalPath( shootEye, listenerEye, snum, SofiaStealth_TraceCallback, NULL, &path );
+			blocked = ( path.type != SOFIA_ACOUSTIC_CLEAR ) ? 1 : 0;
+			rad = SofiaAcoustic_ScaleHearingRadius( maxR, &path );
 
-		if ( dist <= rad ) {
-			if ( rad > maxHeardRad ) {
-				maxHeardRad = rad;
-			}
-			VectorCopy( shooter->r.currentOrigin, st->lastKnownPos );
-			st->lastSeenTime = level.time;
-			st->needsDeescalate = qtrue;
-
-			if ( SofiaStealth_IsCloseGunfire( isSilenced, blocked, dist ) ) {
-				st->suspicion = 1.0f;
-				st->wasAlerted = qtrue;
-				if ( SofiaStealth_IsActionAllowed( i ) ) {
-					vec3_t dir, ang;
-					cast_state_t *cs = AICast_GetCastState( i );
-					VectorSubtract( shooter->r.currentOrigin, ent->r.currentOrigin, dir );
-					vectoangles( dir, ang );
-					ent->client->ps.viewangles[YAW] = ang[YAW];
-					if ( cs ) {
-						cs->ideal_viewangles[YAW] = ang[YAW];
-					}
+			if ( dist <= rad ) {
+				G_SofiaAI_NotifyInterrupt( i );
+				if ( rad > maxHeardRad ) {
+					maxHeardRad = rad;
 				}
+				VectorCopy( path.apparentPos, st->lastKnownPos );
+				st->lastSeenTime = level.time;
+				st->needsDeescalate = qtrue;
 				if ( snum == 0 ) {
-					G_SofiaAI_QueueRadioAlert( i, shooter->r.currentOrigin );
+					G_SofiaAI_SetAcousticCue( i, path.apparentPos, path.incomingDir, (int)path.type );
 				}
-			} else {
-				float bump = blocked ? 0.20f : 0.35f;
-				if ( st->suspicion < 0.85f ) {
-					st->suspicion += bump;
-					if ( st->suspicion > 0.85f ) {
-						st->suspicion = 0.85f;
+
+				if ( SofiaStealth_IsCloseGunfire( isSilenced, blocked, dist ) ) {
+					st->suspicion = 1.0f;
+					st->wasAlerted = qtrue;
+					if ( SofiaStealth_IsActionAllowed( i ) ) {
+						vec3_t ang;
+						cast_state_t *cs = AICast_GetCastState( i );
+						vectoangles( path.incomingDir, ang );
+						ent->client->ps.viewangles[YAW] = ang[YAW];
+						if ( cs ) {
+							cs->ideal_viewangles[YAW] = ang[YAW];
+						}
+					}
+					if ( snum == 0 ) {
+						G_SofiaAI_QueueRadioAlert( i, path.apparentPos );
+					}
+				} else {
+					float baseBump = blocked ? 0.28f : 0.35f;
+					float bump = SofiaAcoustic_ScaleSuspicionBump( baseBump, &path );
+					if ( st->suspicion < 0.85f ) {
+						st->suspicion += bump;
+						if ( st->suspicion > 0.85f ) {
+							st->suspicion = 0.85f;
+						}
 					}
 				}
 			}
@@ -293,6 +324,9 @@ static float G_SofiaStealth_GetPlayerVisibility( gentity_t *pl ) {
 	if ( !pl || !pl->client ) {
 		return 1.0f;
 	}
+	if ( g_cachedVisTime == level.time ) {
+		return g_cachedPlayerVis;
+	}
 	crouched = ( pl->client->ps.pm_flags & PMF_DUCKED ) ? 1 : 0;
 	speed = VectorLength( pl->client->ps.velocity );
 	light = SofiaStealth_LightFactor( g_sofiaPlayerLight );
@@ -302,7 +336,9 @@ static float G_SofiaStealth_GetPlayerVisibility( gentity_t *pl ) {
 	}
 	light = SofiaStealth_ApplyMuzzleFlash( light, flashAge, SOFIA_MUZZLE_FLASH_MS );
 	/* SofiaStealth_CalcVisibility already applies the 0.55x crouch stance multiplier */
-	return SofiaStealth_CalcVisibility( light, crouched, speed );
+	g_cachedPlayerVis = SofiaStealth_CalcVisibility( light, crouched, speed );
+	g_cachedVisTime = level.time;
+	return g_cachedPlayerVis;
 }
 
 qboolean G_SofiaStealth_FilterSight( gentity_t *srcent, gentity_t *destent, qboolean rawVisible ) {
@@ -330,6 +366,7 @@ qboolean G_SofiaStealth_FilterSight( gentity_t *srcent, gentity_t *destent, qboo
 
 	st = &g_stealth[idx];
 	if ( rawVisible ) {
+		G_SofiaAI_ClearAcousticCue( idx );
 		if ( st->lastSightCheckTime != level.time ) {
 			int elapsedMs = ( st->lastSightCheckTime > 0 ) ? ( level.time - st->lastSightCheckTime ) : 100;
 			float dist = VectorDistance( srcent->r.currentOrigin, destent->r.currentOrigin );
@@ -383,12 +420,32 @@ float G_SofiaStealth_ScaleAudibleRange( int srcnum, vec3_t pos, float range ) {
 		crouched = ( ent->client->ps.pm_flags & PMF_DUCKED ) ? 1 : 0;
 	}
 
+	if ( g_cachedFloorTraceTime == level.time &&
+		 DistanceSquared( pos, g_cachedFloorTracePos ) <= 64.0f ) {
+		int surf = g_cachedFloorSurfFlags;
+		if ( surf & SURF_METAL ) {
+			isMetal = 1;
+		} else if ( surf & SURF_WOOD ) {
+			isWood = 1;
+		} else if ( surf & ( SURF_GRASS | SURF_CARPET
+#ifdef SURF_SNOW
+							 | SURF_SNOW
+#endif
+							 ) ) {
+			isSoft = 1;
+		}
+		return SofiaStealth_CalcNoiseRadius( range, isMetal, isWood, isSoft, crouched, 0 );
+	}
+
 	/* Lift trace origin slightly so floor-level footstep events do not start solid */
 	VectorCopy( pos, start );
 	start[2] += 8.0f;
 	VectorCopy( pos, down );
 	down[2] -= 48.0f;
 	trap_Trace( &tr, start, NULL, NULL, down, srcnum, MASK_SOLID );
+	g_cachedFloorTraceTime = level.time;
+	VectorCopy( pos, g_cachedFloorTracePos );
+	g_cachedFloorSurfFlags = ( !tr.startsolid && tr.fraction < 1.0f ) ? tr.surfaceFlags : 0;
 	if ( !tr.startsolid && tr.fraction < 1.0f ) {
 		if ( tr.surfaceFlags & SURF_METAL ) {
 			isMetal = 1;

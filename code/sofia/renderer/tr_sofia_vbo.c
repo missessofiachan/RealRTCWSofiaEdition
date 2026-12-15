@@ -1,5 +1,6 @@
 #include "tr_local.h"
 #include "tr_sofia_vbo.h"
+#include "tr_sofia_vbo_math.h"
 #include <SDL3/SDL.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -22,6 +23,11 @@ static GLuint vboVertId = 0;
 static GLuint vboIdxId = 0;
 static sofiaVboSurf_t *vboSurfs = NULL;
 static int vboNumSurfs = 0;
+static int *vboHashTable = NULL;
+static int vboHashMask = 0;
+static const msurface_t *vboWorldSurfaces = NULL;
+static int vboWorldNumSurfaces = 0;
+static char vboWorldName[MAX_QPATH];
 
 static void( APIENTRY *pglBindBuffer )( GLenum target, GLuint buffer ) = NULL;
 static void( APIENTRY *pglDeleteBuffers )( GLsizei n, const GLuint *buffers ) = NULL;
@@ -103,6 +109,11 @@ void R_SofiaVBO_Shutdown( void ) {
 	vboIdxId = 0;
 	vboSurfs = NULL;
 	vboNumSurfs = 0;
+	vboHashTable = NULL;
+	vboHashMask = 0;
+	vboWorldSurfaces = NULL;
+	vboWorldNumSurfaces = 0;
+	vboWorldName[0] = '\0';
 }
 
 void R_SofiaVBO_BuildWorld( world_t *world ) {
@@ -115,6 +126,13 @@ void R_SofiaVBO_BuildWorld( world_t *world ) {
 	int vCursor = 0;
 	int iCursor = 0;
 	int sCursor = 0;
+
+	if ( world && vboVertId && vboIdxId && vboSurfs &&
+		 world->surfaces == vboWorldSurfaces &&
+		 world->numsurfaces == vboWorldNumSurfaces &&
+		 Q_stricmp( world->name, vboWorldName ) == 0 ) {
+		return;
+	}
 
 	R_SofiaVBO_Shutdown();
 	R_SofiaVBO_LoadProcs();
@@ -181,7 +199,24 @@ void R_SofiaVBO_BuildWorld( world_t *world ) {
 	}
 
 	vboNumSurfs = sCursor;
-	qsort( vboSurfs, vboNumSurfs, sizeof( sofiaVboSurf_t ), R_SofiaVBO_CmpSurf );
+	{
+		int hashCap = SofiaVBO_NextPow2( vboNumSurfs * 2 );
+		vboHashTable = ri.Hunk_Alloc( hashCap * sizeof( int ), h_low );
+		vboHashMask = hashCap - 1;
+		for ( i = 0; i < hashCap; i++ ) {
+			vboHashTable[i] = -1;
+		}
+		for ( i = 0; i < vboNumSurfs; i++ ) {
+			uint32_t slot = SofiaVBO_HashPtr( (uintptr_t)vboSurfs[i].face ) & (uint32_t)vboHashMask;
+			while ( vboHashTable[slot] >= 0 ) {
+				slot = ( slot + 1u ) & (uint32_t)vboHashMask;
+			}
+			vboHashTable[slot] = i;
+		}
+	}
+	vboWorldSurfaces = world->surfaces;
+	vboWorldNumSurfaces = world->numsurfaces;
+	Q_strncpyz( vboWorldName, world->name, sizeof( vboWorldName ) );
 
 	pglGenBuffers( 1, &vboVertId );
 	pglBindBuffer( GL_ARRAY_BUFFER, vboVertId );
@@ -202,19 +237,18 @@ void R_SofiaVBO_BuildWorld( world_t *world ) {
 }
 
 static const sofiaVboSurf_t *R_SofiaVBO_FindFace( const srfSurfaceFace_t *face ) {
-	int lo = 0;
-	int hi = vboNumSurfs - 1;
-	while ( lo <= hi ) {
-		int mid = ( lo + hi ) >> 1;
-		const srfSurfaceFace_t *f = vboSurfs[mid].face;
-		if ( f == face ) {
-			return &vboSurfs[mid];
+	uint32_t slot;
+	int idx;
+
+	if ( !vboHashTable || vboHashMask <= 0 ) {
+		return NULL;
+	}
+	slot = SofiaVBO_HashPtr( (uintptr_t)face ) & (uint32_t)vboHashMask;
+	while ( ( idx = vboHashTable[slot] ) >= 0 ) {
+		if ( vboSurfs[idx].face == face ) {
+			return &vboSurfs[idx];
 		}
-		if ( (uintptr_t)f < (uintptr_t)face ) {
-			lo = mid + 1;
-		} else {
-			hi = mid - 1;
-		}
+		slot = ( slot + 1u ) & (uint32_t)vboHashMask;
 	}
 	return NULL;
 }

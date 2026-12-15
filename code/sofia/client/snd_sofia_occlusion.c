@@ -7,7 +7,8 @@
 
 #define SOFIA_OCC_MAX_SOURCES 256
 #define SOFIA_OCC_MAX_BMODELS 128
-#define SOFIA_OCC_RETRACE_MS 60
+#define SOFIA_OCC_CACHE_TTL_MS 250
+#define SOFIA_OCC_MOVE_THRESH_SQ ( 12.0f * 12.0f )
 #define SOFIA_OCC_MIN_DIST 24.0f
 #define SOFIA_OCC_PROBE_OFFSET 24.0f
 #define SOFIA_OCC_DEBUG_INTERVAL 500
@@ -39,7 +40,12 @@ typedef struct {
 	float targetOcc;
 	float lastGain;
 	float lastGainHF;
-	int nextTraceTime;
+	int lastTraceTime;
+	vec3_t lastListenerPos;
+	vec3_t lastSourcePos;
+	int lastSourceEntNum;
+	uint32_t lastBmodelGen;
+	qboolean cacheValid;
 	sofiaOcclusionProbe_t lastProbe;
 } sofiaOccSlot_t;
 
@@ -57,6 +63,8 @@ static qboolean g_occPrevEnabled = qtrue;
 
 static sofiaOccBmodel_t g_occBmodels[SOFIA_OCC_MAX_BMODELS];
 static int g_occNumBmodels = 0;
+static uint32_t g_occBmodelHash = 0;
+static uint32_t g_occBmodelGen = 1;
 
 static int g_occDebugActiveCount = 0;
 static float g_occDebugSum = 0.0f;
@@ -143,6 +151,8 @@ void S_SofiaOcc_Init( ALCdevice *device, int maxSources ) {
 	memset( g_occSlots, 0, sizeof( g_occSlots ) );
 	g_occNumSlots = 0;
 	g_occEFXAvailable = qfalse;
+	g_occBmodelHash = 0;
+	g_occBmodelGen = 1;
 	g_occPrevEnabled = ( s_sofiaOcclusion && s_sofiaOcclusion->integer ) ? qtrue : qfalse;
 
 	if ( !device || maxSources <= 0 ) {
@@ -265,7 +275,8 @@ void S_SofiaOcc_DetachSource( int srcIndex, ALuint alSource ) {
 	slot->filterAttached = qfalse;
 	slot->currentOcc = 0.0f;
 	slot->targetOcc = 0.0f;
-	slot->nextTraceTime = 0;
+	slot->lastTraceTime = 0;
+	slot->cacheValid = qfalse;
 	slot->lastProbe.valid = qfalse;
 }
 
@@ -322,6 +333,7 @@ void S_SofiaOcc_SetDirectGainHF( int srcIndex, ALuint alSource, float gainHF ) {
 void S_SofiaOcc_BeginFrame( int nowMs ) {
 	int i;
 	int numInlineModels;
+	uint32_t hash = 2166136261u;
 
 	(void)nowMs;
 	g_occNumBmodels = 0;
@@ -357,6 +369,18 @@ void S_SofiaOcc_BeginFrame( int nowMs ) {
 		bm->model = CM_InlineModel( es->modelindex );
 		SofiaOcc_EvalTrajectory( &es->pos, cl.snap.serverTime, bm->origin );
 		SofiaOcc_EvalTrajectory( &es->apos, cl.snap.serverTime, bm->angles );
+
+		hash = ( hash ^ (uint32_t)bm->entityNum ) * 16777619u;
+		hash = ( hash ^ (uint32_t)(int)bm->origin[0] ) * 16777619u;
+		hash = ( hash ^ (uint32_t)(int)bm->origin[1] ) * 16777619u;
+		hash = ( hash ^ (uint32_t)(int)bm->origin[2] ) * 16777619u;
+		hash = ( hash ^ (uint32_t)(int)bm->angles[1] ) * 16777619u;
+	}
+
+	// shortcut: global bmodel-gen invalidation on any door motion, upgrade to per-door AABB proximity if maps have dozens of constantly moving brush models
+	if ( hash != g_occBmodelHash ) {
+		g_occBmodelHash = hash;
+		g_occBmodelGen++;
 	}
 }
 
@@ -487,12 +511,12 @@ static float SofiaOcc_ApplyToSource( int srcIndex, ALuint alSource, float occ, i
 		float gain, gainHF;
 		SofiaOcc_CalcLowpassParams( occ, strength, inWater, &gain, &gainHF );
 
-		if ( !slot->filterAttached ||
-			 fabsf( gain - slot->lastGain ) > 0.002f ||
-			 fabsf( gainHF - slot->lastGainHF ) > 0.002f ) {
+		if ( !slot->filterAttached || fabsf( gain - slot->lastGain ) > 0.002f ) {
 			qalFilterfSofia( slot->filter, AL_LOWPASS_GAIN, gain );
-			qalFilterfSofia( slot->filter, AL_LOWPASS_GAINHF, gainHF );
 			slot->lastGain = gain;
+		}
+		if ( !slot->filterAttached || fabsf( gainHF - slot->lastGainHF ) > 0.002f ) {
+			qalFilterfSofia( slot->filter, AL_LOWPASS_GAINHF, gainHF );
 			slot->lastGainHF = gainHF;
 		}
 		if ( !slot->filterAttached ) {
@@ -526,7 +550,12 @@ float S_SofiaOcc_OnSourceStart( int srcIndex, ALuint alSource,
 	occ = S_SofiaOcc_TraceOcclusion( listenerPos, sourcePos, sourceEntNum, &slot->lastProbe );
 	slot->currentOcc = occ;
 	slot->targetOcc = occ;
-	slot->nextTraceTime = nowMs + SOFIA_OCC_RETRACE_MS + ( ( srcIndex * 7 ) % SOFIA_OCC_RETRACE_MS );
+	slot->lastTraceTime = nowMs;
+	VectorCopy( listenerPos, slot->lastListenerPos );
+	VectorCopy( sourcePos, slot->lastSourcePos );
+	slot->lastSourceEntNum = sourceEntNum;
+	slot->lastBmodelGen = g_occBmodelGen;
+	slot->cacheValid = qtrue;
 
 	return SofiaOcc_ApplyToSource( srcIndex, alSource, occ, inWater );
 }
@@ -549,9 +578,29 @@ float S_SofiaOcc_UpdateSource( int srcIndex, ALuint alSource,
 	}
 
 	slot = &g_occSlots[srcIndex];
-	if ( nowMs >= slot->nextTraceTime ) {
+	// shortcut: 250ms TTL & 12u move threshold, upgrade if fast-moving geometry needs tighter occlusion
+	if ( SofiaOcc_ShouldRetrace(
+			 slot->cacheValid ? 1 : 0,
+			 sourceEntNum,
+			 slot->lastSourceEntNum,
+			 g_occBmodelGen,
+			 slot->lastBmodelGen,
+			 nowMs,
+			 slot->lastTraceTime,
+			 SOFIA_OCC_CACHE_TTL_MS,
+			 listenerPos,
+			 slot->lastListenerPos,
+			 SOFIA_OCC_MOVE_THRESH_SQ,
+			 sourcePos,
+			 slot->lastSourcePos,
+			 SOFIA_OCC_MOVE_THRESH_SQ ) ) {
 		slot->targetOcc = S_SofiaOcc_TraceOcclusion( listenerPos, sourcePos, sourceEntNum, &slot->lastProbe );
-		slot->nextTraceTime = nowMs + SOFIA_OCC_RETRACE_MS;
+		slot->lastTraceTime = nowMs;
+		VectorCopy( listenerPos, slot->lastListenerPos );
+		VectorCopy( sourcePos, slot->lastSourcePos );
+		slot->lastSourceEntNum = sourceEntNum;
+		slot->lastBmodelGen = g_occBmodelGen;
+		slot->cacheValid = qtrue;
 	}
 
 	slot->currentOcc = SofiaOcc_StepSmooth( slot->currentOcc, slot->targetOcc, dt );

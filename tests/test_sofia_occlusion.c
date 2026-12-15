@@ -76,6 +76,24 @@ int main( void ) {
 		assert( approx( SofiaOcc_CalcFallbackGainScale( 1.0f, 1.0f ), SOFIA_OCC_FALLBACK_MIN_GAIN, 0.001f ) );
 	}
 
+	/* 6. Occlusion probe cache hit/miss, movement, TTL, and bmodel/entity invalidation */
+	{
+		float lpos[3] = { 100.0f, 200.0f, 0.0f };
+		float spos[3] = { 300.0f, 200.0f, 0.0f };
+		float lmoved[3] = { 120.0f, 200.0f, 0.0f };
+		float smoved[3] = { 320.0f, 200.0f, 0.0f };
+
+		/* Cache hit when stationary within TTL */
+		assert( SofiaOcc_ShouldRetrace( 1, 5, 5, 1u, 1u, 1000, 900, 250, lpos, lpos, 144.0f, spos, spos, 144.0f ) == 0 );
+		/* Cache miss on invalid cache, entity change, bmodel gen change, TTL expiry, or movement */
+		assert( SofiaOcc_ShouldRetrace( 0, 5, 5, 1u, 1u, 1000, 900, 250, lpos, lpos, 144.0f, spos, spos, 144.0f ) == 1 );
+		assert( SofiaOcc_ShouldRetrace( 1, 6, 5, 1u, 1u, 1000, 900, 250, lpos, lpos, 144.0f, spos, spos, 144.0f ) == 1 );
+		assert( SofiaOcc_ShouldRetrace( 1, 5, 5, 2u, 1u, 1000, 900, 250, lpos, lpos, 144.0f, spos, spos, 144.0f ) == 1 );
+		assert( SofiaOcc_ShouldRetrace( 1, 5, 5, 1u, 1u, 1200, 900, 250, lpos, lpos, 144.0f, spos, spos, 144.0f ) == 1 );
+		assert( SofiaOcc_ShouldRetrace( 1, 5, 5, 1u, 1u, 1000, 900, 250, lmoved, lpos, 144.0f, spos, spos, 144.0f ) == 1 );
+		assert( SofiaOcc_ShouldRetrace( 1, 5, 5, 1u, 1u, 1000, 900, 250, lpos, lpos, 144.0f, smoved, spos, 144.0f ) == 1 );
+	}
+
 	printf( "ALL OCCLUSION TESTS PASSED\n" );
 	return 0;
 }

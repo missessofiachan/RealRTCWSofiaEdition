@@ -30,6 +30,13 @@ typedef struct {
 	vec3_t moveDir;
 	float moveSpeed;
 	int moveUntil;
+	int interruptUntil;
+	int lofCacheTime;
+	qboolean lofCacheResult;
+	vec3_t acousticPos;
+	vec3_t acousticDir;
+	int acousticTime;
+	int acousticPathType;
 } sofiaAIState_t;
 
 static sofiaAIState_t g_sofiaAIState[MAX_GENTITIES];
@@ -46,6 +53,8 @@ static int g_survivalLkpTime = 0;
 static int g_nextTick = 0;
 static int g_nextSurvHuntTick = 0;
 static int g_lastLevelTime = 0;
+static int g_aiTickCounter = 0;
+static int g_survHuntPhase = 0;
 
 static vmCvar_t g_sofiaAI;
 static vmCvar_t g_sofiaSurvivalHunt;
@@ -76,6 +85,8 @@ static void SofiaAI_SyncTimers( void ) {
 		g_doorsInitialized = qfalse;
 		g_nextTick = 0;
 		g_nextSurvHuntTick = 0;
+		g_aiTickCounter = 0;
+		g_survHuntPhase = 0;
 		g_lastFlushTime = level.time - 20000;
 		g_survivalLkpTime = 0;
 		g_campTimeMs = 0;
@@ -295,6 +306,8 @@ void G_SofiaAI_Init( void ) {
 	g_survivalLkpTime = 0;
 	g_nextTick = 0;
 	g_nextSurvHuntTick = 0;
+	g_aiTickCounter = 0;
+	g_survHuntPhase = 0;
 	g_lastLevelTime = 0;
 	G_SofiaAIUpdateCvars();
 }
@@ -382,19 +395,28 @@ qboolean G_SofiaAI_IsPinned( int entNum ) {
 qboolean G_SofiaAI_HasFriendlyInLineOfFire( gentity_t *attacker, vec3_t start, vec3_t end ) {
 	trace_t tr;
 	gentity_t *hit;
+	sofiaAIState_t *st;
+	qboolean result = qfalse;
 
 	G_SofiaAIEnsureCvar();
-	if ( !g_sofiaAI.integer || !attacker || attacker->s.number == 0 || SofiaAI_IsNonTactical( attacker ) ) {
+	if ( !g_sofiaAI.integer || !attacker || attacker->s.number <= 0 || attacker->s.number >= MAX_GENTITIES || SofiaAI_IsNonTactical( attacker ) ) {
 		return qfalse;
+	}
+	st = &g_sofiaAIState[attacker->s.number];
+	// shortcut: 50ms friendly-fire trace cache, upgrade to per-frame if AI fire rate exceeds 20Hz
+	if ( st->lofCacheTime > 0 && level.time >= st->lofCacheTime && ( level.time - st->lofCacheTime ) < 50 && level.time >= st->interruptUntil ) {
+		return st->lofCacheResult;
 	}
 	trap_Trace( &tr, start, NULL, NULL, end, attacker->s.number, MASK_SHOT );
 	if ( tr.entityNum >= 0 && tr.entityNum < MAX_GENTITIES ) {
 		hit = &g_entities[tr.entityNum];
 		if ( hit->inuse && hit->client && hit->health > 0 && hit->aiTeam == attacker->aiTeam ) {
-			return qtrue;
+			result = qtrue;
 		}
 	}
-	return qfalse;
+	st->lofCacheTime = level.time;
+	st->lofCacheResult = result;
+	return result;
 }
 
 void G_SofiaAI_QueueRadioAlert( int entNum, vec3_t pos ) {
@@ -412,6 +434,35 @@ void G_SofiaAI_QueueRadioAlert( int entNum, vec3_t pos ) {
 	}
 	VectorCopy( pos, g_survivalLkp );
 	g_survivalLkpTime = level.time;
+}
+
+void G_SofiaAI_NotifyInterrupt( int entNum ) {
+	if ( entNum > 0 && entNum < MAX_GENTITIES ) {
+		g_sofiaAIState[entNum].interruptUntil = level.time + 500;
+	}
+}
+
+void G_SofiaAI_SetAcousticCue( int entNum, const vec3_t apparentPos, const vec3_t incomingDir, int pathType ) {
+	sofiaAIState_t *st;
+	if ( entNum <= 0 || entNum >= MAX_GENTITIES ) {
+		return;
+	}
+	st = &g_sofiaAIState[entNum];
+	if ( apparentPos ) {
+		VectorCopy( apparentPos, st->acousticPos );
+	}
+	if ( incomingDir ) {
+		VectorCopy( incomingDir, st->acousticDir );
+	}
+	st->acousticTime = level.time;
+	st->acousticPathType = pathType;
+}
+
+void G_SofiaAI_ClearAcousticCue( int entNum ) {
+	if ( entNum > 0 && entNum < MAX_GENTITIES ) {
+		g_sofiaAIState[entNum].acousticTime = 0;
+		g_sofiaAIState[entNum].acousticPathType = 0;
+	}
 }
 
 void G_SofiaAI_OnDamaged( gentity_t *victim, gentity_t *attacker ) {
@@ -432,6 +483,8 @@ void G_SofiaAI_OnDamaged( gentity_t *victim, gentity_t *attacker ) {
 		 attacker->aiTeam == victim->aiTeam ) {
 		return;
 	}
+
+	G_SofiaAI_NotifyInterrupt( victim->s.number );
 
 	if ( SofiaAI_IsActionAllowed( victim->s.number ) ) {
 		VectorSubtract( attacker->r.currentOrigin, victim->r.currentOrigin, dir );
@@ -466,6 +519,7 @@ void G_SofiaAI_Tick( void ) {
 		return;
 	}
 	g_nextTick = level.time + SOFIA_TICK_INTERVAL_MS;
+	g_aiTickCounter++;
 
 	plAlive = ( pl->inuse && pl->client && pl->health > 0 ) ? qtrue : qfalse;
 	if ( plAlive ) {
@@ -598,6 +652,17 @@ void G_SofiaAI_Tick( void ) {
 			}
 
 			distToPl = VectorDistance( ent->r.currentOrigin, pl->r.currentOrigin );
+			{
+				sofiaAITier_t tier = SofiaAI_ClassifyTier(
+					1, 0, 1,
+					( level.time < st->interruptUntil || plHasMelee ) ? 1 : 0,
+					distToPl * distToPl,
+					320.0f * 320.0f,
+					SOFIA_COMBAT_SQUAD_RANGE * SOFIA_COMBAT_SQUAD_RANGE );
+				if ( !SofiaAI_ShouldRunTier( tier, i, g_aiTickCounter ) ) {
+					continue;
+				}
+			}
 
 			if ( SofiaAI_ShouldMeleeBackpedal( distToPl, plHasMelee ) ) {
 				vec3_t away;
@@ -682,7 +747,12 @@ void G_SofiaAI_Tick( void ) {
 				} else if ( SofiaAI_AssignSquadRole( roleIdx ) == SOFIA_ROLE_FLANK && SofiaAI_TryClaimFlank( &slots ) ) {
 					vec3_t right, dir;
 					float flankSpd = ( g_sofiaPlayerStyle == SOFIA_STYLE_SNIPER ) ? 105.0f : 65.0f;
-					VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, dir );
+					if ( st->acousticTime > 0 && ( level.time - st->acousticTime ) < 3000 &&
+						 DotProduct( st->acousticDir, st->acousticDir ) > 0.01f ) {
+						VectorCopy( st->acousticDir, dir );
+					} else {
+						VectorSubtract( pl->r.currentOrigin, ent->r.currentOrigin, dir );
+					}
 					right[0] = -dir[1];
 					right[1] = dir[0];
 					right[2] = 0.0f;
@@ -741,13 +811,18 @@ void G_SofiaAI_Tick( void ) {
 		qboolean isSurv = ( g_gametype.integer == GT_SURVIVAL ) ? qtrue : qfalse;
 		qboolean hasLkp = ( g_survivalLkpTime > 0 && level.time - g_survivalLkpTime < 25000 ) ? qtrue : qfalse;
 
-		g_nextSurvHuntTick = level.time + SOFIA_SURV_HUNT_INTERVAL;
+		g_nextSurvHuntTick = level.time + ( SOFIA_SURV_HUNT_INTERVAL / 2 );
+		g_survHuntPhase ^= 1;
 		if ( isSurv || hasLkp ) {
 			for ( i = 1; i < level.num_entities; i++ ) {
 				gentity_t *ent = &g_entities[i];
 				float ox, oy;
 				vec3_t basePos, offset, searchPos;
 				trace_t tr;
+
+				if ( ( ( i + g_survHuntPhase ) & 1 ) != 0 ) {
+					continue;
+				}
 
 				if ( !ent->inuse || !ent->client || ent->health <= 0 || ent->aiTeam == pl->aiTeam ) {
 					continue;

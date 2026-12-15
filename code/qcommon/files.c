@@ -2914,9 +2914,7 @@ of a zip file.
 */
 #ifndef _WIN32
 #include <sys/stat.h>
-
-#define SOFIA_PK3CACHE_MAGIC 0x5346504B /* 'SFPK' */
-#define SOFIA_PK3CACHE_VER   1
+#include "../sofia/qcommon/fs_sofia_pk3cache_math.h"
 
 typedef struct pk3CacheEntry_s {
 	char path[MAX_OSPATH];
@@ -2953,14 +2951,16 @@ static void FS_PK3Cache_Load( void ) {
 		return;
 	}
 
-	if ( fread( &magic, sizeof( magic ), 1, f ) != 1 || magic != SOFIA_PK3CACHE_MAGIC ||
-	     fread( &ver, sizeof( ver ), 1, f ) != 1 || ver != SOFIA_PK3CACHE_VER ||
-	     fread( &count, sizeof( count ), 1, f ) != 1 || count > 4096 ) {
+	if ( fread( &magic, sizeof( magic ), 1, f ) != 1 ||
+	     fread( &ver, sizeof( ver ), 1, f ) != 1 ||
+	     fread( &count, sizeof( count ), 1, f ) != 1 ||
+	     !SofiaPK3_ValidateHeader( magic, ver, count, 4096 ) ) {
 		fclose( f );
 		return;
 	}
 
 	for ( i = 0; i < count; i++ ) {
+		uint32_t expectedCrc = 0, actualCrc = SofiaPK3_Fnv1aInit();
 		pk3CacheEntry_t *e = (pk3CacheEntry_t *)calloc( 1, sizeof( pk3CacheEntry_t ) );
 		if ( !e ) {
 			break;
@@ -2972,6 +2972,7 @@ static void FS_PK3Cache_Load( void ) {
 		     fread( &e->checksum, sizeof( e->checksum ), 1, f ) != 1 ||
 		     fread( &e->pure_checksum, sizeof( e->pure_checksum ), 1, f ) != 1 ||
 		     fread( &e->nameBufLen, sizeof( e->nameBufLen ), 1, f ) != 1 ||
+		     fread( &expectedCrc, sizeof( expectedCrc ), 1, f ) != 1 ||
 		     e->numfiles <= 0 || e->numfiles > 100000 || e->nameBufLen <= 0 || e->nameBufLen > 16 * 1024 * 1024 ) {
 			free( e );
 			break;
@@ -2983,6 +2984,16 @@ static void FS_PK3Cache_Load( void ) {
 		     fread( e->pos, sizeof( uint64_t ), (size_t)e->numfiles, f ) != (size_t)e->numfiles ||
 		     fread( e->flen, sizeof( uint32_t ), (size_t)e->numfiles, f ) != (size_t)e->numfiles ||
 		     fread( e->names, 1, (size_t)e->nameBufLen, f ) != (size_t)e->nameBufLen ) {
+			free( e->pos );
+			free( e->flen );
+			free( e->names );
+			free( e );
+			break;
+		}
+		actualCrc = SofiaPK3_Fnv1aUpdate( actualCrc, e->pos, (size_t)e->numfiles * sizeof( uint64_t ) );
+		actualCrc = SofiaPK3_Fnv1aUpdate( actualCrc, e->flen, (size_t)e->numfiles * sizeof( uint32_t ) );
+		actualCrc = SofiaPK3_Fnv1aUpdate( actualCrc, e->names, (size_t)e->nameBufLen );
+		if ( actualCrc != expectedCrc ) {
 			free( e->pos );
 			free( e->flen );
 			free( e->names );
@@ -3022,6 +3033,11 @@ static void FS_PK3Cache_Save( void ) {
 	fwrite( &count, sizeof( count ), 1, f );
 
 	for ( e = fs_pk3CacheList; e; e = e->next ) {
+		uint32_t crc = SofiaPK3_Fnv1aInit();
+		crc = SofiaPK3_Fnv1aUpdate( crc, e->pos, (size_t)e->numfiles * sizeof( uint64_t ) );
+		crc = SofiaPK3_Fnv1aUpdate( crc, e->flen, (size_t)e->numfiles * sizeof( uint32_t ) );
+		crc = SofiaPK3_Fnv1aUpdate( crc, e->names, (size_t)e->nameBufLen );
+
 		fwrite( e->path, MAX_OSPATH, 1, f );
 		fwrite( &e->size, sizeof( e->size ), 1, f );
 		fwrite( &e->mtime, sizeof( e->mtime ), 1, f );
@@ -3029,12 +3045,16 @@ static void FS_PK3Cache_Save( void ) {
 		fwrite( &e->checksum, sizeof( e->checksum ), 1, f );
 		fwrite( &e->pure_checksum, sizeof( e->pure_checksum ), 1, f );
 		fwrite( &e->nameBufLen, sizeof( e->nameBufLen ), 1, f );
+		fwrite( &crc, sizeof( crc ), 1, f );
 		fwrite( e->pos, sizeof( uint64_t ), (size_t)e->numfiles, f );
 		fwrite( e->flen, sizeof( uint32_t ), (size_t)e->numfiles, f );
 		fwrite( e->names, 1, (size_t)e->nameBufLen, f );
 	}
 
-	fclose( f );
+	if ( ferror( f ) || fclose( f ) != 0 ) {
+		remove( tmpPath );
+		return;
+	}
 	rename( tmpPath, path );
 	fs_pk3CacheDirty = qfalse;
 }

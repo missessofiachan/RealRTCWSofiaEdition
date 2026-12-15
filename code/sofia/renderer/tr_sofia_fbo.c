@@ -33,6 +33,9 @@ typedef struct {
 	GLuint colorTexOrRb;
 	GLuint depthRb;
 	GLint prevDrawFbo;
+	GLuint boundDrawFbo;
+	GLuint boundReadFbo;
+	qboolean bindingKnown;
 } sofiaFboState_t;
 
 static sofiaFboState_t g_sofiaFbo;
@@ -67,6 +70,9 @@ static void R_SofiaFBO_DestroyTargets( void ) {
 
 	g_sofiaFbo.active = qfalse;
 	g_sofiaFbo.hdrActive = qfalse;
+	g_sofiaFbo.boundDrawFbo = 0;
+	g_sofiaFbo.boundReadFbo = 0;
+	g_sofiaFbo.bindingKnown = qfalse;
 }
 
 static qboolean R_SofiaFBO_CreateTargets( int width, int height, qboolean useHdr, int samples ) {
@@ -173,6 +179,9 @@ void R_SofiaFBO_Shutdown( void ) {
 	g_sofiaFbo.height = 0;
 	g_sofiaFbo.samples = 0;
 	g_sofiaFbo.prevDrawFbo = 0;
+	g_sofiaFbo.boundDrawFbo = 0;
+	g_sofiaFbo.boundReadFbo = 0;
+	g_sofiaFbo.bindingKnown = qfalse;
 }
 
 qboolean R_SofiaFBO_IsActive( void ) {
@@ -198,7 +207,12 @@ void R_SofiaFBO_BeginScene( int width, int height ) {
 	}
 
 	qglGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &g_sofiaFbo.prevDrawFbo );
-	qglBindFramebuffer( GL_FRAMEBUFFER, g_sofiaFbo.sceneFbo );
+	if ( !g_sofiaFbo.bindingKnown || g_sofiaFbo.boundDrawFbo != g_sofiaFbo.sceneFbo || g_sofiaFbo.boundReadFbo != g_sofiaFbo.sceneFbo ) {
+		qglBindFramebuffer( GL_FRAMEBUFFER, g_sofiaFbo.sceneFbo );
+		g_sofiaFbo.boundDrawFbo = g_sofiaFbo.sceneFbo;
+		g_sofiaFbo.boundReadFbo = g_sofiaFbo.sceneFbo;
+		g_sofiaFbo.bindingKnown = qtrue;
+	}
 	qglClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT );
 }
 
@@ -208,10 +222,19 @@ void R_SofiaFBO_EndSceneAndPresent( int width, int height ) {
 	}
 
 	/* Resolve/blit offscreen scene into previous draw FBO before 2D HUD/overlay passes */
-	qglBindFramebuffer( GL_READ_FRAMEBUFFER, g_sofiaFbo.sceneFbo );
-	qglBindFramebuffer( GL_DRAW_FRAMEBUFFER, (GLuint)g_sofiaFbo.prevDrawFbo );
+	if ( !g_sofiaFbo.bindingKnown || g_sofiaFbo.boundReadFbo != g_sofiaFbo.sceneFbo ) {
+		qglBindFramebuffer( GL_READ_FRAMEBUFFER, g_sofiaFbo.sceneFbo );
+		g_sofiaFbo.boundReadFbo = g_sofiaFbo.sceneFbo;
+	}
+	if ( !g_sofiaFbo.bindingKnown || g_sofiaFbo.boundDrawFbo != (GLuint)g_sofiaFbo.prevDrawFbo ) {
+		qglBindFramebuffer( GL_DRAW_FRAMEBUFFER, (GLuint)g_sofiaFbo.prevDrawFbo );
+		g_sofiaFbo.boundDrawFbo = (GLuint)g_sofiaFbo.prevDrawFbo;
+	}
 	qglBlitFramebuffer( 0, 0, g_sofiaFbo.width, g_sofiaFbo.height,
 						0, 0, width, height,
 						GL_COLOR_BUFFER_BIT, GL_LINEAR );
 	qglBindFramebuffer( GL_FRAMEBUFFER, (GLuint)g_sofiaFbo.prevDrawFbo );
+	g_sofiaFbo.boundDrawFbo = (GLuint)g_sofiaFbo.prevDrawFbo;
+	g_sofiaFbo.boundReadFbo = (GLuint)g_sofiaFbo.prevDrawFbo;
+	g_sofiaFbo.bindingKnown = qtrue;
 }

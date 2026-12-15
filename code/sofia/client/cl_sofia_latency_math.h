@@ -11,8 +11,8 @@
 #define SOFIA_LAT_SPIN_TAIL_NS ( 1200LL * SOFIA_LAT_NS_PER_US ) /* 1.2 ms spin tail */
 
 typedef struct {
-	int64_t cpuWorkEstNs;	  /* Smoothed InputPoll -> PostSwap CPU work */
-	int64_t gpuFrameEstNs;	  /* Smoothed GPU frame interval from fence completion */
+	int64_t cpuWorkEstNs;	/* Smoothed InputPoll -> PostSwap CPU work */
+	int64_t gpuFrameEstNs;	 /* Smoothed GPU frame interval from fence completion */
 	int64_t lastSleepNs;
 	int64_t lastFenceWaitNs;
 	int64_t lastInputToSwapNs;

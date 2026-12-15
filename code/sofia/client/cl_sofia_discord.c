@@ -55,6 +55,8 @@ static int g_rpcDirty = 0;
 static int g_rpcThreadStarted = 0;
 static int g_rpcNextTick = 0;
 static char g_rpcPendingState[256] = "MENU";
+static char g_rpcMainLastState[256] = "";
+static int g_rpcMainLastEnabled = -1;
 static time_t g_rpcStartTime = 0;
 
 typedef struct {
@@ -795,7 +797,15 @@ void CL_SofiaDiscordTick( void ) {
 		}
 	}
 
-	pthread_mutex_lock( &g_rpcMutex );
+	if ( g_rpcMainLastEnabled == enabled && strcmp( g_rpcMainLastState, val ) == 0 ) {
+		return;
+	}
+
+	if ( pthread_mutex_trylock( &g_rpcMutex ) != 0 ) {
+		/* Worker thread holds mutex (e.g. during wakeup); retry soon without blocking main thread */
+		g_rpcNextTick = cls.realtime + 100;
+		return;
+	}
 	if ( g_rpcEnabled != enabled ) {
 		g_rpcEnabled = enabled;
 		changed = 1;
@@ -809,6 +819,9 @@ void CL_SofiaDiscordTick( void ) {
 		pthread_cond_signal( &g_rpcCond );
 	}
 	pthread_mutex_unlock( &g_rpcMutex );
+
+	g_rpcMainLastEnabled = enabled;
+	rpc_strlcpy( g_rpcMainLastState, val, sizeof( g_rpcMainLastState ) );
 }
 
 #else

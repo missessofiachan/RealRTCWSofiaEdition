@@ -189,4 +189,45 @@ static inline void SofiaAI_SurvivalSearchOffset( int entNum, int timeMs, float *
 	if ( outY ) *outY = y;
 }
 
+typedef enum {
+	SOFIA_AI_TIER_SKIP = 0,
+	SOFIA_AI_TIER_FULL = 1,
+	SOFIA_AI_TIER_MID = 2,
+	SOFIA_AI_TIER_COARSE = 3
+} sofiaAITier_t;
+
+static inline sofiaAITier_t SofiaAI_ClassifyTier(
+	int alive,
+	int isExemptOrNonTactical,
+	int actionAllowed,
+	int hasInterrupt,
+	float distToPlayerSq,
+	float closeDangerSq,
+	float midRangeSq ) {
+	if ( !alive || isExemptOrNonTactical || !actionAllowed ) {
+		return SOFIA_AI_TIER_SKIP;
+	}
+	if ( hasInterrupt || distToPlayerSq <= closeDangerSq ) {
+		return SOFIA_AI_TIER_FULL;
+	}
+	if ( distToPlayerSq <= midRangeSq ) {
+		return SOFIA_AI_TIER_MID;
+	}
+	return SOFIA_AI_TIER_COARSE;
+}
+
+static inline int SofiaAI_ShouldRunTier( sofiaAITier_t tier, int entNum, int tickCounter ) {
+	switch ( tier ) {
+	case SOFIA_AI_TIER_SKIP:
+		return 0;
+	case SOFIA_AI_TIER_FULL:
+		return 1;
+	case SOFIA_AI_TIER_MID:
+		return ( ( ( entNum + tickCounter ) & 1 ) == 0 ) ? 1 : 0;
+	case SOFIA_AI_TIER_COARSE:
+	default:
+		return ( ( ( entNum + tickCounter ) & 3 ) == 0 ) ? 1 : 0;
+	}
+}
+
 #endif
