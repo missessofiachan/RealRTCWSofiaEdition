@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "../qcommon/qcommon.h"
 #include "../renderer/tr_public.h"
 #include "qgl.h"
+#include "../sofia/renderer/tr_sofia_dlight_shadow_math.h"
 #include "../renderer/iqm.h"
 
 #define GLE(ret, name, ...) extern name##proc * qgl##name;
@@ -1685,6 +1686,10 @@ typedef struct {
 	FBO_t					*calcLevelsFbo;
 	FBO_t					*targetLevelsFbo;
 	FBO_t					*sunShadowFbo[4];
+	FBO_t					*dlightShadowFbo[SOFIA_MAX_SHADOW_DLIGHTS];
+	image_t					*dlightShadowDepthImage[SOFIA_MAX_SHADOW_DLIGHTS];
+	int						shadowDlightIdx[SOFIA_MAX_SHADOW_DLIGHTS];
+	int						numShadowDlights;
 	FBO_t					*screenShadowFbo;
 	FBO_t					*screenSsaoFbo;
 	FBO_t					*hdrDepthFbo;

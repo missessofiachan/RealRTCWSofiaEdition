@@ -347,6 +347,21 @@ void FBO_Init(void)
 		}
 	}
 
+	// shortcut: max 2 shadowed dlights @ 256x256 per face (3x2 atlas), upgrade to 512x512 if GPU budget allows
+	if (r_dlightMode->integer >= 1)
+	{
+		for (i = 0; i < SOFIA_MAX_SHADOW_DLIGHTS; i++)
+		{
+			int w = SOFIA_DLIGHT_SHADOW_FACE_SIZE * 3;
+			int h = SOFIA_DLIGHT_SHADOW_FACE_SIZE * 2;
+			tr.dlightShadowDepthImage[i] = R_CreateImage(va("_dlightshadowdepth%d", i), NULL, w, h, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, GL_DEPTH_COMPONENT24);
+			tr.dlightShadowFbo[i] = FBO_Create(va("_dlightshadowmap%d", i), w, h);
+			FBO_CreateBuffer(tr.dlightShadowFbo[i], GL_RGBA8, 0, 0);
+			FBO_AttachImage(tr.dlightShadowFbo[i], tr.dlightShadowDepthImage[i], GL_DEPTH_ATTACHMENT, 0);
+			R_CheckFBO(tr.dlightShadowFbo[i]);
+		}
+	}
+
 	if (tr.screenShadowImage)
 	{
 		tr.screenShadowFbo = FBO_Create("_screenshadow", tr.screenShadowImage->width, tr.screenShadowImage->height);

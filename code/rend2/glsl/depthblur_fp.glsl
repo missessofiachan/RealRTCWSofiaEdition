@@ -30,7 +30,10 @@ vec4 depthGaussian1D(sampler2D imageMap, sampler2D depthMap, vec2 tex, float zFa
 	gauss[3] = 0.0044;
 
 #if defined(USE_DEPTH)
-	float depthCenter = getLinearDepth(depthMap, tex, zFarDivZNear);
+	float rawDepthCenter = texture2D(depthMap, tex).r;
+	if (rawDepthCenter < 0.305)
+		return vec4(1.0);
+	float depthCenter = 1.0 / mix(zFarDivZNear, 1.0, rawDepthCenter);
 	vec2 slope = vec2(dFdx(depthCenter), dFdy(depthCenter)) / vec2(dFdx(tex.x), dFdy(tex.y));
 	scale /= clamp(zFarDivZNear * depthCenter / 32.0, 1.0, 2.0);
 #endif
@@ -59,9 +62,10 @@ vec4 depthGaussian1D(sampler2D imageMap, sampler2D depthMap, vec2 tex, float zFa
 		{
 			vec2 offset = direction * (float(j) - 0.25) + nudge;
 #if defined(USE_DEPTH)
-			float depthSample = getLinearDepth(depthMap, tex + offset, zFarDivZNear);
+			float nRaw = texture2D(depthMap, tex + offset).r;
+			float depthSample = 1.0 / mix(zFarDivZNear, 1.0, nRaw);
 			float depthExpected = depthCenter + dot(slope, offset);
-			float useSample = clamp(1.0 - abs(depthSample - depthExpected) / zLimit, 0.0, 1.0);
+			float useSample = (nRaw < 0.305) ? 0.0 : exp(-abs(depthSample - depthExpected) * (zFar * 0.35));
 #else
 			float useSample = 1.0;
 #endif

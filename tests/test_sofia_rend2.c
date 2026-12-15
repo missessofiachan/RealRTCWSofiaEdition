@@ -23,6 +23,14 @@ int main( void ) {
 	assert( fabsf( SofiaRend2_ClampAutoExposure( 0.5f, -1.5f, 2.0f ) - 0.5f ) < 0.001f );
 	assert( fabsf( SofiaRend2_ClampAutoExposure( NAN, -1.5f, 2.0f ) - ( -1.5f ) ) < 0.001f );
 
+	/* 3. CSM entity culling & pshadow fade */
+	assert( SofiaRend2_ShouldCullShadowEntity( 12.0f, 100.0f, 0 ) == 0 );
+	assert( SofiaRend2_ShouldCullShadowEntity( 12.0f, 100.0f, 2 ) == 1 );
+	assert( SofiaRend2_ShouldCullShadowEntity( 40.0f, 100.0f, 2 ) == 0 );
+	assert( SofiaRend2_ShouldCullShadowEntity( 30.0f, 2500.0f * 2500.0f, 3 ) == 1 );
+	assert( fabsf( SofiaRend2_CalcPshadowFade( 0.0f, 256.0f ) - 1.0f ) < 0.001f );
+	assert( fabsf( SofiaRend2_CalcPshadowFade( 256.0f, 256.0f ) - 0.0f ) < 0.001f );
+
 	printf( "ALL REND2 MATH TESTS PASSED\n" );
 	return 0;
 }

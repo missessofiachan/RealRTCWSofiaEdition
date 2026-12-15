@@ -616,7 +616,9 @@ void RE_RenderScene( const refdef_t *fd ) {
 	/* playing with more shadows */
 	if(glRefConfig.framebufferObject && !( fd->rdflags & RDF_NOWORLDMODEL ) && r_shadows->integer == 4)
 	{
+extern void R_RenderDlightShadowMaps(const refdef_t *fd);
 		R_RenderPshadowMaps(fd);
+		R_RenderDlightShadowMaps(fd);
 	}
 
 	// playing with even more shadows

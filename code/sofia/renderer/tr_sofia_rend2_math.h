@@ -31,4 +31,26 @@ static inline float SofiaRend2_ClampAutoExposure( float ev, float minEv, float m
 	return ev;
 }
 
+static inline int SofiaRend2_ShouldCullShadowEntity( float radius, float distSq, int cascadeLevel ) {
+	if ( cascadeLevel >= 2 && radius > 0.0f && radius < 20.0f ) {
+		return 1;
+	}
+	if ( cascadeLevel >= 3 && distSq > ( 2400.0f * 2400.0f ) && radius < 36.0f ) {
+		return 1;
+	}
+	return 0;
+}
+
+static inline float SofiaRend2_CalcPshadowFade( float dist, float maxDist ) {
+	float t;
+	if ( maxDist <= 0.0f || dist >= maxDist ) {
+		return 0.0f;
+	}
+	if ( dist <= 0.0f ) {
+		return 1.0f;
+	}
+	t = dist / maxDist;
+	return 1.0f - ( t * t );
+}
+
 #endif /* TR_SOFIA_REND2_MATH_H */

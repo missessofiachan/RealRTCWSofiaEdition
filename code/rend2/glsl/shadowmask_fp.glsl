@@ -98,17 +98,24 @@ void main()
 {
 	float result;
 
-	float depth = getLinearDepth(u_ScreenDepthMap, var_DepthTex, u_ViewInfo.x);
+	float rawZ = texture2D(u_ScreenDepthMap, var_DepthTex).r;
+	if (rawZ < 0.305)
+	{
+		gl_FragColor = vec4(1.0);
+		return;
+	}
+	float depth = 1.0 / mix(u_ViewInfo.x, 1.0, rawZ - DEPTH_MAX_ERROR);
 	vec4 biasPos = vec4(u_ViewOrigin + var_ViewDir * (depth - 0.5 / u_ViewInfo.x), 1.0);
 
 	vec4 shadowpos = u_ShadowMvp * biasPos;
 
+	// shortcut: per-cascade constant Z bias, upgrade to receiver-plane depth bias if grazing walls still show acne
 #if defined(USE_SHADOW_CASCADE)
 	if (all(lessThan(abs(shadowpos.xyz), vec3(abs(shadowpos.w)))))
 	{
 #endif
 		shadowpos.xyz = shadowpos.xyz * (0.5 / shadowpos.w) + vec3(0.5);
-		result = PCF(u_ShadowMap, shadowpos.xy, shadowpos.z);
+		result = PCF(u_ShadowMap, shadowpos.xy, shadowpos.z - 0.0008);
 #if defined(USE_SHADOW_CASCADE)
 	}
 	else
@@ -118,7 +125,7 @@ void main()
 		if (all(lessThan(abs(shadowpos.xyz), vec3(abs(shadowpos.w)))))
 		{
 			shadowpos.xyz = shadowpos.xyz * (0.5 / shadowpos.w) + vec3(0.5);
-			result = PCF(u_ShadowMap2, shadowpos.xy, shadowpos.z);
+			result = PCF(u_ShadowMap2, shadowpos.xy, shadowpos.z - 0.0012);
 		}
 		else
 		{
@@ -127,13 +134,13 @@ void main()
 			if (all(lessThan(abs(shadowpos.xyz), vec3(abs(shadowpos.w)))))
 			{
 				shadowpos.xyz = shadowpos.xyz * (0.5 / shadowpos.w) + vec3(0.5);
-				result = PCF(u_ShadowMap3, shadowpos.xy, shadowpos.z);
+				result = PCF(u_ShadowMap3, shadowpos.xy, shadowpos.z - 0.0018);
 			}
 			else
 			{
 				shadowpos = u_ShadowMvp4 * biasPos;
 				shadowpos.xyz = shadowpos.xyz * (0.5 / shadowpos.w) + vec3(0.5);
-				result = PCF(u_ShadowMap4, shadowpos.xy, shadowpos.z);
+				result = PCF(u_ShadowMap4, shadowpos.xy, shadowpos.z - 0.0025);
 			}
 		}
 	}

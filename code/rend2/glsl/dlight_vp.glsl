@@ -86,7 +86,11 @@ void main()
 
 	var_Tex1 = dist.xy * u_DlightInfo.a + vec2(0.5);
 	float dlightmod = step(0.0, dot(dist, normal));
-	dlightmod *= clamp(2.0 * (1.0 - abs(dist.z) * u_DlightInfo.a), 0.0, 1.0);
+	// shortcut: windowed inverse-square falloff (k=2.5), upgrade to per-pixel in dlight_fp if needed
+	float dNorm = clamp(abs(dist.z) * u_DlightInfo.a * 2.0, 0.0, 1.0);
+	float d2 = dNorm * dNorm;
+	float win = clamp(1.0 - d2 * d2, 0.0, 1.0);
+	dlightmod *= (win * win) / (d2 * 2.5 + 1.0);
 	
 	var_Color = u_Color * dlightmod;
 }

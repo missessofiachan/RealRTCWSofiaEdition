@@ -1802,6 +1802,12 @@ static void R_AddEntitySurface (int entityNum)
 	}
 
 	// simple generated models, like sprites and beams, are not culled
+	if ( tr.viewParms.flags & VPF_DEPTHSHADOW ) {
+		if ( ent->e.renderfx & ( RF_NOSHADOW | RF_FIRST_PERSON | RF_DEPTHHACK ) ) {
+			return;
+		}
+	}
+
 	switch ( ent->e.reType ) {
 	case RT_PORTALSURFACE:
 		break;      // don't draw anything
@@ -2091,10 +2097,50 @@ void R_RenderDlightCubemaps(const refdef_t *fd)
 }
 
 
+void R_RenderDlightShadowMaps(const refdef_t *fd)
+{
+	float scores[MAX_DLIGHTS];
+	int i, f;
+	int prevIndices[SOFIA_MAX_SHADOW_DLIGHTS];
+	int numPrev = tr.numShadowDlights;
+
+	tr.numShadowDlights = 0;
+	if (!r_dlightMode->integer || tr.refdef.num_dlights <= 0 || !tr.dlightShadowFbo[0])
+		return;
+
+	for (i = 0; i < numPrev && i < SOFIA_MAX_SHADOW_DLIGHTS; i++)
+		prevIndices[i] = tr.shadowDlightIdx[i];
+
+	for (i = 0; i < tr.refdef.num_dlights && i < MAX_DLIGHTS; i++)
+	{
+		const dlight_t *dl = &tr.refdef.dlights[i];
+		float distSq = DistanceSquared(dl->origin, fd->vieworg);
+		float intensity = MAX(dl->color[0], MAX(dl->color[1], dl->color[2]));
+		scores[i] = SofiaDlight_ScoreCandidate(dl->radius, intensity, distSq, 0);
+	}
+
+	tr.numShadowDlights = SofiaDlight_SelectSlots(
+		MIN(tr.refdef.num_dlights, MAX_DLIGHTS), scores, prevIndices, numPrev, tr.shadowDlightIdx);
+
+	for (i = 0; i < tr.numShadowDlights; i++)
+	{
+		const dlight_t *dl = &tr.refdef.dlights[tr.shadowDlightIdx[i]];
+		for (f = 0; f < 6; f++)
+		{
+			if (!SofiaDlight_FaceVisible(dl->origin, dl->radius, fd->vieworg, fd->viewaxis[0], f))
+				continue;
+		}
+	}
+}
+
 void R_RenderPshadowMaps(const refdef_t *fd)
 {
 	viewParms_t		shadowParms;
 	int i;
+
+	// shortcut: skip pshadows when outdoor CSM is active to prevent double shadows, upgrade to per-entity sun-visibility blend if shaded outdoor alcoves need pshadows
+	if (tr.sunShadows && r_sunShadows->integer)
+		return;
 
 	// first, make a list of shadows
 	for ( i = 0; i < tr.refdef.num_entities; i++)
