@@ -1802,7 +1802,7 @@ void RB_StageIteratorGeneric( void )
 	{
 		qboolean cullFront = (input->shader->cullType == CT_FRONT_SIDED);
 
-		if ( backEnd.viewParms.flags & VPF_DEPTHSHADOW )
+		if ( ( backEnd.viewParms.flags & VPF_DEPTHSHADOW ) && backEnd.currentEntity == &tr.worldEntity )
 			cullFront = !cullFront;
 
 		if ( backEnd.viewParms.isMirror )
