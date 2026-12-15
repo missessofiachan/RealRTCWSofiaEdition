@@ -12,20 +12,30 @@ varying float     var_InvWhite;
 
 const vec3  LUMINANCE_VECTOR =   vec3(0.2125, 0.7154, 0.0721); //vec3(0.299, 0.587, 0.114);
 
-// shortcut: ACES fitted filmic curve (Narkowicz 2015), upgrade to full AgX LUT if 3D LUT pass is added
-vec3 FilmicACES(vec3 x)
+// shortcut: standard Khronos PBR Neutral curve (without linear-PBR toe offset), upgrade if 3D LUT color grading is added
+vec3 PBRNeutralToneMapping(vec3 color)
 {
-	const float a = 2.51;
-	const float b = 0.03;
-	const float c = 2.43;
-	const float d = 0.59;
-	const float e = 0.14;
-	return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+	const float startCompression = 0.76;
+	const float desaturation = 0.15;
+
+	float peak = max(color.r, max(color.g, color.b));
+	if (peak < startCompression)
+	{
+		return color;
+	}
+
+	const float d = 1.0 - startCompression;
+	float newPeak = 1.0 - d * d / (peak + d - startCompression);
+	color *= newPeak / peak;
+
+	float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+	return mix(color, vec3(newPeak), g);
 }
 
 void main()
 {
-	vec4 color = texture2D(u_TextureMap, var_TexCoords) * u_Color;
+	vec4 color = texture2D(u_TextureMap, var_TexCoords);
+	color.rgb *= u_Color.rgb;
 
 #if defined(USE_PBR)
 	color.rgb *= color.rgb;
@@ -40,8 +50,14 @@ void main()
 	color.rgb = color.rgb * invAvgLum - u_ToneMinAvgMaxLinear.xxx;
 	color.rgb = max(vec3(0.0), color.rgb);
 
-	color.rgb *= 1.45;
-	color.rgb = clamp(color.rgb / (vec3(1.0) + max(color.rgb - vec3(0.75), vec3(0.0)) * 0.45), 0.0, 1.0);
+	float g = (u_Color.a > 0.0) ? u_Color.a : 1.0;
+	color.rgb *= 1.45 * pow(g, 0.5);
+	color.rgb = clamp(PBRNeutralToneMapping(color.rgb), 0.0, 1.0);
+	if (g != 1.0)
+	{
+		color.rgb = pow(max(color.rgb, vec3(0.0)), vec3(1.0 / pow(g, 0.55)));
+	}
+	color.a = 1.0;
 
 #if defined(USE_PBR)
 	color.rgb = sqrt(color.rgb);

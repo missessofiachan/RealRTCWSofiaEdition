@@ -1769,10 +1769,14 @@ static qboolean ParseShader( char **text ) {
 			float a, b;
 			qboolean isGL2Sun = qfalse;
 
-			if (!Q_stricmp( token, "q3gl2_sun" ) && r_sunShadows->integer )
+			if ( r_sunShadows->integer )
+			{
+				tr.sunShadows = qtrue;
+				tr.sunShadowScale = 0.5f;
+			}
+			if ( !Q_stricmp( token, "q3gl2_sun" ) && r_sunShadows->integer )
 			{
 				isGL2Sun = qtrue;
-				tr.sunShadows = qtrue;
 			}
 
 			token = COM_ParseExt( text, qfalse );
