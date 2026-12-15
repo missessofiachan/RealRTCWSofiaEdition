@@ -362,6 +362,20 @@ void FBO_Init(void)
 		}
 	}
 
+	// shortcut: 4-level RGBA16F bloom mip chain, upgrade to Karis-prefiltered Dual-Kawase shader if specular fireflies appear
+	if (r_hdr->integer && r_postProcess->integer)
+	{
+		for (i = 0; i < 4; i++)
+		{
+			int bw = SofiaRend2_CalcBloomMipDim(glConfig.vidWidth, i);
+			int bh = SofiaRend2_CalcBloomMipDim(glConfig.vidHeight, i);
+			tr.bloomImage[i] = R_CreateImage(va("_bloom%d", i), NULL, bw, bh, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, hdrFormat);
+			tr.bloomFbo[i] = FBO_Create(va("_bloom%d", i), bw, bh);
+			FBO_AttachImage(tr.bloomFbo[i], tr.bloomImage[i], GL_COLOR_ATTACHMENT0_EXT, 0);
+			R_CheckFBO(tr.bloomFbo[i]);
+		}
+	}
+
 	if (tr.screenShadowImage)
 	{
 		tr.screenShadowFbo = FBO_Create("_screenshadow", tr.screenShadowImage->width, tr.screenShadowImage->height);

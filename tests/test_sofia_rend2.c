@@ -31,6 +31,17 @@ int main( void ) {
 	assert( fabsf( SofiaRend2_CalcPshadowFade( 0.0f, 256.0f ) - 1.0f ) < 0.001f );
 	assert( fabsf( SofiaRend2_CalcPshadowFade( 256.0f, 256.0f ) - 0.0f ) < 0.001f );
 
+	/* 4. Bloom mip dims, soft particles, Schlick Fresnel, & fog sun inscatter */
+	assert( SofiaRend2_CalcBloomMipDim( 1920, 0 ) == 960 );
+	assert( SofiaRend2_CalcBloomMipDim( 1920, 3 ) == 120 );
+	assert( SofiaRend2_CalcBloomMipDim( 8, 5 ) == 1 );
+	assert( SofiaRend2_SoftParticleFade( 100.0f, 100.0f, 20.0f ) == 0.0f );
+	assert( fabsf( SofiaRend2_SoftParticleFade( 120.0f, 100.0f, 20.0f ) - 1.0f ) < 0.001f );
+	assert( fabsf( SofiaRend2_SchlickFresnel( 0.02f, 1.0f ) - 0.02f ) < 0.001f );
+	assert( fabsf( SofiaRend2_SchlickFresnel( 0.02f, 0.0f ) - 1.0f ) < 0.001f );
+	assert( SofiaRend2_FogSunInscatter( 1.0f, 0 ) == 0.0f );
+	assert( fabsf( SofiaRend2_FogSunInscatter( 1.0f, 1 ) - 1.0f ) < 0.001f );
+
 	printf( "ALL REND2 MATH TESTS PASSED\n" );
 	return 0;
 }

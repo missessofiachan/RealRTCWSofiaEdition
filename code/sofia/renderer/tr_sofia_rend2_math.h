@@ -53,4 +53,42 @@ static inline float SofiaRend2_CalcPshadowFade( float dist, float maxDist ) {
 	return 1.0f - ( t * t );
 }
 
+static inline int SofiaRend2_CalcBloomMipDim( int baseDim, int mipLevel ) {
+	int dim = baseDim >> ( mipLevel + 1 );
+	return ( dim < 1 ) ? 1 : dim;
+}
+
+static inline float SofiaRend2_SoftParticleFade( float sceneZ, float fragZ, float fadeRange ) {
+	float dz, t;
+	if ( fadeRange <= 0.0f ) {
+		return 1.0f;
+	}
+	dz = sceneZ - fragZ;
+	if ( dz <= 0.0f ) {
+		return 0.0f;
+	}
+	if ( dz >= fadeRange ) {
+		return 1.0f;
+	}
+	t = dz / fadeRange;
+	return t * t * ( 3.0f - 2.0f * t );
+}
+
+static inline float SofiaRend2_SchlickFresnel( float f0, float cosTheta ) {
+	float c = ( cosTheta < 0.0f ) ? 0.0f : ( ( cosTheta > 1.0f ) ? 1.0f : cosTheta );
+	float omc = 1.0f - c;
+	float omc2 = omc * omc;
+	return f0 + ( 1.0f - f0 ) * ( omc2 * omc2 * omc );
+}
+
+static inline float SofiaRend2_FogSunInscatter( float viewDotSun, int hasSun ) {
+	float d, d2;
+	if ( !hasSun || viewDotSun <= 0.0f ) {
+		return 0.0f;
+	}
+	d = ( viewDotSun > 1.0f ) ? 1.0f : viewDotSun;
+	d2 = d * d;
+	return d2 * d2 * d2;
+}
+
 #endif /* TR_SOFIA_REND2_MATH_H */

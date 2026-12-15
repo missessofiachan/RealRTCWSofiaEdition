@@ -90,6 +90,18 @@ void RB_ToneMap(FBO_t *hdrFbo, ivec4_t hdrBox, FBO_t *ldrFbo, ivec4_t ldrBox, in
 	else
 		GL_BindToTMU(tr.fixedLevelsImage, TB_LEVELSMAP);
 
+	if (tr.bloomFbo[0] && tr.bloomFbo[3] && r_hdr->integer && r_postProcess->integer)
+	{
+		vec4_t bloomColor = { 0.10f, 0.10f, 0.10f, 1.0f };
+		int b;
+		FBO_FastBlit(hdrFbo, hdrBox, tr.bloomFbo[0], NULL, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+		for (b = 0; b < 3; b++)
+			FBO_FastBlit(tr.bloomFbo[b], NULL, tr.bloomFbo[b + 1], NULL, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+		for (b = 3; b > 0; b--)
+			FBO_Blit(tr.bloomFbo[b], NULL, NULL, tr.bloomFbo[b - 1], NULL, NULL, NULL, GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE);
+		FBO_Blit(tr.bloomFbo[0], NULL, NULL, hdrFbo, hdrBox, NULL, bloomColor, GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE);
+	}
+
 	FBO_Blit(hdrFbo, hdrBox, NULL, ldrFbo, ldrBox, &tr.tonemapShader, color, 0);
 }
 
