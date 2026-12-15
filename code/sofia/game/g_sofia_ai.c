@@ -18,7 +18,7 @@
 #define SOFIA_MOVE_PROBE_DIST 48.0f
 #define SOFIA_LEDGE_DROP_LIMIT 72.0f
 #define SOFIA_FLUSH_MIN_DIST 220.0f
-#define SOFIA_MAX_SUPP_PER_FRAME 0.28f
+#define SOFIA_MAX_SUPP_PER_FRAME 0.14f
 
 typedef struct {
 	float suppression;

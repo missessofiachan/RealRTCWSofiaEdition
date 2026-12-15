@@ -15,18 +15,18 @@ static inline float SofiaAI_AddSuppression( float cur, float missDist, float max
 	if ( missDist < 0.0f ) {
 		missDist = 0.0f;
 	}
-	add = 0.35f * ( 1.0f - ( missDist / maxRadius ) );
-	if ( add < 0.05f ) add = 0.05f;
+	add = 0.18f * ( 1.0f - ( missDist / maxRadius ) );
+	if ( add < 0.03f ) add = 0.03f;
 	return SofiaAI_Clamp01( cur + add );
 }
 
 static inline float SofiaAI_DecaySuppression( float cur, float dt ) {
 	if ( dt <= 0.0f ) return SofiaAI_Clamp01( cur );
-	return SofiaAI_Clamp01( cur - 0.22f * dt );
+	return SofiaAI_Clamp01( cur - 0.38f * dt );
 }
 
 static inline float SofiaAI_SpreadMultiplier( float suppression ) {
-	return 1.0f + SofiaAI_Clamp01( suppression ) * 1.5f;
+	return 1.0f + SofiaAI_Clamp01( suppression ) * 0.75f;
 }
 
 /* Stateless threshold check (kept for unit-test compatibility) */
