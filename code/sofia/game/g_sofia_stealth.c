@@ -47,6 +47,14 @@ static float g_cachedPlayerVis = 1.0f;
 static int g_cachedFloorTraceTime = -1;
 static vec3_t g_cachedFloorTracePos;
 static int g_cachedFloorSurfFlags = 0;
+
+typedef struct {
+	qboolean resolved;
+	qboolean hasSun;
+	vec3_t sunDir;
+} sofiaSunState_t;
+
+static sofiaSunState_t g_sunState;
 static char g_lastSentHud[512] = "";
 static qboolean g_hudForceSync = qtrue;
 
@@ -87,6 +95,7 @@ static void SofiaStealth_SyncTimers( void ) {
 		g_nextStealthTick = 0;
 		g_cachedVisTime = -1;
 		g_cachedFloorTraceTime = -1;
+		memset( &g_sunState, 0, sizeof( g_sunState ) );
 		g_lastSentHud[0] = '\0';
 		g_hudForceSync = qtrue;
 	}
@@ -165,6 +174,7 @@ void G_SofiaStealthInit( void ) {
 	g_lastStealthLevelTime = 0;
 	g_cachedVisTime = -1;
 	g_cachedFloorTraceTime = -1;
+	memset( &g_sunState, 0, sizeof( g_sunState ) );
 	g_lastSentHud[0] = '\0';
 	g_hudForceSync = qtrue;
 	G_SofiaStealthUpdateCvars();
@@ -315,6 +325,149 @@ void G_SofiaStealth_OnGunfire( gentity_t *shooter, int weapon ) {
 
 // TODO: Shootable lights (OnLightBroken)
 
+/* Resolve active map sun direction once at level init from BSP sky shaders + scripts/*.shader */
+static void SofiaStealth_ResolveMapSun( void ) {
+	char mapname[64];
+	char bspPath[128];
+	fileHandle_t f;
+	int bspLen;
+	dheader_t hdr;
+	dshader_t shaders[256];
+	int numShaders, i;
+	char skyShaders[8][64];
+	int numSkyShaders = 0;
+	char scriptList[4096];
+	int numScripts, offset = 0;
+
+	g_sunState.resolved = qtrue;
+	g_sunState.hasSun = qfalse;
+	VectorSet( g_sunState.sunDir, 0.0f, 0.0f, 1.0f );
+
+	trap_Cvar_VariableStringBuffer( "mapname", mapname, sizeof( mapname ) );
+	if ( !mapname[0] ) {
+		return;
+	}
+	Com_sprintf( bspPath, sizeof( bspPath ), "maps/%s.bsp", mapname );
+	bspLen = trap_FS_FOpenFile( bspPath, &f, FS_READ );
+	if ( bspLen < (int)sizeof( hdr ) || !f ) {
+		if ( f ) trap_FS_FCloseFile( f );
+		return;
+	}
+	trap_FS_Read( &hdr, sizeof( hdr ), f );
+	if ( hdr.lumps[LUMP_SHADERS].filelen <= 0 ) {
+		trap_FS_FCloseFile( f );
+		return;
+	}
+	/* Seek to LUMP_SHADERS by reading/discarding up to fileofs */
+	{
+		int toSkip = hdr.lumps[LUMP_SHADERS].fileofs - (int)sizeof( hdr );
+		char skipBuf[512];
+		while ( toSkip > 0 ) {
+			int chunk = ( toSkip > (int)sizeof( skipBuf ) ) ? (int)sizeof( skipBuf ) : toSkip;
+			trap_FS_Read( skipBuf, chunk, f );
+			toSkip -= chunk;
+		}
+	}
+	numShaders = hdr.lumps[LUMP_SHADERS].filelen / (int)sizeof( dshader_t );
+	if ( numShaders > 256 ) {
+		numShaders = 256;
+	}
+	if ( numShaders > 0 ) {
+		trap_FS_Read( shaders, numShaders * (int)sizeof( dshader_t ), f );
+		for ( i = 0; i < numShaders && numSkyShaders < 8; i++ ) {
+			if ( shaders[i].surfaceFlags & SURF_SKY ) {
+				Q_strncpyz( skyShaders[numSkyShaders++], shaders[i].shader, sizeof( skyShaders[0] ) );
+			}
+		}
+	}
+	trap_FS_FCloseFile( f );
+
+	if ( numSkyShaders == 0 ) {
+		return;
+	}
+
+	numScripts = trap_FS_GetFileList( "scripts", ".shader", scriptList, sizeof( scriptList ) );
+	for ( i = 0; i < numScripts && !g_sunState.hasSun; i++ ) {
+		const char *fname = scriptList + offset;
+		char fullPath[128];
+		fileHandle_t sf;
+		int slen;
+		char *buf;
+		const char *p;
+		int k;
+
+		offset += (int)strlen( fname ) + 1;
+		Com_sprintf( fullPath, sizeof( fullPath ), "scripts/%s", fname );
+		slen = trap_FS_FOpenFile( fullPath, &sf, FS_READ );
+		if ( slen <= 0 || slen > 512 * 1024 || !sf ) {
+			if ( sf ) trap_FS_FCloseFile( sf );
+			continue;
+		}
+		buf = (char *)malloc( (size_t)slen + 1 );
+		if ( !buf ) {
+			trap_FS_FCloseFile( sf );
+			continue;
+		}
+		trap_FS_Read( buf, slen, sf );
+		buf[slen] = '\0';
+		trap_FS_FCloseFile( sf );
+
+		for ( k = 0; k < numSkyShaders && !g_sunState.hasSun; k++ ) {
+			p = Q_stristr( buf, skyShaders[k] );
+			if ( p ) {
+				const char *brace = strchr( p, '{' );
+				const char *sun = brace ? Q_stristr( brace, "q3map_sun" ) : NULL;
+				if ( !sun && brace ) {
+					sun = Q_stristr( brace, "q3gl2_sun" );
+				}
+				if ( sun ) {
+					float r, g, b, intensity, deg, elev;
+					const char *args = sun;
+					while ( *args && *args != ' ' && *args != '\t' )
+						args++;
+					if ( sscanf( args, "%f %f %f %f %f %f", &r, &g, &b, &intensity, &deg, &elev ) == 6 ) {
+						if ( SofiaStealth_SunDirFromAngles( deg, elev, g_sunState.sunDir ) ) {
+							g_sunState.hasSun = qtrue;
+						}
+					}
+				}
+			}
+		}
+		free( buf );
+	}
+}
+
+static float G_SofiaStealth_ProbeSunExposure( const gentity_t *pl, int crouched ) {
+	float zOffsets[2];
+	float sunlit = 0.0f;
+	int i;
+
+	if ( !g_sunState.resolved ) {
+		SofiaStealth_ResolveMapSun();
+	}
+	if ( !g_sunState.hasSun || !pl ) {
+		return 1.0f;
+	}
+
+	zOffsets[0] = crouched ? 18.0f : 36.0f;
+	zOffsets[1] = crouched ? 28.0f : 56.0f;
+
+	// shortcut: 2-sample chest/head 8192u sun ray, upgrade to 4-sample bounds if partial cover feels coarse
+	for ( i = 0; i < 2; i++ ) {
+		vec3_t start, end;
+		trace_t tr;
+
+		VectorCopy( pl->r.currentOrigin, start );
+		start[2] += zOffsets[i];
+		VectorMA( start, 8192.0f, g_sunState.sunDir, end );
+		trap_Trace( &tr, start, NULL, NULL, end, pl->s.number, CONTENTS_SOLID );
+		if ( !tr.startsolid && ( tr.surfaceFlags & SURF_SKY ) ) {
+			sunlit += 0.5f;
+		}
+	}
+	return sunlit;
+}
+
 static float G_SofiaStealth_GetPlayerVisibility( gentity_t *pl ) {
 	int crouched;
 	int flashAge;
@@ -330,6 +483,10 @@ static float G_SofiaStealth_GetPlayerVisibility( gentity_t *pl ) {
 	crouched = ( pl->client->ps.pm_flags & PMF_DUCKED ) ? 1 : 0;
 	speed = VectorLength( pl->client->ps.velocity );
 	light = SofiaStealth_LightFactor( g_sofiaPlayerLight );
+	{
+		float sunExp = G_SofiaStealth_ProbeSunExposure( pl, crouched );
+		light = SofiaStealth_ApplySunShadow( light, sunExp, g_sunState.hasSun ? 1 : 0 );
+	}
 	flashAge = level.time - g_lastMuzzleFlashTime;
 	if ( flashAge < 0 ) {
 		flashAge = SOFIA_MUZZLE_FLASH_MS + 1;

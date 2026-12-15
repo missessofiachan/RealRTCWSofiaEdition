@@ -48,6 +48,27 @@ int main( void ) {
 	assert( SofiaStealth_HighAlertFillMult( 0 ) == 1.0f );
 	assert( SofiaStealth_HighAlertFillMult( 1 ) == 1.5f );
 
+	// 6. Sun-ray shadow math
+	{
+		float d[3];
+		float len;
+		assert( SofiaStealth_SunDirFromAngles( 0.0f, 45.0f, d ) == 1 );
+		len = sqrtf( d[0] * d[0] + d[1] * d[1] + d[2] * d[2] );
+		assert( fabsf( len - 1.0f ) < 0.001f );
+		assert( fabsf( d[0] - 0.7071f ) < 0.01f && fabsf( d[2] - 0.7071f ) < 0.01f );
+		assert( SofiaStealth_SunDirFromAngles( 90.0f, 0.0f, d ) == 0 );
+		assert( SofiaStealth_SunDirFromAngles( 90.0f, -15.0f, d ) == 0 );
+		assert( SofiaStealth_SunDirFromAngles( NAN, 45.0f, d ) == 0 );
+
+		assert( fabsf( SofiaStealth_ApplySunShadow( 0.8f, 0.0f, 0 ) - 0.8f ) < 0.001f );
+		assert( fabsf( SofiaStealth_ApplySunShadow( 0.8f, 1.0f, 1 ) - 0.8f ) < 0.001f );
+		{
+			float sFull = SofiaStealth_ApplySunShadow( 0.8f, 0.0f, 1 );
+			float sHalf = SofiaStealth_ApplySunShadow( 0.8f, 0.5f, 1 );
+			assert( sFull >= 0.25f && sFull < sHalf && sHalf < 0.8f );
+		}
+	}
+
 	printf( "ALL STEALTH TESTS PASSED\n" );
 	return 0;
 }

@@ -1,6 +1,8 @@
 #ifndef G_SOFIA_STEALTH_MATH_H
 #define G_SOFIA_STEALTH_MATH_H
 
+#include <math.h>
+
 static inline float SofiaStealth_Clamp01( float v ) {
 	if ( v < 0.0f ) return 0.0f;
 	if ( v > 1.0f ) return 1.0f;
@@ -95,6 +97,42 @@ static inline int SofiaStealth_IsCloseGunfire( int isSilenced, int wallBlocked, 
 
 static inline float SofiaStealth_HighAlertFillMult( int wasAlerted ) {
 	return wasAlerted ? 1.5f : 1.0f;
+}
+
+static inline int SofiaStealth_SunDirFromAngles( float degrees, float elevation, float outDir[3] ) {
+	float a, b, cb;
+	if ( !outDir || !isfinite( degrees ) || !isfinite( elevation ) || elevation <= 0.0f || elevation > 90.0f ) {
+		if ( outDir ) {
+			outDir[0] = 0.0f;
+			outDir[1] = 0.0f;
+			outDir[2] = 1.0f;
+		}
+		return 0;
+	}
+	a = degrees * ( 3.14159265358979323846f / 180.0f );
+	b = elevation * ( 3.14159265358979323846f / 180.0f );
+	cb = cosf( b );
+	outDir[0] = cosf( a ) * cb;
+	outDir[1] = sinf( a ) * cb;
+	outDir[2] = sinf( b );
+	return 1;
+}
+
+static inline float SofiaStealth_ApplySunShadow( float baseLightVis, float sunExposure, int hasSun ) {
+	float base = SofiaStealth_Clamp01( baseLightVis );
+	float exp01;
+	float shadowed;
+	// shortcut: 0.25f outdoor sky-bounce ambient floor, upgrade if per-map sky ambient is parsed
+	const float ambientFloor = 0.25f;
+	if ( !hasSun || sunExposure >= 1.0f ) {
+		return base;
+	}
+	exp01 = SofiaStealth_Clamp01( sunExposure );
+	shadowed = base * ( ambientFloor + ( 1.0f - ambientFloor ) * 0.25f );
+	if ( shadowed < ambientFloor && base >= ambientFloor ) {
+		shadowed = ambientFloor;
+	}
+	return SofiaStealth_Clamp01( shadowed + ( base - shadowed ) * exp01 );
 }
 
 #endif
