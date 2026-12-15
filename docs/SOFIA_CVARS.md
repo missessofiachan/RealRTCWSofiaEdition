@@ -78,3 +78,17 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `s_sofiaSourceRadius` | `1` | `0` = off, `1` = enabled | Volumetric `AL_SOFT_source_radius` sizing on ambient loops and blasts. |
 | `s_sofiaLimiter` | `1` | `0` = off, `1` = enabled | Enables `ALC_OUTPUT_LIMITER_SOFT` soft output limiting (`snd_restart` to apply). |
 | `s_sofiaBlastDuck` | `1` | `0.0` – `1.5` | Brief blast concussion ducking and HF dip on nearby explosions. |
+
+### OpenGL 2 (`rend2`) Renderer
+| CVar | Default | Values | Description |
+| :--- | :---: | :--- | :--- |
+| `cl_renderer` | `"opengl2"` | `"opengl2"` / `"opengl1"` | Selects `renderer_sp_opengl2_x86_64.so` (default) or `renderer_sp_opengl1_x86_64.so` (`vid_restart` to switch). |
+| `r_sunShadows` | `1` | `0` / `1` | Cascaded Sun Shadows (CSM) on outdoor maps with sky sun. |
+| `r_shadowMapSize` | `2048` | `512` – `4096` | CSM shadow-map resolution per cascade. |
+| `r_shadowFilter` | `2` | `0` / `1` / `2` | PCF shadow filtering (`2` = 9-tap IGN-rotated Poisson). |
+| `r_shadowBlur` | `1` | `0` / `1` | Depth-aware shadow softening pass. |
+| `r_dlightMode` | `1` | `0` / `1` / `2` | Windowed inverse-square dynamic lights & bounded 2-slot point-light shadow FBOs. |
+| `r_ext_framebuffer_multisample` | `4` | `0` / `2` / `4` / `8` | MSAA sample count on the HDR FBO. |
+| `r_pshadowDist` | `256` | `0` – `512` | Grounded indoor projected entity shadow distance (skipped outdoors when CSM is active). |
+| `r_autoExposure` | `0` | `0` / `1` | Clamped eye-adaptation auto-exposure (off by default). |
+| `r_ssao` | `0` | `0` / `1` | Screen-space ambient occlusion (off by default; TODO). |

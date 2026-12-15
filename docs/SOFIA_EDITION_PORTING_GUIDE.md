@@ -383,3 +383,11 @@ All Sofia Edition modules are grouped under `code/sofia/{client,game,cgame,rende
   - `GL_RGBA16F` (with `GL_RGBA8` fallback) + `GL_DEPTH24_STENCIL8` offscreen scene rendering with MSAA (`r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`), blitted before 2D HUD/overlay passes.
 - **Reflex-Style Low-Latency Pipeline (`code/sofia/client/cl_sofia_latency*` & `code/sofia/renderer/tr_sofia_sync*`)**:
   - `GL_ARB_sync` fence ring (`R_SofiaSync_WaitQueue`) + `CLOCK_MONOTONIC` JIT pre-input sleep (`cl_sofiaLowLatency`), VRR auto-cap (`cl_sofiaVrrAutoCap`), SP loopback zero-lag (`cl_sofiaSpZeroLag`), and pre-render camera late-latch (`cl_sofiaLateLatch`).
+
+---
+
+## 9. Dual-Renderer (`opengl2` / `rend2`), Hot-Path & Stealth Extensions
+
+* **Dual-renderer (`code/rend2/`):** `cl_renderer` defaults to `"opengl2"` (`renderer_sp_opengl2_x86_64.so`) with automatic fallback to `"opengl1"`. Both backends share `code/sofia/renderer/tr_sofia_sync.c` (`cl_sofiaLowLatency`) and `R_LightForPoint` (`g_sofiaStealth`). `rend2` adds texel-snapped CSM shadows, 4-level `RGBA16F` HDR bloom, windowed inverse-square dlights, and `r_pshadowDist` indoor shadows.
+* **Hot-path caching:** 5-ray occlusion (`250ms` TTL, `12u` move threshold, `g_occBmodelGen` door invalidation) and 14-ray reverb (`500ms` idle TTL, `16u` move threshold) eliminate redundant BSP traces; `g_sofiaAI` uses 4-tier staggering with immediate event-interrupt bypass; `cl_sofiaDiscordRPC` uses non-blocking `pthread_mutex_trylock`; `pk3cache.dat` v2 adds FNV-1a integrity verification.
+* **Acoustics & AI Coupling + Sun-Ray Stealth:** `g_sofia_acoustic_path_math.h` evaluates clear/diffracted/occluded gunfire paths via `trap_Trace` so guards orient and flank toward doorway origins. `g_sofia_stealth.c` resolves map sun angles once at level init and casts 2 hoisted `CONTENTS_SOLID` sun-ray probes per tick so outdoor shadows match `rend2` CSM.

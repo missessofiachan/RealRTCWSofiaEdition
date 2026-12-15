@@ -41,11 +41,13 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 | | `snd_sofia_occlusion_math.h`, `snd_sofia_occlusion.{h,c}` | 5-ray material-aware OpenAL EFX low-pass occlusion & HRTF |
 | | `snd_sofia_reverb_math.h`, `snd_sofia_reverb.{h,c}` | 14-ray geometry-driven continuous OpenAL EFX reverb |
 | | `snd_sofia_acoustics_math.h`, `snd_sofia_acoustics.{h,c}` | Air absorption, doorway diffraction, micro-variation, source radius, limiter, & blast ducking |
-| **Renderer** (`code/sofia/renderer/`) | `tr_sofia_vbo.{h,c}` | Static BSP `SF_FACE` VBO caching (`r_vbo`) & merged lightmap atlases (`r_mergeLightmaps`) |
+| **Renderer** (`code/sofia/renderer/`) | `tr_sofia_vbo_math.h`, `tr_sofia_vbo.{h,c}` | `O(1)` hash-indexed static BSP `SF_FACE` VBO caching (`r_vbo`) & merged lightmap atlases (`r_mergeLightmaps`) |
 | | `tr_sofia_fbo_math.h`, `tr_sofia_fbo.{h,c}` | Offscreen 16-bit HDR/MSAA FBO pipeline (`r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`) |
-| | `tr_sofia_sync.{h,c}` | Vendor-agnostic `GL_ARB_sync` fence ring buffer & GPU queue cap |
-| **Game** (`code/sofia/game/`) | `g_sofia_ai_math.h`, `g_sofia_ai.{h,c}` | Tactical AI (suppression/pinning, bounding, squad slots, flushing grenades, LKP search) |
-| | `g_sofia_stealth_math.h`, `g_sofia_stealth.{h,c}` | Lightgrid visibility, surface-aware noise propagation, gunfire alerts, & suspicion decay |
+| | `tr_sofia_sync.{h,c}` | Vendor-agnostic `GL_ARB_sync` fence ring buffer & GPU queue cap (shared by `opengl1` & `opengl2`) |
+| | `tr_sofia_rend2_math.h`, `tr_sofia_dlight_shadow_math.h` | Pure-C CSM texel snapping, bloom mip sizing, Fresnel, & dlight shadow slot/attenuation math |
+| **Common** (`code/sofia/qcommon/`) | `fs_sofia_pk3cache_math.h` | `pk3cache.dat` v2 header validation & FNV-1a payload integrity |
+| **Game** (`code/sofia/game/`) | `g_sofia_ai_math.h`, `g_sofia_ai.{h,c}` | Tactical AI (4-tier staggering, suppression/pinning, bounding, squad slots, acoustic cues, LKP search) |
+| | `g_sofia_stealth_math.h`, `g_sofia_stealth.{h,c}`, `g_sofia_acoustic_path_math.h` | Lightgrid + sun-ray shadow visibility, surface-aware noise, acoustic path evaluation, & suspicion decay |
 | | `g_sofia_overlay.{h,c}` | Server-side entity scanning for treasures, secrets, exits, and objectives |
 | **CGame** (`code/sofia/cgame/`) | `cg_sofia_anim_math.h`, `cg_sofia_anim.{h,c}` | Hermite/Perlin `backlerp` easing & `75ms` non-firing pose cross-fade |
 | | `cg_sofia_overlay.{h,c}` | World-space waypoint projection & hover-to-reveal HUD markers |
@@ -86,11 +88,15 @@ Standalone C unit test suites for all `*_sofia_*_math.h` headers (compile direct
 
 | Test Harness | Tested Header | Coverage |
 | :--- | :--- | :--- |
+| `tests/test_sofia_acoustic_path.c` | `g_sofia_acoustic_path_math.h` | Clear/diffracted/occluded acoustic path evaluation, open/closed doors, material weights |
 | `tests/test_sofia_acoustics.c` | `snd_sofia_acoustics_math.h` | Air absorption, doorway diffraction, micro-variation, source radius, blast ducking |
-| `tests/test_sofia_ai.c` | `g_sofia_ai_math.h` | Suppression, pin hysteresis, squad slots, bounding pairs, playstyle classification, LKP offsets |
+| `tests/test_sofia_ai.c` | `g_sofia_ai_math.h` | Suppression, pin hysteresis, 4-tier bucketing, squad slots, bounding pairs, LKP offsets |
 | `tests/test_sofia_anim.c` | `cg_sofia_anim_math.h` | Linear/smoothstep/smootherstep easing and pose transition floor clamping |
+| `tests/test_sofia_dlight_shadow.c` | `tr_sofia_dlight_shadow_math.h` | Dlight priority scoring, 2-slot hysteresis, face culling, windowed inv-sq attenuation |
 | `tests/test_sofia_fbo.c` | `tr_sofia_fbo_math.h` | Tone-mapping curves, bloom threshold/weights, HDR/MSAA clamping |
 | `tests/test_sofia_latency.c` | `cl_sofia_latency_math.h` | Asymmetric CPU/GPU envelope tracking, VRR auto-cap, JIT pre-input sleep, p95 telemetry |
-| `tests/test_sofia_occlusion.c` | `snd_sofia_occlusion_math.h` | Material transmission weights, 5-ray probe aggregation, attack/release smoothing, EFX gain/gainHF |
-| `tests/test_sofia_reverb.c` | `snd_sofia_reverb_math.h` | Surface absorption, 14-ray dome reduction, outdoor sky suppression, EAXREVERB parameter bounds |
-| `tests/test_sofia_stealth.c` | `g_sofia_stealth_math.h` | Visibility scaling, lightgrid factor, suspicion accumulation/decay, gunfire range & occlusion |
+| `tests/test_sofia_occlusion.c` | `snd_sofia_occlusion_math.h` | Material transmission weights, 5-ray probe aggregation, cache TTL/invalidation, EFX gain/gainHF |
+| `tests/test_sofia_pk3cache.c` | `fs_sofia_pk3cache_math.h`, `tr_sofia_vbo_math.h` | `pk3cache.dat` v2 header/FNV-1a round-trip, corruption rejection, VBO hash-table sizing |
+| `tests/test_sofia_rend2.c` | `tr_sofia_rend2_math.h` | CSM texel snapping, auto-exposure clamping, bloom mip dims, soft particles, Fresnel, fog inscatter |
+| `tests/test_sofia_reverb.c` | `snd_sofia_reverb_math.h` | Surface absorption, 14-ray dome reduction, stationary/teleport probe gating, EAXREVERB bounds |
+| `tests/test_sofia_stealth.c` | `g_sofia_stealth_math.h` | Visibility scaling, lightgrid + sun-ray shadow math, suspicion accumulation/decay, gunfire occlusion |
