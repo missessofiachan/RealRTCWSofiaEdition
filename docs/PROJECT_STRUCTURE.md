@@ -59,6 +59,7 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 * `code/server/` — Dedicated/local server, snapshot generation, and entity management
 * `code/qcommon/` — Shared engine utilities, `cm_*` collision/BSP tracing, filesystem & `.pk3` cache (`files.c`), hybrid frame pacing & P-core affinity (`common.c`), and `sqrtf`/`fabsf` math fast-paths (`q_math.c`)
 * `code/renderer/` — OpenGL 1 renderer (`tr_backend.c`, `tr_bsp.c`, `tr_init.c`)
+* `code/rend2/` — Optional OpenGL 2 / GLSL PBR renderer (`renderer_sp_opengl2_x86_64.so`, selectable via `cl_renderer opengl2`)
 * `code/game/` — Server-side game logic (`qagame`), AI cast system (`ai_cast_*.c`), and Survival mode (`ai_cast_survival.c`, `g_survival*.{h,c}`)
 * `code/cgame/` — Client-side game logic (`cgame`), HUD rendering (`cg_draw.c`), and player/weapon animation (`cg_players.c`, `cg_weapons.c`)
 * `code/ui/` — In-game UI & menus (`ui`)

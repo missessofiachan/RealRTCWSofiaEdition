@@ -40,8 +40,8 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 
 | File | Hooks & Changes |
 | :--- | :--- |
-| `Makefile` | Object lists (`Q3OBJ`, `GAMEOBJ`, `CGAMEOBJ`, `REFOBJ`) and pattern rules for `code/sofia/{client,game,cgame,renderer}/%.c`. |
-| `build.sh` | Distrobox/Fedora native Linux build, static `mimalloc` + `mold` linking, `$ORIGIN/lib` bundling, and Steam staging. |
+| `Makefile` | Object lists (`Q3OBJ`, `Q3R2OBJ`, `Q3R2STRINGOBJ`, `GAMEOBJ`, `CGAMEOBJ`, `REFOBJ`), `renderer_sp_opengl2_$(SHLIBNAME)` target, and pattern rules for `code/sofia/{client,game,cgame,renderer}/%.c` and `code/rend2/%.c`. |
+| `build.sh` | Distrobox/Fedora native Linux build, static `mimalloc` + `mold` linking, `$ORIGIN/lib` bundling, and Steam staging (both `renderer_sp_opengl1_x86_64.so` and `renderer_sp_opengl2_x86_64.so`). |
 | `README.md` | Sofia Edition feature overview, CVar/doc links, and build/launch instructions. |
 | `.deps/mimalloc` | Local allocator dependency reference (keep out of upstream PRs; verify `.gitignore` if untracked). |
 

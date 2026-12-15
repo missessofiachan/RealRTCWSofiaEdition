@@ -223,6 +223,7 @@ if ! in_container; then
     "${INSTALL_DIR}/launcher"
     "${INSTALL_DIR}/RealRTCW.x86_64"
     "${INSTALL_DIR}/renderer_sp_opengl1_x86_64.so"
+    "${INSTALL_DIR}/renderer_sp_opengl2_x86_64.so"
     "${INSTALL_DIR}/main/"*.sp.x86_64.so
   )
   [[ -f "${INSTALL_DIR}/lib/libopenal.so.1" ]] && CHECK_BINS+=("${INSTALL_DIR}/lib/libopenal.so.1")
@@ -583,6 +584,7 @@ mkdir -p "${INSTALL_DIR}/main" "${INSTALL_DIR}/lib"
 
 cp -f "${BUILD_OUT}/RealRTCW.x86_64"                  "${INSTALL_DIR}/RealRTCW.x86_64"
 cp -f "${BUILD_OUT}/renderer_sp_opengl1_x86_64.so"    "${INSTALL_DIR}/renderer_sp_opengl1_x86_64.so"
+cp -f "${BUILD_OUT}/renderer_sp_opengl2_x86_64.so"    "${INSTALL_DIR}/renderer_sp_opengl2_x86_64.so"
 cp -f "${BUILD_OUT}/main/cgame.sp.x86_64.so"          "${INSTALL_DIR}/main/cgame.sp.x86_64.so"
 cp -f "${BUILD_OUT}/main/qagame.sp.x86_64.so"         "${INSTALL_DIR}/main/qagame.sp.x86_64.so"
 cp -f "${BUILD_OUT}/main/ui.sp.x86_64.so"             "${INSTALL_DIR}/main/ui.sp.x86_64.so"
@@ -650,6 +652,7 @@ QUEUE=(
   "${INSTALL_DIR}/launcher"
   "${INSTALL_DIR}/RealRTCW.x86_64"
   "${INSTALL_DIR}/renderer_sp_opengl1_x86_64.so"
+  "${INSTALL_DIR}/renderer_sp_opengl2_x86_64.so"
   "${INSTALL_DIR}/main/cgame.sp.x86_64.so"
   "${INSTALL_DIR}/main/qagame.sp.x86_64.so"
   "${INSTALL_DIR}/main/ui.sp.x86_64.so"
@@ -700,6 +703,7 @@ log_ok "Bundled ${BUNDLED_COUNT} shared libraries into lib/"
 patchelf --force-rpath --set-rpath '$ORIGIN/lib' "${INSTALL_DIR}/launcher"
 patchelf --force-rpath --set-rpath '$ORIGIN/lib' "${INSTALL_DIR}/RealRTCW.x86_64"
 patchelf --force-rpath --set-rpath '$ORIGIN/lib' "${INSTALL_DIR}/renderer_sp_opengl1_x86_64.so"
+patchelf --force-rpath --set-rpath '$ORIGIN/lib' "${INSTALL_DIR}/renderer_sp_opengl2_x86_64.so"
 for so in "${INSTALL_DIR}/main/"*.sp.x86_64.so; do
   patchelf --force-rpath --set-rpath '$ORIGIN/../lib' "${so}"
 done

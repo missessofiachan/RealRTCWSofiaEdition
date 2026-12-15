@@ -1,0 +1,28 @@
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include "../code/sofia/renderer/tr_sofia_rend2_math.h"
+
+int main( void ) {
+	/* 1. CSM light-space texel snapping preserves extent and aligns minBounds */
+	{
+		float minB[3] = { 0.0f, -123.45f, 67.89f };
+		float maxB[3] = { 100.0f, 388.55f, 579.89f };
+		float origW = maxB[1] - minB[1];
+		float origH = maxB[2] - minB[2];
+
+		SofiaRend2_SnapOrthoBounds( minB, maxB, 1024 );
+		assert( fabsf( ( maxB[1] - minB[1] ) - origW ) < 0.01f );
+		assert( fabsf( ( maxB[2] - minB[2] ) - origH ) < 0.01f );
+		assert( fabsf( fmodf( minB[1], origW / 1024.0f ) ) < 0.001f );
+	}
+
+	/* 2. Auto-exposure clamping */
+	assert( fabsf( SofiaRend2_ClampAutoExposure( -5.0f, -1.5f, 2.0f ) - ( -1.5f ) ) < 0.001f );
+	assert( fabsf( SofiaRend2_ClampAutoExposure( 4.0f, -1.5f, 2.0f ) - 2.0f ) < 0.001f );
+	assert( fabsf( SofiaRend2_ClampAutoExposure( 0.5f, -1.5f, 2.0f ) - 0.5f ) < 0.001f );
+	assert( fabsf( SofiaRend2_ClampAutoExposure( NAN, -1.5f, 2.0f ) - ( -1.5f ) ) < 0.001f );
+
+	printf( "ALL REND2 MATH TESTS PASSED\n" );
+	return 0;
+}

@@ -1,17 +1,1 @@
-# Bundled third-party libraries & QVM tools
-code/AL/**
-code/SDL3/**
-code/curl-*/**
-code/freetype-*/**
-code/jpeg-*/**
-code/libogg-*/**
-code/libvorbis-*/**
-code/opus-*/**
-code/opusfile-*/**
-code/zlib-*/**
-code/libs/**
-code/tools/**
-sdk/**
-build/**
-.deps/**
-
+code/rend2/
