@@ -1978,6 +1978,7 @@ Q3OBJ = \
   $(B)/client/snd_sofia_occlusion.o \
   $(B)/client/snd_sofia_reverb.o \
   $(B)/client/snd_sofia_acoustics.o \
+  $(B)/client/snd_sofia_worker.o \
   \
   $(B)/client/cl_curl.o \
   \

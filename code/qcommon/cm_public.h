@@ -74,3 +74,9 @@ int         CM_WriteAreaBits( byte *buffer, int area );
 
 // cm_patch.c
 void CM_DrawDebugSurface( void ( *drawPoly )( int color, int numPoints, float *points ) );
+
+// Sofia read-only BSP raycast & map lifecycle hooks
+void CM_RegisterMapLifecycleHooks( void (*onPreClear)( void ), void (*onPostLoad)( void ) );
+int CM_GetBrushCount( void );
+int CM_GetSurfaceCount( void );
+void CM_RayTraceReadOnly( trace_t *results, const vec3_t start, const vec3_t end, int brushmask, int *brushCheck, int brushCheckCount, int *patchCheck, int patchCheckCount, int checkVal );
