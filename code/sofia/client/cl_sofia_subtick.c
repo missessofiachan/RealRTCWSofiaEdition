@@ -1,5 +1,6 @@
 #include "client.h"
 #include "cl_sofia_subtick.h"
+#include "cl_sofia_subtick_math.h"
 
 #define SOFIA_SUBTICK_MIN_FLUSH_MS 4
 #define SOFIA_SUBTICK_MAX_AGE_MS 50
@@ -67,7 +68,7 @@ void CL_SofiaSubtickTrackButtons( int buttons, int wbuttons ) {
 	}
 
 	/* Flush primary press/release (shot + cooked-grenade throw) and alt-fire/zoom press */
-	if ( curAttack != cl_subtickPrevAttack || ( curW & ~cl_subtickPrevWButtons ) != 0 ) {
+	if ( SofiaSubtick_ShouldTriggerFlush( curAttack, cl_subtickPrevAttack, curW, cl_subtickPrevWButtons ) ) {
 		cl_subtickFlushPending = qtrue;
 		cl_subtickPendingTime = cls.realtime;
 		cl_subtickPendingSeq = clc.netchan.outgoingSequence;
@@ -82,7 +83,7 @@ void CL_SofiaSubtickTrackAttack( int buttons ) {
 }
 
 qboolean CL_SofiaSubtickShouldFlushPacket( void ) {
-	int age;
+	int status;
 
 	if ( !cl_subtickFlushPending ) {
 		return qfalse;
@@ -92,19 +93,20 @@ qboolean CL_SofiaSubtickShouldFlushPacket( void ) {
 		return qfalse;
 	}
 
-	/* Clear if a normal packet already carried this command or the edge aged out */
-	age = cls.realtime - cl_subtickPendingTime;
-	if ( clc.netchan.outgoingSequence != cl_subtickPendingSeq ||
-		 age < 0 || age > SOFIA_SUBTICK_MAX_AGE_MS ) {
+	status = SofiaSubtick_CanFlushNow(
+		cls.realtime,
+		cl_subtickPendingTime,
+		&cl_subtickLastFlushTime,
+		clc.netchan.outgoingSequence,
+		cl_subtickPendingSeq,
+		SOFIA_SUBTICK_MIN_FLUSH_MS,
+		SOFIA_SUBTICK_MAX_AGE_MS );
+
+	if ( status < 0 ) {
 		cl_subtickFlushPending = qfalse;
 		return qfalse;
 	}
-
-	/* Handle backward realtime jumps and cap flush bursts to 250 Hz */
-	if ( cls.realtime < cl_subtickLastFlushTime ) {
-		cl_subtickLastFlushTime = cls.realtime - SOFIA_SUBTICK_MIN_FLUSH_MS;
-	}
-	if ( cls.realtime - cl_subtickLastFlushTime < SOFIA_SUBTICK_MIN_FLUSH_MS ) {
+	if ( status == 0 ) {
 		return qfalse;
 	}
 

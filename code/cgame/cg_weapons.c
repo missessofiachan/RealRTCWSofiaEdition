@@ -2018,6 +2018,8 @@ may include ANIM_TOGGLEBIT
 static void CG_SetWeapLerpFrameAnimation( weaponInfo_t *wi, lerpFrame_t *lf, int newAnimation ) {
 	animation_t *anim;
 
+	int prevAnimation = lf->animationNumber;
+
 	lf->animationNumber = newAnimation;
 	newAnimation &= ~ANIM_TOGGLEBIT;
 
@@ -2029,6 +2031,7 @@ static void CG_SetWeapLerpFrameAnimation( weaponInfo_t *wi, lerpFrame_t *lf, int
 
 	lf->animation       = anim;
 	lf->animationTime   = lf->frameTime + anim->initialLerp;
+	lf->animationTime   = CG_SofiaWeapTransitionTime( lf->frameTime, lf->animationTime, prevAnimation, newAnimation );
 
 	if ( cg_debugAnim.integer & 2 ) {
 		CG_Printf( "Weap Anim: %d\n", newAnimation );
@@ -2071,9 +2074,10 @@ static void CG_RunWeapLerpFrame( clientInfo_t *ci, weaponInfo_t *wi, lerpFrame_t
 	if ( !lf->animation ) {
 		CG_ClearWeapLerpFrame( wi, lf, newAnimation );
 	} else if ( newAnimation != lf->animationNumber )   {
-		if ( ( newAnimation & ~ANIM_TOGGLEBIT ) == WEAP_RAISE ||
-			 ( newAnimation & ~ANIM_TOGGLEBIT ) == WEAP_ALTSWITCHFROM ||
-			 ( newAnimation & ~ANIM_TOGGLEBIT ) == WEAP_ALTSWITCHTO ) {
+		if ( ( ( newAnimation & ~ANIM_TOGGLEBIT ) == WEAP_RAISE ||
+			   ( newAnimation & ~ANIM_TOGGLEBIT ) == WEAP_ALTSWITCHFROM ||
+			   ( newAnimation & ~ANIM_TOGGLEBIT ) == WEAP_ALTSWITCHTO ) &&
+			 !CG_SofiaShouldSmoothWeapSwitch( lf->animationNumber, newAnimation ) ) {
 			CG_ClearWeapLerpFrame( wi, lf, newAnimation );   // clear when switching to raise (since it should be out of view anyway)
 		} else {
 			CG_SetWeapLerpFrameAnimation( wi, lf, newAnimation );
@@ -2130,7 +2134,7 @@ static void CG_RunWeapLerpFrame( clientInfo_t *ci, weaponInfo_t *wi, lerpFrame_t
 	if ( lf->frameTime == lf->oldFrameTime ) {
 		lf->backlerp = 0;
 	} else {
-		lf->backlerp = CG_SofiaSmoothBacklerp( 1.0f - (float)( cg.time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime ) );
+		lf->backlerp = CG_SofiaCalcWeaponBacklerp( cg.time, lf->oldFrameTime, lf->frameTime, &cg.predictedPlayerState );
 	}
 }
 
@@ -3774,6 +3778,7 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 
 		// set up gun position
 		CG_CalculateWeaponPosition( hand.origin, angles );
+		CG_SofiaApplyBlastPunch( cg.time, angles, hand.origin, cg.refdef.viewaxis[0] );
             
 			// RealRTCW gun position is defined in .weap files if CVAR is active.
             if ( cg_gunPosLock.integer == 1 ) 
@@ -5752,6 +5757,22 @@ void CG_FireWeapon( centity_t *cent, int event ) {
 	}
 
 	if ( ent->weapon == WP_NONE ) {
+		return;
+	}
+
+	if ( cent == &cg.predictedPlayerEntity ) {
+		float blast = 0.0f;
+		if ( ent->weapon == WP_PANZERFAUST ) {
+			blast = 0.85f;
+		} else if ( ent->weapon == WP_MAUSER || ent->weapon == WP_SNIPERRIFLE ) {
+			blast = 0.55f;
+		} else if ( ent->weapon == WP_VENOM ) {
+			blast = 0.30f;
+		}
+		if ( blast > 0.0f ) {
+			CG_SofiaTriggerBlastPunch( blast, cg.time );
+		}
+	}
 		return;
 	}
 	if ( ent->weapon >= WP_NUM_WEAPONS ) {

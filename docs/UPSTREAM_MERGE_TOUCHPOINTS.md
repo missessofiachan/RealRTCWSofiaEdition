@@ -124,5 +124,5 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/cgame/cg_draw.c` | — | Renders world-space waypoints (`CG_DrawSofiaOverlay`) and the crosshair stealth arc (`CG_DrawSofiaStealthHud`). |
 | `code/cgame/cg_servercmds.c` | — | Parses `sofia_markers` and `sofia_stealth` server commands. |
 | `code/cgame/cg_players.c` | `../sofia/cgame/cg_sofia_anim.h` | Applies smoothstep/smootherstep `backlerp` easing and `75ms` non-firing pose blend floor. |
-| `code/cgame/cg_weapons.c` | `../sofia/cgame/cg_sofia_anim.h` | Applies `SofiaAnim_SmoothBacklerp()` to first-person viewmodel animations. |
+| `code/cgame/cg_weapons.c` | `../sofia/cgame/cg_sofia_anim.h` | Applies `CG_SofiaCalcWeaponBacklerp()`, `CG_SofiaShouldSmoothWeapSwitch()`, `CG_SofiaWeapTransitionTime()`, `CG_SofiaTriggerBlastPunch()`, and `CG_SofiaApplyBlastPunch()` to first-person viewmodel animations. |
 
