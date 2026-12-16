@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "q_shared.h"
 #include "qcommon.h"
+#include "../sofia/qcommon/sys_sofia_asyncio.h"
 #ifndef DEDICATED
 #include "../sofia/client/cl_sofia_latency.h"
 #endif
@@ -294,6 +295,7 @@ do the appropriate thing.
 =============
 */
 void QDECL Com_Error( int code, const char *fmt, ... ) {
+	Sys_SofiaAsyncIO_Flush();
 	va_list argptr;
 	static int lastErrorTime;
 	static int errorCount;
@@ -3139,6 +3141,7 @@ Com_Shutdown
 =================
 */
 void Com_Shutdown( void ) {
+	Sys_SofiaAsyncIO_FlushAndShutdown();
 
 	// write config file if anything changed
 	Com_WriteConfiguration();

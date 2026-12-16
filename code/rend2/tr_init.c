@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // tr_init.c -- functions that are not called every frame
 
 #include "tr_local.h"
+#include "../sofia/renderer/tr_sofia_texpool.h"
 
 #include "tr_dsa.h"
 #include "../sofia/renderer/tr_sofia_sync.h"
@@ -1748,6 +1749,7 @@ void RE_Shutdown( qboolean destroyWindow ) {
 			FBO_Shutdown();
 		R_DeleteTextures();
 		R_ShutdownVaos();
+		R_SofiaTexPool_Shutdown();
 		GLSL_ShutdownGPUShaders();
 	}
 
