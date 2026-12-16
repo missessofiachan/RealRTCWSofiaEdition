@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "tr_local.h"
+#include "../sofia/renderer/tr_sofia_vbo_math.h"
 
 #include <string.h> // memcpy
 
@@ -1590,6 +1591,12 @@ void R_AddEntitySurfaces( void ) {
 			break;
 
 		case RT_MODEL:
+			if ( !( ent->e.renderfx & ( RF_FIRST_PERSON | RF_DEPTHHACK | RF_NOSHADOW | RF_LIGHTING_ORIGIN ) ) &&
+				 ent->e.radius > 0.0f &&
+				 SofiaVBO_ShouldCullDetailEntity(
+					 ent->e.radius, DistanceSquared( ent->e.origin, tr.viewParms.or.origin ), 24.0f, 90.0f ) ) {
+				continue;
+			}
 			// we must set up parts of tr.or for model culling
 			R_RotateForEntity( ent, &tr.viewParms, &tr.or );
 

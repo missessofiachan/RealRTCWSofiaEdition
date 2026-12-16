@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // tr_light.c
 
 #include "tr_local.h"
+#include "../sofia/renderer/tr_sofia_rend2_math.h"
 
 #define DLIGHT_AT_RADIUS        16
 // at the edge of a dlight's influence, this amount of light will be added
@@ -280,6 +281,13 @@ static void R_SetupEntityLightingGrid( trRefEntity_t *ent ) {
 //----(SA)	end
 
 	VectorNormalize2( direction, ent->lightDir );
+
+	if ( !( ent->e.renderfx & ( RF_FIRST_PERSON | RF_DEPTHHACK | RF_NOSHADOW | RF_MINLIGHT ) ) ) {
+		float ambLum = 0.2126f * ent->ambientLight[0] + 0.7152f * ent->ambientLight[1] + 0.0722f * ent->ambientLight[2];
+		float dirLum = 0.2126f * ent->directedLight[0] + 0.7152f * ent->directedLight[1] + 0.0722f * ent->directedLight[2];
+		float ao = SofiaRend2_CalcContactAO( ambLum, dirLum, ent->lightDir[2] );
+		VectorScale( ent->ambientLight, ao, ent->ambientLight );
+	}
 }
 
 

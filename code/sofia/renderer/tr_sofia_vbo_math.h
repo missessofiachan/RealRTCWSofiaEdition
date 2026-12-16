@@ -21,4 +21,13 @@ static inline uint32_t SofiaVBO_HashPtr( uintptr_t ptr ) {
 	return (uint32_t)x;
 }
 
+static inline int SofiaVBO_ShouldCullDetailEntity( float radius, float distSq, float maxDetailRadius, float cullScale ) {
+	float maxDist;
+	if ( radius <= 0.0f || radius > maxDetailRadius || cullScale <= 0.0f ) {
+		return 0;
+	}
+	maxDist = radius * cullScale;
+	return ( distSq > maxDist * maxDist ) ? 1 : 0;
+}
+
 #endif /* TR_SOFIA_VBO_MATH_H */

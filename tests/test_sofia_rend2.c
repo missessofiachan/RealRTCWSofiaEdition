@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "../code/sofia/renderer/tr_sofia_rend2_math.h"
+#include "../code/sofia/renderer/tr_sofia_vbo_math.h"
 
 int main( void ) {
 	/* 1. CSM light-space texel snapping preserves extent and aligns minBounds */
@@ -41,6 +42,20 @@ int main( void ) {
 	assert( fabsf( SofiaRend2_SchlickFresnel( 0.02f, 0.0f ) - 1.0f ) < 0.001f );
 	assert( SofiaRend2_FogSunInscatter( 1.0f, 0 ) == 0.0f );
 	assert( fabsf( SofiaRend2_FogSunInscatter( 1.0f, 1 ) - 1.0f ) < 0.001f );
+
+	/* 6. Distance-scaled detail culling */
+	assert( SofiaVBO_ShouldCullDetailEntity( 10.0f, 1000.0f * 1000.0f, 24.0f, 90.0f ) == 1 );
+	assert( SofiaVBO_ShouldCullDetailEntity( 10.0f, 500.0f * 500.0f, 24.0f, 90.0f ) == 0 );
+	assert( SofiaVBO_ShouldCullDetailEntity( 40.0f, 5000.0f * 5000.0f, 24.0f, 90.0f ) == 0 );
+
+	/* 7. Per-surface contact AO / shadow grounding */
+	assert( fabsf( SofiaRend2_CalcContactAO( 0.0f, 0.0f, 1.0f ) - 1.0f ) < 1e-6f );
+	{
+		float aoCrevice = SofiaRend2_CalcContactAO( 1.0f, 0.0f, 1.0f );
+		float aoLit = SofiaRend2_CalcContactAO( 0.2f, 0.8f, 0.0f );
+		assert( aoCrevice >= 0.82f && aoCrevice < aoLit );
+		assert( aoLit <= 1.0f );
+	}
 
 	printf( "ALL REND2 MATH TESTS PASSED\n" );
 	return 0;

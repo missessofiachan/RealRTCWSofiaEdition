@@ -58,6 +58,28 @@ static inline int SofiaRend2_CalcBloomMipDim( int baseDim, int mipLevel ) {
 	return ( dim < 1 ) ? 1 : dim;
 }
 
+static inline float SofiaRend2_CalcContactAO( float ambientLum, float directedLum, float lightDirZ ) {
+	float total = ambientLum + directedLum;
+	float crevice;
+	float overhead;
+	float occ;
+	float ao;
+
+	if ( !( total > 1e-4f ) ) {
+		return 1.0f;
+	}
+	crevice = 1.0f - ( directedLum / total );
+	if ( crevice < 0.0f ) {
+		crevice = 0.0f;
+	} else if ( crevice > 1.0f ) {
+		crevice = 1.0f;
+	}
+	overhead = ( lightDirZ > 0.0f ) ? ( lightDirZ > 1.0f ? 1.0f : lightDirZ ) : 0.0f;
+	occ = 0.12f * crevice + 0.06f * overhead;
+	ao = 1.0f - occ;
+	return ( ao < 0.82f ) ? 0.82f : ( ao > 1.0f ? 1.0f : ao );
+}
+
 static inline float SofiaRend2_SoftParticleFade( float sceneZ, float fragZ, float fadeRange ) {
 	float dz, t;
 	if ( fadeRange <= 0.0f ) {
