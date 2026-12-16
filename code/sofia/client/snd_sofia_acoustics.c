@@ -4,7 +4,6 @@
 #include "../../client/snd_local.h"
 #include "../../client/qal.h"
 #include "snd_sofia_acoustics.h"
-#include "snd_sofia_worker.h"
 
 #ifndef ALC_OUTPUT_LIMITER_SOFT
 #define ALC_OUTPUT_LIMITER_SOFT 0x199A
@@ -80,7 +79,6 @@ void S_SofiaAcoustics_Init( void *alcDevice ) {
 							? qtrue
 							: qfalse;
 	S_SofiaAcoustics_ResetSession();
-	S_SofiaAcousticsWorker_Init();
 
 	Com_Printf( "Sofia Acoustics: air=%d diffract=%d microvar=%.2f radius=%s limiter=%s blastDuck=%.2f\n",
 				s_sofiaAirAbsorption->integer,
@@ -99,7 +97,6 @@ void S_SofiaAcoustics_ResetSession( void ) {
 }
 
 void S_SofiaAcoustics_Shutdown( void ) {
-	S_SofiaAcousticsWorker_Shutdown();
 	S_SofiaAcoustics_ResetSession();
 	g_hasSourceRadius = qfalse;
 	g_hasOutputLimiter = qfalse;

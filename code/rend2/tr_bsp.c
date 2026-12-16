@@ -29,7 +29,6 @@ If you have questions concerning this license or the applicable additional terms
 // tr_map.c
 
 #include "tr_local.h"
-#include "../sofia/renderer/tr_sofia_texpool.h"
 
 #define JSON_IMPLEMENTATION
 #include "../qcommon/json.h"
@@ -3064,8 +3063,6 @@ void RE_LoadWorldMap( const char *name ) {
 		ri.Error( ERR_DROP, "ERROR: attempted to redundantly load world map" );
 	}
 
-	R_SofiaTexPool_BeginWorldLoad();
-
 	// set default map light scale
 	tr.sunShadowScale = 0.5f;
 
@@ -3379,7 +3376,6 @@ void RE_LoadWorldMap( const char *name ) {
 
 	// only set tr.world now that we know the entire level has loaded properly
 	tr.world = &s_worldData;
-	R_SofiaTexPool_EndWorldLoad();
 
 	// reset fog to world fog (if present)
 //	R_SetFog(FOG_CMD_SWITCHFOG, FOG_MAP,20,0,0,0,0);

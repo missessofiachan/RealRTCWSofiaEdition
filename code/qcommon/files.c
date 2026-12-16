@@ -38,7 +38,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "q_shared.h"
 #include "qcommon.h"
-#include "../sofia/qcommon/sys_sofia_asyncio.h"
 #include "../zlib-1.2.11/unzip.h"
 
 /*
@@ -2946,7 +2945,6 @@ static void FS_PK3Cache_Load( void ) {
 	}
 	fs_pk3CacheLoaded = qtrue;
 
-	Sys_SofiaAsyncIO_Flush();
 	Com_sprintf( path, sizeof( path ), "%s%cpk3cache.dat", fs_homepath->string, PATH_SEP );
 	f = fopen( path, "rb" );
 	if ( !f ) {
@@ -3024,7 +3022,6 @@ static void FS_PK3Cache_Save( void ) {
 	}
 
 	Com_sprintf( tmpPath, sizeof( tmpPath ), "%s%cpk3cache.dat.tmp", fs_homepath->string, PATH_SEP );
-	Sys_SofiaAsyncIO_Flush();
 	Com_sprintf( path, sizeof( path ), "%s%cpk3cache.dat", fs_homepath->string, PATH_SEP );
 	f = fopen( tmpPath, "wb" );
 	if ( !f ) {

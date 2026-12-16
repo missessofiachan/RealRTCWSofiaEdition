@@ -59,22 +59,6 @@ void SetPlaneSignbits( cplane_t *out ) {
 
 
 clipMap_t cm;
-
-static void (*g_cmPreClearHook)( void ) = NULL;
-static void (*g_cmPostLoadHook)( void ) = NULL;
-
-void CM_RegisterMapLifecycleHooks( void (*onPreClear)( void ), void (*onPostLoad)( void ) ) {
-	g_cmPreClearHook = onPreClear;
-	g_cmPostLoadHook = onPostLoad;
-}
-
-int CM_GetBrushCount( void ) {
-	return cm.numBrushes;
-}
-
-int CM_GetSurfaceCount( void ) {
-	return cm.numSurfaces;
-}
 int c_pointcontents;
 int c_traces, c_brush_traces, c_patch_traces;
 
@@ -711,10 +695,6 @@ void CM_LoadMap( const char *name, qboolean clientload, int *checksum ) {
 	if ( !clientload ) {
 		Q_strncpyz( cm.name, name, sizeof( cm.name ) );
 	}
-
-	if ( g_cmPostLoadHook ) {
-		g_cmPostLoadHook();
-	}
 }
 
 /*
@@ -723,9 +703,6 @@ CM_ClearMap
 ==================
 */
 void CM_ClearMap( void ) {
-	if ( g_cmPreClearHook ) {
-		g_cmPreClearHook();
-	}
 	Com_Memset( &cm, 0, sizeof( cm ) );
 	CM_ClearLevelPatches();
 }

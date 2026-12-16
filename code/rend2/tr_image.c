@@ -34,7 +34,6 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "tr_local.h"
-#include "../sofia/renderer/tr_sofia_texpool.h"
 
 #include "tr_dsa.h"
 
@@ -2379,10 +2378,6 @@ void R_LoadImage( const char *name, byte **pic, int *width, int *height, GLenum 
 	*numMips = 0;
 
 	Q_strncpyz( localName, name, MAX_QPATH );
-
-	if ( R_SofiaTexPool_TryConsume( localName, pic, width, height ) ) {
-		return;
-	}
 
 	ext = COM_GetExtension( localName );
 
