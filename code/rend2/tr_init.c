@@ -345,8 +345,20 @@ static void InitOpenGL( void ) {
 
 	if ( glConfig.vidWidth == 0 ) {
 		GLint temp;
+		int savedMultisample = r_ext_multisample ? r_ext_multisample->integer : 0;
+
+		/* rend2 performs MSAA in tr.renderFbo; keep default window backbuffer single-sampled */
+		if ( r_ext_multisample ) {
+			r_ext_multisample->value = 0;
+			r_ext_multisample->integer = 0;
+		}
 
 		GLimp_Init( qfalse );
+
+		if ( r_ext_multisample ) {
+			r_ext_multisample->value = (float)savedMultisample;
+			r_ext_multisample->integer = savedMultisample;
+		}
 		GLimp_InitExtraExtensions();
 
 		glConfig.textureEnvAddAvailable = qtrue;

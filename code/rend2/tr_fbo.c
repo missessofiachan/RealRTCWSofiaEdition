@@ -267,8 +267,13 @@ void FBO_Init(void)
 	if (glRefConfig.framebufferMultisample)
 		qglGetIntegerv(GL_MAX_SAMPLES, &multisample);
 
-	if (r_ext_framebuffer_multisample->integer < multisample)
-		multisample = r_ext_framebuffer_multisample->integer;
+	{
+		int desiredMultisample = r_ext_framebuffer_multisample->integer;
+		if (desiredMultisample == 0 && r_ext_multisample && r_ext_multisample->integer > 0)
+			desiredMultisample = r_ext_multisample->integer;
+		if (desiredMultisample < multisample)
+			multisample = desiredMultisample;
+	}
 
 	if (multisample < 2 || !glRefConfig.framebufferBlit)
 		multisample = 0;
