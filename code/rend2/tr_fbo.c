@@ -264,19 +264,8 @@ void FBO_Init(void)
 	if (r_hdr->integer && glRefConfig.textureFloat)
 		hdrFormat = GL_RGBA16F_ARB;
 
-	if (glRefConfig.framebufferMultisample)
-		qglGetIntegerv(GL_MAX_SAMPLES, &multisample);
-
-	{
-		int desiredMultisample = r_ext_framebuffer_multisample->integer;
-		if (desiredMultisample == 0 && r_ext_multisample && r_ext_multisample->integer > 0)
-			desiredMultisample = r_ext_multisample->integer;
-		if (desiredMultisample < multisample)
-			multisample = desiredMultisample;
-	}
-
-	if (multisample < 2 || !glRefConfig.framebufferBlit)
-		multisample = 0;
+	/* Keep rend2 on the single-sampled HDR FBO path until msaaResolveFbo is fixed */
+	multisample = 0;
 
 	if (multisample != r_ext_framebuffer_multisample->integer)
 		ri.Cvar_SetValue("r_ext_framebuffer_multisample", (float)multisample);
