@@ -50,6 +50,7 @@ static int g_lastOverlayLevelTime = 0;
 static int g_lastMarkerSendTime = 0;
 static char g_lastMarkerBuf[SOFIA_MARKER_BUF_SIZE] = "";
 static char g_lastRpcState[256] = "";
+static int g_campaignKills = 0;
 static qboolean g_markerForceSync = qtrue;
 
 static vmCvar_t g_sofiaOverlayMaxDist;
@@ -85,6 +86,7 @@ void G_SofiaOverlayInit( void ) {
 	g_lastMarkerSendTime = 0;
 	g_lastMarkerBuf[0] = '\0';
 	g_lastRpcState[0] = '\0';
+	g_campaignKills = 0;
 	g_markerForceSync = qtrue;
 	G_SofiaOverlayUpdateCvars();
 }
@@ -499,6 +501,7 @@ void G_SendSofiaMarkers( void ) {
 		g_lastMarkerSendTime = 0;
 		g_markerForceSync = qtrue;
 		g_lastRpcState[0] = '\0';
+	g_campaignKills = 0;
 	}
 	g_lastOverlayLevelTime = level.time;
 
@@ -826,7 +829,7 @@ void G_SendSofiaMarkers( void ) {
 			hp = pl->health > 0 ? pl->health : 0;
 			secF = pl->numSecretsFound;
 			score = pl->client->ps.persistant[PERS_SCORE];
-			kills = score;
+			kills = g_campaignKills;
 			if ( it && it->pickup_name ) {
 				weap = it->pickup_name;
 			}
@@ -848,5 +851,12 @@ void G_SendSofiaMarkers( void ) {
 			Q_strncpyz( g_lastRpcState, rpcBuf, sizeof( g_lastRpcState ) );
 			trap_Cvar_Set( "cl_sofiaRpcState", rpcBuf );
 		}
+	}
+}
+
+void G_SofiaOverlay_OnCampaignKill( gentity_t *self, gentity_t *attacker ) {
+	if ( self && self->client && self->client->ps.pm_type != PM_DEAD &&
+		 attacker && attacker->client && !attacker->aiCharacter ) {
+		g_campaignKills++;
 	}
 }

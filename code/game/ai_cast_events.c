@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 //===========================================================================
 
 #include "g_local.h"
+#include "../sofia/game/g_sofia_overlay.h"
 #include "../qcommon/q_shared.h"
 #include "../botlib/botlib.h"      //bot lib interface
 #include "../botlib/be_aas.h"
@@ -189,6 +190,7 @@ void AICast_Die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 	qboolean modCrush = (meansOfDeath == MOD_CRUSH);
 	qboolean modFalling = (meansOfDeath == MOD_FALLING);
 	qboolean killerPlayer	 = attacker && attacker->client && !( attacker->aiCharacter );
+	G_SofiaOverlay_OnCampaignKill( self, attacker );
 	qboolean killerEnv	 = attacker && !(attacker->client) && !( attacker->aiCharacter );
 
     // ETSP Achievements stuff!

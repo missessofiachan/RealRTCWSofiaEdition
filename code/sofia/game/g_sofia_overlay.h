@@ -8,5 +8,6 @@ void G_RegisterExitScriptName( const char *name );
 void G_RegisterObjectiveScriptName( const char *name );
 void G_MarkObjectiveScriptDone( const char *name );
 void G_SendSofiaMarkers( void );
+void G_SofiaOverlay_OnCampaignKill( gentity_t *self, gentity_t *attacker );
 
 #endif
