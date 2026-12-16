@@ -1,6 +1,8 @@
 #ifndef G_SOFIA_AI_MATH_H
 #define G_SOFIA_AI_MATH_H
 
+#include <math.h>
+
 static inline float SofiaAI_Clamp01( float v ) {
 	if ( v < 0.0f ) return 0.0f;
 	if ( v > 1.0f ) return 1.0f;
@@ -228,6 +230,193 @@ static inline int SofiaAI_ShouldRunTier( sofiaAITier_t tier, int entNum, int tic
 	default:
 		return ( ( ( entNum + tickCounter ) & 3 ) == 0 ) ? 1 : 0;
 	}
+}
+
+/* ============================================================================
+ * Human-Like Tactical AI ("Turing Test") Pure-C Math Helpers
+ * ============================================================================ */
+
+static inline float SofiaAI_ClampRange( float v, float lo, float hi ) {
+	if ( v < lo ) return lo;
+	if ( v > hi ) return hi;
+	return v;
+}
+
+static inline int SofiaAI_ReactionDelayMs( float yawDeltaDeg, float zDelta, int expectedLkp, float reactionMult ) {
+	float absYaw = fabsf( yawDeltaDeg );
+	float absZ = fabsf( zDelta );
+	float mult = SofiaAI_ClampRange( reactionMult, 0.80f, 1.25f );
+
+	// shortcut: 95 deg / 96u Z-drop flank threshold, upgrade if verticality varies by map
+	if ( absYaw > 95.0f || absZ > 96.0f ) {
+		return (int)SofiaAI_ClampRange( 550.0f * mult, 450.0f, 650.0f );
+	}
+	if ( absYaw >= 35.0f && !expectedLkp ) {
+		return (int)SofiaAI_ClampRange( 350.0f * mult, 300.0f, 400.0f );
+	}
+	return (int)SofiaAI_ClampRange( 225.0f * mult, 200.0f, 250.0f );
+}
+
+static inline int SofiaAI_FlinchFloorMs( float reactionMult ) {
+	float mult = SofiaAI_ClampRange( reactionMult, 0.80f, 1.25f );
+	return (int)SofiaAI_ClampRange( 175.0f * mult, 150.0f, 200.0f );
+}
+
+static inline void SofiaAI_StepAimTrack(
+	float pos[3],
+	float vel[3],
+	const float target[3],
+	float dt,
+	float stiffness,
+	float damping,
+	float maxLag ) {
+	int i;
+	float errSq = 0.0f;
+
+	if ( !pos || !vel || !target || dt <= 0.0f ) {
+		return;
+	}
+	if ( dt > 0.1f ) {
+		dt = 0.1f;
+	}
+
+	// shortcut: fixed spring-damper constants per tick, upgrade to per-weapon inertia if needed
+	for ( i = 0; i < 3; i++ ) {
+		float diff = target[i] - pos[i];
+		float acc = diff * stiffness - vel[i] * damping;
+		vel[i] += acc * dt;
+		pos[i] += vel[i] * dt;
+		diff = pos[i] - target[i];
+		errSq += diff * diff;
+	}
+
+	if ( maxLag > 0.0f && errSq > maxLag * maxLag ) {
+		float scale = maxLag / sqrtf( errSq );
+		for ( i = 0; i < 3; i++ ) {
+			pos[i] = target[i] + ( pos[i] - target[i] ) * scale;
+		}
+	}
+}
+
+static inline float SofiaAI_BurstTighten( float curTightness, float dt, int steadyTarget ) {
+	if ( dt <= 0.0f ) {
+		return SofiaAI_Clamp01( curTightness );
+	}
+	if ( steadyTarget ) {
+		return SofiaAI_Clamp01( curTightness + 0.65f * dt );
+	}
+	return SofiaAI_Clamp01( curTightness - 1.20f * dt );
+}
+
+static inline void SofiaAI_ExtrapolateLKP(
+	const float pos[3],
+	const float vel[3],
+	float lookaheadSec,
+	float maxDist,
+	float outPos[3] ) {
+	float dx, dy, dz, lenSq;
+
+	if ( !pos || !vel || !outPos ) {
+		return;
+	}
+	if ( lookaheadSec < 0.0f ) {
+		lookaheadSec = 0.0f;
+	}
+	// shortcut: 0.25x Z velocity damping on LKP extrapolation, upgrade to ballistic arc if needed
+	dx = vel[0] * lookaheadSec;
+	dy = vel[1] * lookaheadSec;
+	dz = vel[2] * lookaheadSec * 0.25f;
+
+	lenSq = dx * dx + dy * dy + dz * dz;
+	if ( maxDist > 0.0f && lenSq > maxDist * maxDist ) {
+		float scale = maxDist / sqrtf( lenSq );
+		dx *= scale;
+		dy *= scale;
+		dz *= scale;
+	}
+
+	outPos[0] = pos[0] + dx;
+	outPos[1] = pos[1] + dy;
+	outPos[2] = pos[2] + dz;
+}
+
+typedef enum {
+	SOFIA_PERS_ANCHOR = 0,
+	SOFIA_PERS_FLANKER,
+	SOFIA_PERS_SPRINTER
+} sofiaPersonality_t;
+
+typedef struct {
+	sofiaPersonality_t archetype;
+	float coverHoldMult;
+	float flankMult;
+	float reactionMult;
+} sofiaPersona_t;
+
+static inline void SofiaAI_ComputePersona( int entNum, int originX, int originY, int originZ, sofiaPersona_t *out ) {
+	unsigned int h = 2166136261u;
+	unsigned int qx = (unsigned int)( originX / 16 );
+	unsigned int qy = (unsigned int)( originY / 16 );
+	unsigned int qz = (unsigned int)( originZ / 16 );
+
+	if ( !out ) {
+		return;
+	}
+
+	h ^= (unsigned int)entNum;
+	h *= 16777619u;
+	h ^= qx;
+	h *= 16777619u;
+	h ^= qy;
+	h *= 16777619u;
+	h ^= qz;
+	h *= 16777619u;
+
+	out->archetype = (sofiaPersonality_t)( h % 3u );
+	switch ( out->archetype ) {
+	case SOFIA_PERS_FLANKER:
+		out->coverHoldMult = 0.85f + (float)( ( h >> 4 ) & 0x0Fu ) * ( 0.15f / 15.0f );
+		out->flankMult     = 1.10f + (float)( ( h >> 8 ) & 0x0Fu ) * ( 0.15f / 15.0f );
+		out->reactionMult  = 0.90f + (float)( ( h >> 12 ) & 0x0Fu ) * ( 0.15f / 15.0f );
+		break;
+	case SOFIA_PERS_SPRINTER:
+		out->coverHoldMult = 0.80f + (float)( ( h >> 4 ) & 0x0Fu ) * ( 0.15f / 15.0f );
+		out->flankMult     = 1.00f + (float)( ( h >> 8 ) & 0x0Fu ) * ( 0.20f / 15.0f );
+		out->reactionMult  = 1.05f + (float)( ( h >> 12 ) & 0x0Fu ) * ( 0.20f / 15.0f );
+		break;
+	case SOFIA_PERS_ANCHOR:
+	default:
+		out->coverHoldMult = 1.10f + (float)( ( h >> 4 ) & 0x0Fu ) * ( 0.15f / 15.0f );
+		out->flankMult     = 0.80f + (float)( ( h >> 8 ) & 0x0Fu ) * ( 0.15f / 15.0f );
+		out->reactionMult  = 0.85f + (float)( ( h >> 12 ) & 0x0Fu ) * ( 0.15f / 15.0f );
+		break;
+	}
+}
+
+static inline int SofiaAI_IsHotSpotActive(
+	const float curPos[3],
+	const float hotPos[3],
+	int hotTimeMs,
+	int nowMs,
+	int durationMs,
+	float radius ) {
+	float dx, dy, dz;
+
+	if ( !curPos || !hotPos || hotTimeMs <= 0 || nowMs < hotTimeMs ) {
+		return 0;
+	}
+	if ( ( nowMs - hotTimeMs ) >= durationMs ) {
+		return 0;
+	}
+	dx = curPos[0] - hotPos[0];
+	dy = curPos[1] - hotPos[1];
+	dz = curPos[2] - hotPos[2];
+	return ( ( dx * dx + dy * dy + dz * dz ) <= ( radius * radius ) ) ? 1 : 0;
+}
+
+static inline float SofiaAI_DoorPieYawOffset( float progress01, float maxSweepDeg ) {
+	float p = SofiaAI_Clamp01( progress01 );
+	return sinf( p * 6.2831853f ) * maxSweepDeg;
 }
 
 #endif

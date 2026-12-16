@@ -590,6 +590,7 @@ void AICast_SofiaDeescalate( int entNum ) {
 		cs->aiState = AISTATE_ALERT;
 		cs->enemyNum = -1;
 	}
+	G_SofiaAI_OnDeescalate( entNum );
 }
 
 /*

@@ -12,3 +12,4 @@ void G_SofiaStealth_Tick( void );
 #endif
 
 void G_SofiaStealth_SetPlayerLight( float light01 );
+qboolean G_SofiaStealth_IsPlayerInShadowOrSilent( const gentity_t *pl );

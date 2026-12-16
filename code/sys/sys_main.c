@@ -30,6 +30,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <string.h>
 #include <ctype.h>
 #include <errno.h>
+#if defined(__linux__) && defined(__GLIBC__)
+#include <execinfo.h>
+#endif
 
 #ifndef DEDICATED
 #ifdef USE_LOCAL_HEADERS
@@ -674,8 +677,27 @@ void Sys_SigHandler( int signal )
 		signalcaught = qtrue;
 
 		// save a crash log before shutdown, in case CL_Shutdown/SV_Shutdown fault too
-		if( signal != SIGTERM && signal != SIGINT )
+		if( signal != SIGTERM && signal != SIGINT ) {
+#if defined(__linux__) && defined(__GLIBC__)
+			void *btFrames[64];
+			int btCount = backtrace( btFrames, 64 );
+			char **btSyms = backtrace_symbols( btFrames, btCount );
+			if( btSyms ) {
+				int i;
+				CON_LogWrite( "\n--- Backtrace ---\n" );
+				fprintf( stderr, "\n--- Backtrace ---\n" );
+				for( i = 0; i < btCount; i++ ) {
+					CON_LogWrite( btSyms[i] );
+					CON_LogWrite( "\n" );
+					fprintf( stderr, "%s\n", btSyms[i] );
+				}
+				CON_LogWrite( "--- End Backtrace ---\n" );
+				fprintf( stderr, "--- End Backtrace ---\n" );
+				free( btSyms );
+			}
+#endif
 			Sys_ErrorDialog( va( "Received signal %d", signal ) );
+		}
 
 		VM_Forced_Unload_Start();
 #ifndef DEDICATED

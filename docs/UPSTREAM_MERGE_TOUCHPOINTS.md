@@ -102,9 +102,9 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/game/g_main.c` | — | Initializes and ticks `G_SofiaStealth_Tick()`, `G_SofiaAI_Tick()`, and `G_SofiaBallistics_Tick()`. |
 | `code/game/g_cmds.c` | — | Receives `sofia_light` client commands (`G_SofiaStealth_SetPlayerLight`). |
 | `code/game/g_combat.c` | — | Snap-turn retaliation and combat awareness hooks (`G_SofiaAI_OnDamaged`). |
-| `code/game/g_weapon.c` | — | Muzzle-flash visibility spike (`G_SofiaStealth_OnPlayerFire`), gunfire acoustic alerts (`G_SofiaStealth_OnGunfire`), bullet near-miss suppression (`G_SofiaAI_OnBulletTrace`), and ballistic round dispatch (`G_SofiaBallistics_Fire`). |
+| `code/game/g_weapon.c` | — | Muzzle-flash visibility spike (`G_SofiaStealth_OnPlayerFire`), gunfire acoustic alerts (`G_SofiaStealth_OnGunfire`), bullet near-miss suppression (`G_SofiaAI_OnBulletTrace`), expectation-scaled reaction gating (`G_SofiaAI_IsReacting`), spring-damped aim tracking (`G_SofiaAI_ApplyAimTracking`), and ballistic round dispatch (`G_SofiaBallistics_Fire`). |
 | `code/game/ai_cast_fight.c` | — | Modulates audible movement radius (`G_SofiaStealth_ScaleAudibleRange`) and suppresses weapon fire while pinned. |
-| `code/game/ai_cast_sight.c` | — | Replaces binary sight lock with gradual suspicion accumulation (`G_SofiaStealth_FilterSight`). |
+| `code/game/ai_cast_sight.c` | — | Replaces binary sight lock with gradual suspicion accumulation (`G_SofiaStealth_FilterSight`) and post-combat de-escalation (`AICast_SofiaDeescalate` -> `G_SofiaAI_OnDeescalate`). |
 | `code/game/ai_cast_think.c` | `../sofia/game/g_sofia_ai.h` | Routes AI dodges, backpedals, bounding, and flanks through `Pmove` (`G_SofiaAI_ApplyMoveInput`). |
 | `code/game/ai_cast_survival.c` | — | Staggers Survival wave spawns (`SURVIVAL_MAX_SPAWNS_PER_FRAME = 2`) to eliminate wave-start frame spikes. |
 | `code/game/ai_cast_script.c` | — | Scripted event hooks for stealth/AI state resets and secret resolution. |
@@ -138,4 +138,5 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/renderer/tr_main.c`, `code/rend2/tr_main.c` | `../sofia/renderer/tr_sofia_vbo_math.h` | `SofiaVBO_ShouldCullDetailEntity()` distance-scaled detail culling on `RT_MODEL`. |
 | `code/renderer/tr_light.c`, `code/rend2/tr_light.c` | `../sofia/renderer/tr_sofia_rend2_math.h` | `SofiaRend2_CalcContactAO()` in `R_SetupEntityLightingGrid()`. |
 | `code/rend2/tr_image.c`, `tr_bsp.c`, `tr_init.c`, `tr_fbo.c` | `../sofia/renderer/tr_sofia_texpool.h` | `R_SofiaTexPool_*` map-load decode hooks and single-sampled default backbuffer MSAA fix (`r_ext_multisample`). |
+| `code/sys/sys_main.c` | `<execinfo.h>` (Linux glibc) | Captures up to 64 stack frames via `backtrace()` / `backtrace_symbols()` in `Sys_SigHandler()` and writes them via `CON_LogWrite()` and `stderr` before `Sys_ErrorDialog()` flushes `crashlog.txt`. |
 

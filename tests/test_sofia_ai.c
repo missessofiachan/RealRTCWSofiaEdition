@@ -87,6 +87,60 @@ int main( void ) {
 	assert( SofiaAI_ShouldRunTier( SOFIA_AI_TIER_COARSE, 2, 2 ) == 1 );
 	assert( SofiaAI_ShouldRunTier( SOFIA_AI_TIER_COARSE, 2, 3 ) == 0 );
 
+	// 10. Turing Test Layer: Expectation-scaled reaction delay & flinch floor
+	int rHold = SofiaAI_ReactionDelayMs( 15.0f, 10.0f, 1, 1.0f );
+	int rPeriph = SofiaAI_ReactionDelayMs( 60.0f, 10.0f, 0, 1.0f );
+	int rFlank = SofiaAI_ReactionDelayMs( 140.0f, 10.0f, 0, 1.0f );
+	int rDrop = SofiaAI_ReactionDelayMs( 10.0f, -120.0f, 1, 1.0f );
+	assert( rHold >= 200 && rHold <= 250 );
+	assert( rPeriph >= 300 && rPeriph <= 400 );
+	assert( rFlank >= 450 && rFlank <= 650 );
+	assert( rDrop >= 450 && rDrop <= 650 );
+	assert( SofiaAI_FlinchFloorMs( 1.0f ) >= 150 && SofiaAI_FlinchFloorMs( 1.0f ) <= 200 );
+
+	// 11. Aim-tracking spring lag, reversal overshoot, burst tightening & maxLag clamp
+	float aimPos[3] = { 0.0f, 0.0f, 0.0f };
+	float aimVel[3] = { 0.0f, 0.0f, 0.0f };
+	float target[3] = { 40.0f, 0.0f, 0.0f };
+	for ( int step = 0; step < 5; step++ ) {
+		SofiaAI_StepAimTrack( aimPos, aimVel, target, 0.05f, 28.0f, 7.5f, 64.0f );
+	}
+	assert( aimPos[0] > 0.0f && aimPos[0] < 40.0f ); // lags behind step strafe
+	float farTarget[3] = { 500.0f, 0.0f, 0.0f };
+	SofiaAI_StepAimTrack( aimPos, aimVel, farTarget, 0.05f, 28.0f, 7.5f, 64.0f );
+	assert( fabsf( farTarget[0] - aimPos[0] ) <= 64.01f ); // maxLag clamped
+	float tight = SofiaAI_BurstTighten( 0.0f, 1.0f, 1 );
+	assert( tight > 0.5f && tight <= 1.0f );
+	assert( SofiaAI_BurstTighten( tight, 1.0f, 0 ) < tight );
+
+	// 12. LKP extrapolation & deterministic personality seed
+	float lkpIn[3] = { 100.0f, 200.0f, 0.0f };
+	float lkpVel[3] = { 300.0f, 0.0f, 100.0f };
+	float lkpOut[3];
+	SofiaAI_ExtrapolateLKP( lkpIn, lkpVel, 2.0f, 320.0f, lkpOut );
+	float lkpDx = lkpOut[0] - lkpIn[0];
+	float lkpDy = lkpOut[1] - lkpIn[1];
+	float lkpDz = lkpOut[2] - lkpIn[2];
+	assert( sqrtf( lkpDx * lkpDx + lkpDy * lkpDy + lkpDz * lkpDz ) <= 320.01f );
+
+	sofiaPersona_t p1, p2;
+	SofiaAI_ComputePersona( 7, 128, -256, 32, &p1 );
+	SofiaAI_ComputePersona( 7, 128, -256, 32, &p2 );
+	assert( p1.archetype == p2.archetype && p1.coverHoldMult == p2.coverHoldMult );
+	assert( p1.coverHoldMult >= 0.80f && p1.coverHoldMult <= 1.25f );
+	assert( p1.flankMult >= 0.80f && p1.flankMult <= 1.25f );
+	assert( p1.reactionMult >= 0.80f && p1.reactionMult <= 1.25f );
+
+	// 13. Anti-repeat peek memory & doorway pie-ing yaw sweep
+	float hot[3] = { 10.0f, 20.0f, 0.0f };
+	float nearHot[3] = { 30.0f, 20.0f, 0.0f };
+	float farHot[3] = { 200.0f, 20.0f, 0.0f };
+	assert( SofiaAI_IsHotSpotActive( nearHot, hot, 1000, 3000, 6000, 56.0f ) == 1 );
+	assert( SofiaAI_IsHotSpotActive( farHot, hot, 1000, 3000, 6000, 56.0f ) == 0 );
+	assert( SofiaAI_IsHotSpotActive( nearHot, hot, 1000, 8000, 6000, 56.0f ) == 0 );
+	assert( fabsf( SofiaAI_DoorPieYawOffset( 0.25f, 40.0f ) - 40.0f ) < 0.01f );
+	assert( fabsf( SofiaAI_DoorPieYawOffset( 0.75f, 40.0f ) + 40.0f ) < 0.01f );
+
 	printf( "ALL CAI TESTS PASSED\n" );
 	return 0;
 }

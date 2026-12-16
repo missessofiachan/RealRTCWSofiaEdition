@@ -282,6 +282,9 @@ void S_SofiaAcousticsWorker_Resume( void ) {
 	}
 	count = CM_GetBrushCount();
 	pthread_mutex_lock( &g_workerMutex );
+	free( g_brushCheck );
+	g_brushCheck = NULL;
+	g_brushCheckCount = 0;
 	if ( count > 0 ) {
 		g_brushCheck = (int *)calloc( (size_t)count, sizeof( int ) );
 		g_brushCheckCount = g_brushCheck ? count : 0;

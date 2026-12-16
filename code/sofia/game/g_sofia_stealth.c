@@ -505,6 +505,7 @@ qboolean G_SofiaStealth_FilterSight( gentity_t *srcent, gentity_t *destent, qboo
 
 	G_SofiaStealthEnsureCvar();
 	SofiaStealth_SyncTimers();
+	G_SofiaAI_OnSightUpdate( srcent, destent, rawVisible );
 	if ( !g_sofiaStealth.integer ) {
 		return rawVisible;
 	}
@@ -729,4 +730,24 @@ void G_SofiaStealth_SetPlayerLight( float light01 ) {
 		light01 = 1.0f;
 	}
 	g_sofiaPlayerLight = light01;
+}
+
+qboolean G_SofiaStealth_IsPlayerInShadowOrSilent( const gentity_t *pl ) {
+	float vis, spd2d;
+	int crouched;
+
+	if ( !pl || !pl->inuse || !pl->client ) {
+		return qfalse;
+	}
+	vis = G_SofiaStealth_GetPlayerVisibility( (gentity_t *)pl );
+	if ( vis < 0.35f ) {
+		return qtrue;
+	}
+	crouched = ( pl->client->ps.pm_flags & PMF_DUCKED ) ? 1 : 0;
+	spd2d = sqrtf( pl->client->ps.velocity[0] * pl->client->ps.velocity[0] +
+				   pl->client->ps.velocity[1] * pl->client->ps.velocity[1] );
+	if ( crouched && spd2d < 120.0f && ( level.time - g_lastMuzzleFlashTime ) > 2000 ) {
+		return qtrue;
+	}
+	return qfalse;
 }

@@ -13,5 +13,9 @@ void G_SofiaAI_SetAcousticCue( int entNum, const vec3_t apparentPos, const vec3_
 void G_SofiaAI_ClearAcousticCue( int entNum );
 void G_SofiaAI_Tick( void );
 void G_SofiaAI_ApplyMoveInput( int entityNum, vec3_t dir, float *speed );
+qboolean G_SofiaAI_IsReacting( int entNum );
+void G_SofiaAI_ApplyAimTracking( gentity_t *ent, vec3_t muzzle, vec3_t end );
+void G_SofiaAI_OnSightUpdate( gentity_t *srcent, gentity_t *destent, qboolean rawVisible );
+void G_SofiaAI_OnDeescalate( int entNum );
 
 #endif
