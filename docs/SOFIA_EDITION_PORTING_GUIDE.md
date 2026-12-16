@@ -222,6 +222,8 @@ When porting to left-handed coordinate systems (Unity) or engines with right-pos
 
 **CVar:** `cg_sofiaSmoothAnim` (`1`)
 
+Includes frame-rate-independent delta clamping (`SofiaAnim_ClampFrameDeltaSec`, `SofiaAnim_SafeBacklerp`), velocity/stance-scaled easing (`CG_SofiaCalcWeaponBacklerp`), eased ADS/reload/swap hand transitions (`CG_SofiaWeapTransitionTime`, `CG_SofiaShouldSmoothWeapSwitch`), and critically-damped muzzle blast punch (`CG_SofiaTriggerBlastPunch`, `CG_SofiaApplyBlastPunch`) in `cg_sofia_anim.{h,c}` / `cg_sofia_anim_math.h`.
+
 ### Purely Client-Side Determinism
 
 Legacy MD3 and MDS character models author keyframes at low sample rates (often `10`–`20` FPS). Standard linear interpolation (`backlerp`) produces sharp velocity discontinuities ("kinks") whenever `lerpFrame` crosses a frame boundary. Sofia smooths `backlerp` strictly inside `cgame`, preserving exact server-side hitboxes, animation lengths, and weapon fire rates.
@@ -269,7 +271,7 @@ Both non-linear curves satisfy $f(0) = 0$, $f(1) = 1$, and $f'(0) = f'(1) = 0$, 
 
 ## 5. Subtick Aim & Off-Thread Discord RPC
 
-**Modules:** `cl_sofia_subtick.{h,c}`, `cl_sofia_discord.{h,c}`
+**Modules:** `cl_sofia_subtick.{h,c}`, `cl_sofia_subtick_math.h`, `cl_sofia_discord.{h,c}`, `cl_sofia_discord_math.h`
 
 **CVars:** `cl_subtickAim` (`0`), `cl_sofiaDiscordRPC` (`1`)
 
