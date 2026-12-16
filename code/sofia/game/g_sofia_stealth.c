@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "../qcommon/qfiles.h"
 #include "../botlib/botlib.h"
 #include "../botlib/be_aas.h"
 #include "../botlib/be_ea.h"
