@@ -1944,6 +1944,7 @@ Q3OBJ = \
   $(B)/client/cl_avi.o \
   \
   $(B)/client/cm_load.o \
+  $(B)/client/sys_sofia_asyncio.o \
   $(B)/client/cm_patch.o \
   $(B)/client/cm_polylib.o \
   $(B)/client/cm_test.o \
@@ -2584,6 +2585,7 @@ Q3DOBJ = \
   $(B)/ded/sv_world.o \
   \
   $(B)/ded/cm_load.o \
+  $(B)/ded/sys_sofia_asyncio.o \
   $(B)/ded/cm_patch.o \
   $(B)/ded/cm_polylib.o \
   $(B)/ded/cm_test.o \
@@ -2942,6 +2944,12 @@ $(B)/client/%.o: $(CDIR)/%.c
 
 $(B)/client/%.o: $(MOUNT_DIR)/sofia/client/%.c
 	$(DO_CC) -I$(CDIR)
+
+$(B)/client/%.o: $(MOUNT_DIR)/sofia/qcommon/%.c
+	$(DO_CC)
+
+$(B)/ded/%.o: $(MOUNT_DIR)/sofia/qcommon/%.c
+	$(DO_DED_CC)
 
 $(B)/$(BASEGAME)/game/%.o: $(MOUNT_DIR)/sofia/game/%.c
 	$(DO_GAME_CC)
