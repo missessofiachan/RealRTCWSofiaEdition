@@ -5773,8 +5773,6 @@ void CG_FireWeapon( centity_t *cent, int event ) {
 			CG_SofiaTriggerBlastPunch( blast, cg.time );
 		}
 	}
-		return;
-	}
 	if ( ent->weapon >= WP_NUM_WEAPONS ) {
 		CG_Error( "CG_FireWeapon: ent->weapon >= WP_NUM_WEAPONS" );
 		return;
