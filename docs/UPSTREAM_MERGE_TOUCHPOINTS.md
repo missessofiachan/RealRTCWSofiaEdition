@@ -126,3 +126,16 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/cgame/cg_players.c` | `../sofia/cgame/cg_sofia_anim.h` | Applies smoothstep/smootherstep `backlerp` easing and `75ms` non-firing pose blend floor. |
 | `code/cgame/cg_weapons.c` | `../sofia/cgame/cg_sofia_anim.h` | Applies `CG_SofiaCalcWeaponBacklerp()`, `CG_SofiaShouldSmoothWeapSwitch()`, `CG_SofiaWeapTransitionTime()`, `CG_SofiaTriggerBlastPunch()`, and `CG_SofiaApplyBlastPunch()` to first-person viewmodel animations. |
 
+---
+
+## 8. Additional Worker, Renderer & Collision Touchpoints
+
+| File | Includes | Hooks & Changes |
+| :--- | :--- | :--- |
+| `code/qcommon/cm_public.h`, `cm_load.c`, `cm_trace.c` | — | `CM_RayTraceReadOnly()` (caller-owned `checkcount`) and `CM_RegisterMapLifecycleHooks()` (`Pause`/`Resume` around `CM_ClearMap`/`CM_LoadMap`). |
+| `code/qcommon/files.c`, `common.c` | `../sofia/qcommon/sys_sofia_asyncio.h` | `Sys_SofiaAsyncIO_Flush()` before `pk3cache.dat` reads and on `Com_Error()`; `Sys_SofiaAsyncIO_FlushAndShutdown()` in `Com_Shutdown()`. |
+| `code/game/ai_cast_events.c` | `../sofia/game/g_sofia_overlay.h` | `G_SofiaOverlay_OnCampaignKill()` in `AICast_Die()` for SP campaign kill tracking. |
+| `code/renderer/tr_main.c`, `code/rend2/tr_main.c` | `../sofia/renderer/tr_sofia_vbo_math.h` | `SofiaVBO_ShouldCullDetailEntity()` distance-scaled detail culling on `RT_MODEL`. |
+| `code/renderer/tr_light.c`, `code/rend2/tr_light.c` | `../sofia/renderer/tr_sofia_rend2_math.h` | `SofiaRend2_CalcContactAO()` in `R_SetupEntityLightingGrid()`. |
+| `code/rend2/tr_image.c`, `tr_bsp.c`, `tr_init.c`, `tr_fbo.c` | `../sofia/renderer/tr_sofia_texpool.h` | `R_SofiaTexPool_*` map-load decode hooks and single-sampled default backbuffer MSAA fix (`r_ext_multisample`). |
+

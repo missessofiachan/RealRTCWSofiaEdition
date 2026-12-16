@@ -41,9 +41,14 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 | | `snd_sofia_occlusion_math.h`, `snd_sofia_occlusion.{h,c}` | 5-ray material-aware OpenAL EFX low-pass occlusion & HRTF |
 | | `snd_sofia_reverb_math.h`, `snd_sofia_reverb.{h,c}` | 14-ray geometry-driven continuous OpenAL EFX reverb |
 | | `snd_sofia_acoustics_math.h`, `snd_sofia_acoustics.{h,c}` | Air absorption, doorway diffraction, micro-variation, source radius, limiter, & blast ducking |
+| | `snd_sofia_worker_math.h`, `snd_sofia_worker.{h,c}` | Background acoustics worker thread, read-only raycast jobs, & door AABB intersection |
+| | `cl_sofia_subtick_math.h` | Pure-C subtick edge detection & rate-limited flush helpers |
+| | `cl_sofia_discord_math.h` | UTF-8-safe Discord RPC card formatting, mod/difficulty badges, & JSON builders |
+| `code/sofia/qcommon/` | `sys_sofia_asyncio.{h,c}` | Single-writer 32-slot async disk I/O worker thread & shutdown flush |
 | **Renderer** (`code/sofia/renderer/`) | `tr_sofia_vbo_math.h`, `tr_sofia_vbo.{h,c}` | `O(1)` hash-indexed static BSP `SF_FACE` VBO caching (`r_vbo`) & merged lightmap atlases (`r_mergeLightmaps`) |
 | | `tr_sofia_fbo_math.h`, `tr_sofia_fbo.{h,c}` | Offscreen 16-bit HDR/MSAA FBO pipeline (`r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`) |
 | | `tr_sofia_sync.{h,c}` | Vendor-agnostic `GL_ARB_sync` fence ring buffer & GPU queue cap (shared by `opengl1` & `opengl2`) |
+| | `tr_sofia_texpool_math.h`, `tr_sofia_texpool.{h,c}` | Parallel map-load `TGA`/`JPG` texture decoding worker pool for `rend2` |
 | | `tr_sofia_rend2_math.h`, `tr_sofia_dlight_shadow_math.h` | Pure-C CSM texel snapping, bloom mip sizing, Fresnel, & dlight shadow slot/attenuation math |
 | **Common** (`code/sofia/qcommon/`) | `fs_sofia_pk3cache_math.h` | `pk3cache.dat` v2 header validation & FNV-1a payload integrity |
 | **Game** (`code/sofia/game/`) | `g_sofia_ai_math.h`, `g_sofia_ai.{h,c}` | Tactical AI (4-tier staggering, suppression/pinning, bounding, squad slots, acoustic cues, LKP search) |
@@ -100,3 +105,8 @@ Standalone C unit test suites for all `*_sofia_*_math.h` headers (compile direct
 | `tests/test_sofia_rend2.c` | `tr_sofia_rend2_math.h` | CSM texel snapping, auto-exposure clamping, bloom mip dims, soft particles, Fresnel, fog inscatter |
 | `tests/test_sofia_reverb.c` | `snd_sofia_reverb_math.h` | Surface absorption, 14-ray dome reduction, stationary/teleport probe gating, EAXREVERB bounds |
 | `tests/test_sofia_stealth.c` | `g_sofia_stealth_math.h` | Visibility scaling, lightgrid + sun-ray shadow math, suspicion accumulation/decay, gunfire occlusion |
+| `tests/test_sofia_subtick.c` | `cl_sofia_subtick_math.h` | Subtick attack edge detection, rate-limiting, & clock-jump handling |
+| `tests/test_sofia_discord.c` | `cl_sofia_discord_math.h` | RPC state parsing, mod/difficulty formatting, UTF-8-safe JSON truncation, & card builders |
+| `tests/test_sofia_worker.c` | `snd_sofia_worker_math.h` | Ray-vs-AABB door intersection, map-generation currency, & worker lifecycle |
+| `tests/test_sofia_texpool.c` | `tr_sofia_texpool_math.h` | Worker count sizing, name hashing, 64 MB cap, & pure-memory TGA decoding |
+| `tests/test_sofia_asyncio.c` | `sys_sofia_asyncio.c` | Atomic write, FIFO append, TGA screenshot encode, & `FlushAndShutdown` |
