@@ -1588,6 +1588,7 @@ G_ShutdownGame
 =================
 */
 void G_ShutdownGame( int restart ) {
+	G_SofiaAI_Shutdown();
 
 	if ( level.logFile ) {
 		G_LogPrintf( "ShutdownGame:\n" );

@@ -186,7 +186,7 @@ if ! in_container; then
   TOOLCHAIN=$([[ "${USE_CLANG}" -eq 1 ]] && echo "Clang + ThinLTO + mold" || echo "GCC + LTO + mold")
 
   TOOLS_SUMMARY=()
-  [[ "${RUN_TESTS}" -eq 1 ]]      && TOOLS_SUMMARY+=("tests$([[ "${RUN_SANITIZERS}" -eq 1 ]] && echo "+asan/ubsan")")
+  [[ "${RUN_TESTS}" -eq 1 ]]      && TOOLS_SUMMARY+=("tests$([[ "${RUN_SANITIZERS}" -eq 1 ]] && echo "+asan/ubsan" || true)")
   [[ "${GEN_COMPILE_DB}" -eq 1 ]] && TOOLS_SUMMARY+=("bear")
   [[ "${RUN_TIDY}" -eq 1 ]]       && TOOLS_SUMMARY+=("clang-tidy")
   [[ "${CHECK_FORMAT}" -eq 1 ]]   && TOOLS_SUMMARY+=("clang-format")

@@ -17,5 +17,6 @@ qboolean G_SofiaAI_IsReacting( int entNum );
 void G_SofiaAI_ApplyAimTracking( gentity_t *ent, vec3_t muzzle, vec3_t end );
 void G_SofiaAI_OnSightUpdate( gentity_t *srcent, gentity_t *destent, qboolean rawVisible );
 void G_SofiaAI_OnDeescalate( int entNum );
+void G_SofiaAI_Shutdown( void );
 
 #endif

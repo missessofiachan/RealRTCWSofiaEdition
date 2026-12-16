@@ -30,7 +30,13 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 | `cl_sofiaDiscordRPC` | `1` | `0` / `1` | Off-thread Discord Rich Presence (level name, Survival wave, HP%, weapon, secrets, gold). |
 | `g_sofiaStealth` | `1` | `0` / `1` | Tier 1 StealthCat AI (gradual suspicion, light/crouch visibility, surface/wall noise scaling, LKP decay). |
 | `cg_sofiaStealthHud` | `0` | `0` / `1` | Directional detection arc ticks around crosshair when AI suspicion rises. |
-| `g_sofiaAI` | `1` | `0` / `1` | Tier 1 CAI (suppression/pinning, 2s radio alert delay, friendly-fire hold). |
+| `g_sofiaAI` | `1` | `0` / `1` | Tier 1 CAI (suppression/pinning, 2s radio alert delay, friendly-fire hold, Turing Test humanization, utility scorer). |
+| `g_sofiaAiCallouts` | `1` | `0` / `1` | Audible contextual squad voice barks on tactic transitions with per-NPC and squad-wide cooldowns. |
+| `g_sofiaDynamicScripting` | `1` | `0` / `1` | Online playbook weight adaptation (`[0.5, 2.0]`) feeding into the Utility Scorer. |
+| `g_sofiaDirector` | `-1` | `-1` = auto (Survival on, Campaign off), `0` = off, `1` = on | 1D AI Director (`BUILD_UP` / `PEAK` / `RELAX`) pacing scalar. |
+| `g_sofiaMorale` | `1` | `0` / `1` | OCC-inspired affective appraisal & squad morale (`STEADY` / `SHAKEN` / `BROKEN`) feeding into utility & callouts. |
+| `g_sofiaRoomPlanner` | `1` | `0` / `1` | Room-level symbolic portal/doorway squad planner (`PLAN_PIN_AND_FLANK`, `PLAN_FALLBACK_REGROUP`). |
+| `g_sofiaAiTelemetry` | `0` | `0` / `1` | Opt-in JSONL combat analytics ring buffer written to `sofia_ai_telemetry.jsonl`. |
 | `g_sofiaSurvivalHunt` | `1` | `0` / `1` | Survival hide-and-seek: guards fan out to sweep LKP & map instead of omnisciently knowing where you are. |
 
 ```text
@@ -53,6 +59,9 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `com_affinityMask` | `0` | `0` = OS default, `auto` = auto-pin to P-cores, bitmask = manual CPU mask | Pins the main engine thread to P-cores (`auto`) or specific CPU cores on Linux (`sched_setaffinity`). |
 
 > **Tip:** Pairing `com_affinityMask` (pinning to P-cores / a single CCD) with `com_sofiaFramePacing 1` prevents the Linux scheduler from migrating the `1.5ms` `CLOCK_MONOTONIC` spin-wait tail onto E-cores mid-frame.
+
+| CVar | Default | Values | Description |
+| :--- | :---: | :--- | :--- |
 | `r_mergeLightmaps` | `1` | `0` = vanilla 128x128 lightmaps, `1` = merged 2048x2048 atlases | Packs BSP lightmaps into large atlases to cut texture-bind state changes (`vid_restart` to toggle). |
 | `r_vbo` | `1` | `0` = vanilla client-side arrays, `1` = static BSP world VBO caching | Caches static BSP world faces in GPU VBOs (`GL_STATIC_DRAW`) (`vid_restart` to toggle). |
 | `r_sofiaFbo` | `1` | `0` = disabled, `1` = enabled | Offscreen FBO scene rendering with MSAA/HDR support. |

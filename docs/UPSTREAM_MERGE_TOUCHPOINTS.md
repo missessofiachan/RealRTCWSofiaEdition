@@ -99,7 +99,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | File | Includes | Hooks & Changes |
 | :--- | :--- | :--- |
 | `code/game/g_local.h` | `../sofia/game/g_sofia_overlay.h`, `g_sofia_stealth.h`, `g_sofia_ai.h`, `g_sofia_ballistics.h` | Shared server-side Sofia declarations. |
-| `code/game/g_main.c` | — | Initializes and ticks `G_SofiaStealth_Tick()`, `G_SofiaAI_Tick()`, and `G_SofiaBallistics_Tick()`. |
+| `code/game/g_main.c` | — | Initializes, ticks, and shuts down `G_SofiaStealth_Tick()`, `G_SofiaAI_Tick()`, `G_SofiaAI_Shutdown()`, and `G_SofiaBallistics_Tick()`. |
 | `code/game/g_cmds.c` | — | Receives `sofia_light` client commands (`G_SofiaStealth_SetPlayerLight`). |
 | `code/game/g_combat.c` | — | Snap-turn retaliation and combat awareness hooks (`G_SofiaAI_OnDamaged`). |
 | `code/game/g_weapon.c` | — | Muzzle-flash visibility spike (`G_SofiaStealth_OnPlayerFire`), gunfire acoustic alerts (`G_SofiaStealth_OnGunfire`), bullet near-miss suppression (`G_SofiaAI_OnBulletTrace`), expectation-scaled reaction gating (`G_SofiaAI_IsReacting`), spring-damped aim tracking (`G_SofiaAI_ApplyAimTracking`), and ballistic round dispatch (`G_SofiaBallistics_Fire`). |
