@@ -2942,10 +2942,10 @@ $(B)/client/%.o: $(MOUNT_DIR)/sofia/client/%.c
 	$(DO_CC) -I$(CDIR)
 
 $(B)/$(BASEGAME)/game/%.o: $(MOUNT_DIR)/sofia/game/%.c
-	$(DO_GAME_CC) -I$(GDIR)
+	$(DO_GAME_CC)
 
 $(B)/$(BASEGAME)/cgame/%.o: $(MOUNT_DIR)/sofia/cgame/%.c
-	$(DO_CGAME_CC) -I$(CGDIR)
+	$(DO_CGAME_CC)
 
 $(B)/renderer/%.o: $(MOUNT_DIR)/sofia/renderer/%.c
 	$(DO_REF_CC) -I$(RDIR)
