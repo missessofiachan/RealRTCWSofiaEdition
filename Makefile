@@ -2944,12 +2944,12 @@ $(B)/client/%.o: $(MOUNT_DIR)/sofia/client/%.c
 $(B)/$(BASEGAME)/game/%.o: $(MOUNT_DIR)/sofia/game/%.c
 	$(DO_GAME_CC)
 
-$(B)/$(BASEGAME)/game/g_sofia_%.o: CFLAGS += -I$(GDIR)
+$(B)/$(BASEGAME)/game/g_sofia_%.o: override CFLAGS += -I$(GDIR)
 
 $(B)/$(BASEGAME)/cgame/%.o: $(MOUNT_DIR)/sofia/cgame/%.c
 	$(DO_CGAME_CC)
 
-$(B)/$(BASEGAME)/cgame/cg_sofia_%.o: CFLAGS += -I$(CGDIR)
+$(B)/$(BASEGAME)/cgame/cg_sofia_%.o: override CFLAGS += -I$(CGDIR)
 
 $(B)/renderer/%.o: $(MOUNT_DIR)/sofia/renderer/%.c
 	$(DO_REF_CC) -I$(RDIR)
