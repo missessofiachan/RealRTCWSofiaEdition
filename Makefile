@@ -2092,6 +2092,7 @@ Q3R2OBJ = \
   $(B)/rend2/tr_vbo.o \
   $(B)/rend2/tr_world.o \
   $(B)/renderer/tr_sofia_sync.o \
+  $(B)/renderer/tr_sofia_texpool.o \
   \
   $(B)/renderer/sdl_gamma.o \
   $(B)/renderer/sdl_glimp.o
