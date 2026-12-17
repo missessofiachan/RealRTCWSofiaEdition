@@ -128,6 +128,11 @@ vmCvar_t cg_sofiaSecretOverlay;
 vmCvar_t cg_sofiaNavOverlay;
 vmCvar_t cg_sofiaStealthHud;
 vmCvar_t cg_sofiaSmoothAnim;
+vmCvar_t pm_sofiaSlide;
+vmCvar_t pm_sofiaParkour;
+vmCvar_t pm_sofiaSprintFlow;
+vmCvar_t pm_sofiaVault;
+vmCvar_t pm_sofiaLandRoll;
 vmCvar_t cg_drawCrosshairBinoc;
 vmCvar_t cg_drawCrosshairNames;
 vmCvar_t cg_drawCrosshairPickups;
@@ -394,6 +399,11 @@ cvarTable_t cvarTable[] = {
 	{&cg_sofiaNavOverlay, "cg_sofiaNavOverlay", "0", CVAR_ARCHIVE},
 	{&cg_sofiaStealthHud, "cg_sofiaStealthHud", "0", CVAR_ARCHIVE},
 	{&cg_sofiaSmoothAnim, "cg_sofiaSmoothAnim", "1", CVAR_ARCHIVE},
+	{&pm_sofiaSlide, "pm_sofiaSlide", "1", CVAR_ARCHIVE},
+	{&pm_sofiaParkour, "pm_sofiaParkour", "1", CVAR_ARCHIVE},
+	{&pm_sofiaSprintFlow, "pm_sofiaSprintFlow", "1", CVAR_ARCHIVE},
+	{&pm_sofiaVault, "pm_sofiaVault", "1", CVAR_ARCHIVE},
+	{&pm_sofiaLandRoll, "pm_sofiaLandRoll", "1", CVAR_ARCHIVE},
 	{&cg_drawCrosshairBinoc, "cg_drawCrosshairBinoc", "0", CVAR_ARCHIVE},
 	{&cg_drawCrosshairNames, "cg_drawCrosshairNames", "1", CVAR_ARCHIVE},
 	{&cg_drawCrosshairPickups, "cg_drawCrosshairPickups", "1", CVAR_ARCHIVE},

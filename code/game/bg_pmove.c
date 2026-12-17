@@ -34,6 +34,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "../qcommon/q_shared.h"
 #include "bg_public.h"
 #include "bg_local.h"
+#include "../sofia/bg_sofia_slide_math.h"
+#include "../sofia/bg_sofia_parkour_math.h"
 
 // Rafael gameskill
 int bg_pmove_gameskill_integer;
@@ -50,6 +52,151 @@ extern vmCvar_t g_gametype;
 extern vmCvar_t g_jumptime;
 extern vmCvar_t g_realism;
 #endif
+
+extern vmCvar_t pm_sofiaSlide;
+extern vmCvar_t pm_sofiaParkour;
+extern vmCvar_t pm_sofiaSprintFlow;
+extern vmCvar_t pm_sofiaVault;
+extern vmCvar_t pm_sofiaLandRoll;
+static int PM_FootstepForSurface( void );
+static sofiaSlideState_t s_sofiaSlideState[MAX_CLIENTS];
+static sofiaParkourState_t s_sofiaParkourState[MAX_CLIENTS];
+
+static int PM_SofiaParkour_WeaponWeight( int weapon ) {
+	switch ( weapon ) {
+		case WP_KNIFE:
+		case WP_LUGER:
+		case WP_COLT:
+		case WP_SILENCER:
+		case WP_GRENADE_LAUNCHER:
+		case WP_GRENADE_PINEAPPLE:
+		case WP_SMOKE_BOMB:
+		case WP_DYNAMITE:
+		case WP_DYNAMITE_ENG:
+			return SOFIA_WEIGHT_LIGHT;
+		case WP_VENOM:
+		case WP_PANZERFAUST:
+		case WP_FLAMETHROWER:
+			return SOFIA_WEIGHT_HEAVY;
+		default:
+			return SOFIA_WEIGHT_MEDIUM;
+	}
+}
+
+static sofiaParkourState_t *PM_SofiaParkour_GetState( int clientNum, int nowMs ) {
+	sofiaParkourState_t *pk;
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return NULL;
+	}
+	pk = &s_sofiaParkourState[clientNum];
+	if ( nowMs < pk->lastCmdTime ) {
+		if ( pk->lastCmdTime - nowMs > 2000 ) {
+			memset( pk, 0, sizeof( *pk ) );
+		} else if ( nowMs < pk->modeStartTime ) {
+			pk->mode = SOFIA_TRAV_NONE;
+		}
+	}
+	pk->lastCmdTime = nowMs;
+	return pk;
+}
+
+int BG_SofiaParkour_GetMode( int clientNum ) {
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return SOFIA_TRAV_NONE;
+	}
+	if ( s_sofiaSlideState[clientNum].active ) {
+		return SOFIA_TRAV_SLIDE;
+	}
+	return s_sofiaParkourState[clientNum].mode;
+}
+
+qboolean BG_SofiaParkour_WasLandRollCushioned( int clientNum ) {
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return qfalse;
+	}
+	return s_sofiaParkourState[clientNum].cushionedLand ? qtrue : qfalse;
+}
+
+void BG_SofiaParkour_GetVisualState( int clientNum, int nowMs, float *outFlow01, float *outTurnSign, int *outMode, float *outModeProgress01 ) {
+	const sofiaParkourState_t *pk;
+	int mode;
+	float prog = 0.0f;
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		if ( outFlow01 ) *outFlow01 = 0.0f;
+		if ( outTurnSign ) *outTurnSign = 0.0f;
+		if ( outMode ) *outMode = SOFIA_TRAV_NONE;
+		if ( outModeProgress01 ) *outModeProgress01 = 0.0f;
+		return;
+	}
+	pk = &s_sofiaParkourState[clientNum];
+	mode = BG_SofiaParkour_GetMode( clientNum );
+	if ( mode == SOFIA_TRAV_VAULT || mode == SOFIA_TRAV_MANTLE || mode == SOFIA_TRAV_LAND_ROLL ) {
+		int dur = pk->modeDurationMs > 0 ? pk->modeDurationMs : 300;
+		prog = SofiaParkour_ClampF( (float)( nowMs - pk->modeStartTime ) / (float)dur, 0.0f, 1.0f );
+	}
+	if ( outFlow01 ) *outFlow01 = pk->flow01;
+	if ( outTurnSign ) *outTurnSign = pk->turnSign;
+	if ( outMode ) *outMode = mode;
+	if ( outModeProgress01 ) *outModeProgress01 = prog;
+}
+
+static sofiaSlideState_t *PM_SofiaSlide_GetState( int clientNum, int nowMs ) {
+	sofiaSlideState_t *st;
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return NULL;
+	}
+	st = &s_sofiaSlideState[clientNum];
+	if ( nowMs < st->lastCmdTime ) {
+		if ( st->lastCmdTime - nowMs > 2000 ) {
+			memset( st, 0, sizeof( *st ) );
+		} else {
+			if ( nowMs < st->startTime ) {
+				st->active = 0;
+				st->scrapeEmitted = 0;
+			}
+			if ( nowMs < st->endTime ) {
+				st->endTime = 0;
+			}
+		}
+	}
+	st->lastCmdTime = nowMs;
+	return st;
+}
+
+qboolean BG_SofiaSlide_IsActive( int clientNum ) {
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return qfalse;
+	}
+	return s_sofiaSlideState[clientNum].active ? qtrue : qfalse;
+}
+
+qboolean BG_SofiaSlide_GetVisualState( int clientNum, int nowMs, float *outProgress01, float *outStrafe ) {
+	const sofiaSlideState_t *st;
+	sofiaSlideConfig_t cfg;
+	float elapsed;
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return qfalse;
+	}
+	st = &s_sofiaSlideState[clientNum];
+	if ( !st->active ) {
+		if ( outProgress01 ) {
+			*outProgress01 = 0.0f;
+		}
+		if ( outStrafe ) {
+			*outStrafe = st->strafeInput;
+		}
+		return qfalse;
+	}
+	cfg = SofiaSlide_DefaultConfig();
+	elapsed = (float)( nowMs - st->startTime ) * 0.001f;
+	if ( outProgress01 ) {
+		*outProgress01 = SofiaSlide_ClampF( elapsed / cfg.maxDurationSec, 0.0f, 1.0f );
+	}
+	if ( outStrafe ) {
+		*outStrafe = st->strafeInput;
+	}
+	return qtrue;
+}
 
 // jpw
 
@@ -524,7 +671,13 @@ static float PM_CmdScale( usercmd_t *cmd ) {
 		}
 
 	if ( pm->cmd.buttons & BUTTON_SPRINT && pm->ps->sprintTime > 50 ) {
-		scale *= pm->ps->sprintSpeedScale;
+		if ( pm_sofiaParkour.integer && pm_sofiaSprintFlow.integer && !pm->ps->aiChar ) {
+			sofiaParkourState_t *pk = PM_SofiaParkour_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+			float flow = pk ? pk->flow01 : 1.0f;
+			scale *= SofiaParkour_SprintSpeedMult( flow, pm->ps->runSpeedScale, pm->ps->sprintSpeedScale );
+		} else {
+			scale *= pm->ps->sprintSpeedScale;
+		}
 	} else {
 		scale *= pm->ps->runSpeedScale;
 	}
@@ -649,6 +802,172 @@ static void PM_SetMovementDir( void ) {
 #endif
 }
 
+
+static qboolean PM_SofiaParkour_TryVault( void ) {
+	sofiaParkourConfig_t cfg = SofiaParkour_DefaultConfig();
+	sofiaParkourState_t *pk;
+	vec3_t fwd, start, end, topStart, topEnd;
+	vec3_t cMins, cMaxs;
+	trace_t fwdTrace, topTrace, clrTrace;
+	int weight, mode;
+	float fwdDist, ledgeHeight, horizSpeed, durSec, wSpeed;
+
+	if ( !pm_sofiaParkour.integer || !pm_sofiaVault.integer || pm->ps->aiChar ) {
+		return qfalse;
+	}
+	if ( pm->waterlevel > 1 || ( pm->ps->pm_flags & PMF_LADDER ) || ( pm->ps->pm_flags & PMF_SITTING ) ) {
+		return qfalse;
+	}
+	if ( BG_SofiaSlide_IsActive( pm->ps->clientNum ) ) {
+		return qfalse;
+	}
+	if ( pm->cmd.forwardmove <= 0 ) {
+		return qfalse;
+	}
+
+	pk = PM_SofiaParkour_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+	if ( !pk || pk->mode == SOFIA_TRAV_VAULT || pk->mode == SOFIA_TRAV_MANTLE ) {
+		return qfalse;
+	}
+	if ( !SofiaParkour_IsVaultCooldownReady( pm->cmd.serverTime, pk->lastVaultEndTime, pk->vaultedThisAirArc, &cfg ) ) {
+		return qfalse;
+	}
+
+	weight = PM_SofiaParkour_WeaponWeight( pm->ps->weapon );
+	if ( weight == SOFIA_WEIGHT_HEAVY ) {
+		return qfalse;
+	}
+
+	VectorCopy( pml.forward, fwd );
+	fwd[2] = 0.0f;
+	if ( VectorNormalize( fwd ) < 0.1f ) {
+		return qfalse;
+	}
+
+	/* 1. Forward waist trace */
+	VectorCopy( pm->ps->origin, start );
+	start[2] += 18.0f;
+	VectorMA( start, cfg.probeDist, fwd, end );
+	pm->trace( &fwdTrace, start, pm->mins, pm->maxs, end, pm->ps->clientNum, pm->tracemask );
+	if ( fwdTrace.fraction >= 1.0f || fwdTrace.allsolid || ( fwdTrace.contents & CONTENTS_PLAYERCLIP ) ) {
+		return qfalse;
+	}
+	fwdDist = fwdTrace.fraction * cfg.probeDist;
+
+	/* 2. Downward ledge-top trace */
+	VectorMA( pm->ps->origin, fwdDist + 14.0f, fwd, topStart );
+	topStart[2] = pm->ps->origin[2] + cfg.maxMantleHeight + 4.0f;
+	VectorCopy( topStart, topEnd );
+	topEnd[2] = pm->ps->origin[2] + cfg.minVaultHeight - 2.0f;
+	pm->trace( &topTrace, topStart, NULL, NULL, topEnd, pm->ps->clientNum, pm->tracemask );
+	if ( topTrace.fraction >= 1.0f || topTrace.allsolid || topTrace.startsolid ) {
+		return qfalse;
+	}
+	if ( ( topTrace.surfaceFlags & ( SURF_SKY | SURF_NODRAW ) ) || ( topTrace.contents & CONTENTS_PLAYERCLIP ) ) {
+		return qfalse;
+	}
+
+	ledgeHeight = topTrace.endpos[2] - ( pm->ps->origin[2] + pm->mins[2] );
+
+	/* 3. Destination clearance check (crouched bbox) */
+	VectorCopy( pm->mins, cMins );
+	VectorCopy( pm->maxs, cMaxs );
+	cMaxs[2] = (float)pm->ps->crouchMaxZ;
+	VectorCopy( topTrace.endpos, end );
+	end[2] -= pm->mins[2] - 1.0f;
+	pm->trace( &clrTrace, end, cMins, cMaxs, end, pm->ps->clientNum, pm->tracemask );
+
+	mode = SofiaParkour_ClassifyLedge(
+		1, fwdDist, 1, ledgeHeight, topTrace.plane.normal[2],
+		( !clrTrace.allsolid && !clrTrace.startsolid ) ? 1 : 0,
+		weight, &cfg );
+	if ( mode == SOFIA_TRAV_NONE ) {
+		return qfalse;
+	}
+	if ( !SofiaParkour_HasVaultStamina( mode, (float)pm->ps->sprintTime, &cfg ) ) {
+		return qfalse;
+	}
+
+	wSpeed = SofiaParkour_WeightVaultSpeed( weight );
+	durSec = ( mode == SOFIA_TRAV_MANTLE ? cfg.mantleDurationSec : cfg.vaultDurationSec ) / ( wSpeed > 0.1f ? wSpeed : 1.0f );
+	horizSpeed = sqrtf( pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1] );
+
+	pm->ps->sprintTime = (int)SofiaParkour_ConsumeVaultStamina( mode, (float)pm->ps->sprintTime, &cfg );
+	pk->mode = mode;
+	pk->modeStartTime = pm->cmd.serverTime;
+	pk->modeDurationMs = (int)( durSec * 1000.0f );
+	pk->vaultedThisAirArc = 1;
+	pk->vaultFwd[0] = fwd[0];
+	pk->vaultFwd[1] = fwd[1];
+	VectorCopy( pm->ps->origin, pk->vaultStart );
+	VectorCopy( end, pk->vaultTarget );
+	pk->vaultExitSpeed = ( horizSpeed > 220.0f ) ? horizSpeed : 220.0f;
+
+	pm->ps->simpleZoomed = 0;
+	pm->ps->pm_flags |= PMF_JUMP_HELD;
+	PM_AddEvent( PM_FootstepForSurface() );
+	return qtrue;
+}
+
+static qboolean PM_SofiaParkour_StepActive( void ) {
+	sofiaParkourState_t *pk;
+	float prog;
+	vec3_t nextPos;
+
+	if ( !pm_sofiaParkour.integer || pm->ps->aiChar ) {
+		return qfalse;
+	}
+	pk = PM_SofiaParkour_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+	if ( !pk ) {
+		return qfalse;
+	}
+	if ( pm->ps->groundEntityNum != ENTITYNUM_NONE ) {
+		pk->vaultedThisAirArc = 0;
+	}
+	if ( pk->mode == SOFIA_TRAV_LAND_ROLL ) {
+		if ( pm->cmd.serverTime - pk->modeStartTime >= pk->modeDurationMs ) {
+			pk->mode = SOFIA_TRAV_NONE;
+		}
+		return qfalse;
+	}
+	if ( pk->mode != SOFIA_TRAV_VAULT && pk->mode != SOFIA_TRAV_MANTLE ) {
+		return qfalse;
+	}
+
+	prog = (float)( pm->cmd.serverTime - pk->modeStartTime ) / (float)( pk->modeDurationMs > 0 ? pk->modeDurationMs : 280 );
+	if ( SofiaParkour_CanCancelMantle( pk->mode, prog, ( pm->cmd.forwardmove < 0 ) ? 1 : 0, ( pm->cmd.upmove < 0 ) ? 1 : 0 ) ) {
+		pk->mode = SOFIA_TRAV_NONE;
+		pk->lastVaultEndTime = pm->cmd.serverTime;
+		pm->ps->velocity[0] = -pk->vaultFwd[0] * 90.0f;
+		pm->ps->velocity[1] = -pk->vaultFwd[1] * 90.0f;
+		pm->ps->velocity[2] = -40.0f;
+		return qfalse;
+	}
+	if ( prog >= 1.0f ) {
+		vec3_t fwd;
+		VectorCopy( pk->vaultTarget, pm->ps->origin );
+		VectorCopy( pml.forward, fwd );
+		fwd[2] = 0.0f;
+		if ( VectorNormalize( fwd ) > 0.1f ) {
+			pm->ps->velocity[0] = fwd[0] * pk->vaultExitSpeed;
+			pm->ps->velocity[1] = fwd[1] * pk->vaultExitSpeed;
+		}
+		pm->ps->velocity[2] = 0.0f;
+		pk->mode = SOFIA_TRAV_NONE;
+		pk->lastVaultEndTime = pm->cmd.serverTime;
+		return qfalse;
+	}
+
+	SofiaParkour_CalcVaultPos( pk->vaultStart, pk->vaultTarget, prog, ( pk->mode == SOFIA_TRAV_MANTLE ), nextPos );
+	VectorCopy( nextPos, pm->ps->origin );
+	VectorClear( pm->ps->velocity );
+	pm->ps->simpleZoomed = 0;
+	if ( pk->mode == SOFIA_TRAV_MANTLE ) {
+		pm->cmd.buttons &= ~BUTTON_ATTACK;
+		pm->ps->eFlags &= ~EF_FIRING;
+	}
+	return qtrue;
+}
 
 /*
 =============
@@ -863,6 +1182,33 @@ static void PM_WaterMove( void ) {
 		}
 	}
 #endif
+	if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float sprintSpeed = (float)pm->ps->speed * pm->ps->sprintSpeedScale;
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			float strafe = ( pm->cmd.rightmove > 0 ) ? 1.0f : ( ( pm->cmd.rightmove < 0 ) ? -1.0f : 0.0f );
+			st->strafeInput = strafe;
+			if ( sprintSpeed <= 0.0f ) {
+				sprintSpeed = 320.0f;
+			}
+			SofiaSlide_StepVelocity(
+				pm->ps->velocity[0], pm->ps->velocity[1],
+				pml.right[0], pml.right[1], strafe,
+				pml.groundTrace.plane.normal[0], pml.groundTrace.plane.normal[1], pml.groundTrace.plane.normal[2],
+				sprintSpeed, elapsed, pml.frametime, &cfg,
+				&pm->ps->velocity[0], &pm->ps->velocity[1] );
+			PM_ClipVelocity( pm->ps->velocity, pml.groundTrace.plane.normal, pm->ps->velocity, OVERCLIP );
+			PM_StepSlideMove( qfalse );
+			if ( !st->scrapeEmitted && ( elapsed / cfg.maxDurationSec ) >= 0.35f ) {
+				PM_AddEvent( PM_FootstepForSurface() );
+				st->scrapeEmitted = 1;
+			}
+			return;
+		}
+	}
+
 	PM_Friction();
 
 	scale = PM_CmdScale( &pm->cmd );
@@ -945,6 +1291,33 @@ static void PM_FlyMove( void ) {
 	float scale;
 
 	// normal slowdown
+	if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float sprintSpeed = (float)pm->ps->speed * pm->ps->sprintSpeedScale;
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			float strafe = ( pm->cmd.rightmove > 0 ) ? 1.0f : ( ( pm->cmd.rightmove < 0 ) ? -1.0f : 0.0f );
+			st->strafeInput = strafe;
+			if ( sprintSpeed <= 0.0f ) {
+				sprintSpeed = 320.0f;
+			}
+			SofiaSlide_StepVelocity(
+				pm->ps->velocity[0], pm->ps->velocity[1],
+				pml.right[0], pml.right[1], strafe,
+				pml.groundTrace.plane.normal[0], pml.groundTrace.plane.normal[1], pml.groundTrace.plane.normal[2],
+				sprintSpeed, elapsed, pml.frametime, &cfg,
+				&pm->ps->velocity[0], &pm->ps->velocity[1] );
+			PM_ClipVelocity( pm->ps->velocity, pml.groundTrace.plane.normal, pm->ps->velocity, OVERCLIP );
+			PM_StepSlideMove( qfalse );
+			if ( !st->scrapeEmitted && ( elapsed / cfg.maxDurationSec ) >= 0.35f ) {
+				PM_AddEvent( PM_FootstepForSurface() );
+				st->scrapeEmitted = 1;
+			}
+			return;
+		}
+	}
+
 	PM_Friction();
 
 	if ( pm->ps->aiChar == AICHAR_NONE || pml.ladder ) {
@@ -991,6 +1364,33 @@ static void PM_AirMove( void ) {
 	float wishspeed;
 	float scale;
 	usercmd_t cmd;
+
+	if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float sprintSpeed = (float)pm->ps->speed * pm->ps->sprintSpeedScale;
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			float strafe = ( pm->cmd.rightmove > 0 ) ? 1.0f : ( ( pm->cmd.rightmove < 0 ) ? -1.0f : 0.0f );
+			st->strafeInput = strafe;
+			if ( sprintSpeed <= 0.0f ) {
+				sprintSpeed = 320.0f;
+			}
+			SofiaSlide_StepVelocity(
+				pm->ps->velocity[0], pm->ps->velocity[1],
+				pml.right[0], pml.right[1], strafe,
+				pml.groundTrace.plane.normal[0], pml.groundTrace.plane.normal[1], pml.groundTrace.plane.normal[2],
+				sprintSpeed, elapsed, pml.frametime, &cfg,
+				&pm->ps->velocity[0], &pm->ps->velocity[1] );
+			PM_ClipVelocity( pm->ps->velocity, pml.groundTrace.plane.normal, pm->ps->velocity, OVERCLIP );
+			PM_StepSlideMove( qfalse );
+			if ( !st->scrapeEmitted && ( elapsed / cfg.maxDurationSec ) >= 0.35f ) {
+				PM_AddEvent( PM_FootstepForSurface() );
+				st->scrapeEmitted = 1;
+			}
+			return;
+		}
+	}
 
 	PM_Friction();
 
@@ -1105,6 +1505,18 @@ static void PM_WalkMove( void ) {
 
 
 	if ( PM_CheckJump() ) {
+		if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+			sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+			if ( st && st->active ) {
+				float sprintSpeed = (float)pm->ps->speed * pm->ps->sprintSpeedScale;
+				st->active = 0;
+				st->endTime = pm->cmd.serverTime;
+				SofiaSlide_ClampJumpCancelVelocity(
+					pm->ps->velocity[0], pm->ps->velocity[1],
+					sprintSpeed > 0.0f ? sprintSpeed : 320.0f,
+					&pm->ps->velocity[0], &pm->ps->velocity[1] );
+			}
+		}
 		// jumped away
 		if ( pm->waterlevel > 1 ) {
 			PM_WaterMove();
@@ -1168,6 +1580,33 @@ static void PM_WalkMove( void ) {
 		return;
 	}
 
+	if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float sprintSpeed = (float)pm->ps->speed * pm->ps->sprintSpeedScale;
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			float strafe = ( pm->cmd.rightmove > 0 ) ? 1.0f : ( ( pm->cmd.rightmove < 0 ) ? -1.0f : 0.0f );
+			st->strafeInput = strafe;
+			if ( sprintSpeed <= 0.0f ) {
+				sprintSpeed = 320.0f;
+			}
+			SofiaSlide_StepVelocity(
+				pm->ps->velocity[0], pm->ps->velocity[1],
+				pml.right[0], pml.right[1], strafe,
+				pml.groundTrace.plane.normal[0], pml.groundTrace.plane.normal[1], pml.groundTrace.plane.normal[2],
+				sprintSpeed, elapsed, pml.frametime, &cfg,
+				&pm->ps->velocity[0], &pm->ps->velocity[1] );
+			PM_ClipVelocity( pm->ps->velocity, pml.groundTrace.plane.normal, pm->ps->velocity, OVERCLIP );
+			PM_StepSlideMove( qfalse );
+			if ( !st->scrapeEmitted && ( elapsed / cfg.maxDurationSec ) >= 0.35f ) {
+				PM_AddEvent( PM_FootstepForSurface() );
+				st->scrapeEmitted = 1;
+			}
+			return;
+		}
+	}
+
 	PM_Friction();
 
 	fmove = pm->cmd.forwardmove;
@@ -1202,6 +1641,22 @@ static void PM_WalkMove( void ) {
 	wishspeed *= scale;
 
 	// clamp the speed lower if ducking
+	if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float horizSpeed = sqrtf( pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1] );
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			int onGround = ( pm->ps->groundEntityNum != ENTITYNUM_NONE );
+			int onLadder = ( pm->ps->pm_flags & PMF_LADDER ) ? 1 : 0;
+			int crouchHeld = ( pm->cmd.upmove < 0 ) ? 1 : 0;
+			if ( !SofiaSlide_ShouldContinue( onGround, pm->waterlevel, onLadder, crouchHeld, horizSpeed, elapsed, &cfg ) ) {
+				st->active = 0;
+				st->endTime = pm->cmd.serverTime;
+			}
+		}
+	}
+
 	if ( pm->ps->pm_flags & PMF_DUCKED ) {
 		if ( wishspeed > pm->ps->speed * pm->ps->crouchSpeedScale ) {
 			wishspeed = pm->ps->speed * pm->ps->crouchSpeedScale;
@@ -1541,6 +1996,23 @@ static void PM_CrashLand( void ) {
 	// start footstep cycle over
 	pm->ps->bobCycle = 0;
 	pm->ps->footstepCount = 0;
+
+	if ( pm_sofiaParkour.integer && pm_sofiaLandRoll.integer && !pm->ps->aiChar ) {
+		sofiaParkourState_t *pk = PM_SofiaParkour_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( pk ) {
+			sofiaParkourConfig_t cfg = SofiaParkour_DefaultConfig();
+			int crouchHeld = ( pm->cmd.upmove < 0 ) ? 1 : 0;
+			int elapsed = pm->cmd.serverTime - pk->crouchPressTime;
+			pk->cushionedLand = 0;
+			if ( SofiaParkour_CanLandRoll( crouchHeld, elapsed, delta, &cfg ) ) {
+				pk->mode = SOFIA_TRAV_LAND_ROLL;
+				pk->modeStartTime = pm->cmd.serverTime;
+				pk->modeDurationMs = (int)( cfg.landRollDurationSec * 1000.0f );
+				pk->cushionedLand = 1;
+				pm->ps->simpleZoomed = 0;
+			}
+		}
+	}
 }
 
 
@@ -1837,15 +2309,88 @@ static void PM_CheckDuck( void ) {
 	}
 
 	if ( pm->cmd.upmove < 0 ) { // duck
+		if ( pm_sofiaParkour.integer && !pm->ps->aiChar ) {
+			sofiaParkourState_t *pk = PM_SofiaParkour_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+			if ( pk && !pk->crouchWasHeld ) {
+				pk->crouchPressTime = pm->cmd.serverTime;
+				pk->crouchWasHeld = 1;
+			}
+		}
+		if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+			sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+			if ( st && !st->active ) {
+				sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+				float horizSpeed = sqrtf( pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1] );
+				float weapScale = GetWeaponTableData( pm->ps->weapon )->moveSpeed;
+				float scaleMult = ( weapScale > 0.1f ? weapScale : 1.0f );
+				float sprintSpeed = (float)pm->ps->speed * pm->ps->sprintSpeedScale * scaleMult;
+				float reqSpeed = ( pm->cmd.buttons & BUTTON_SPRINT ) ? ( (float)pm->ps->speed * pm->ps->runSpeedScale * scaleMult ) : sprintSpeed;
+				int onGround = ( pm->ps->groundEntityNum != ENTITYNUM_NONE );
+				int onLadder = ( pm->ps->pm_flags & PMF_LADDER ) ? 1 : 0;
+				int isDucked = ( pm->ps->pm_flags & PMF_DUCKED ) ? 1 : 0;
+				int isSitting = ( pm->ps->pm_flags & PMF_SITTING ) ? 1 : 0;
+				if ( SofiaSlide_CanTrigger( onGround, pm->waterlevel, onLadder, isDucked, isSitting,
+						horizSpeed, reqSpeed, (float)pm->ps->sprintTime, pm->cmd.serverTime, st->endTime, &cfg ) ) {
+					st->active = 1;
+					st->startTime = pm->cmd.serverTime;
+					st->scrapeEmitted = 0;
+					st->strafeInput = ( pm->cmd.rightmove > 0 ) ? 1.0f : ( ( pm->cmd.rightmove < 0 ) ? -1.0f : 0.0f );
+					pm->ps->sprintTime = (int)SofiaSlide_ConsumeStamina( (float)pm->ps->sprintTime, &cfg );
+					SofiaSlide_ComputeInitialVelocity(
+						pm->ps->velocity[0], pm->ps->velocity[1], horizSpeed, sprintSpeed, &cfg,
+						&pm->ps->velocity[0], &pm->ps->velocity[1] );
+					pm->ps->simpleZoomed = 0;
+					PM_AddEvent( PM_FootstepForSurface() );
+				}
+			}
+		}
 		pm->ps->pm_flags |= PMF_DUCKED;
 	} else
 	{   // stand up if possible
-		if ( pm->ps->pm_flags & PMF_DUCKED ) {
+		if ( pm_sofiaParkour.integer && !pm->ps->aiChar ) {
+			sofiaParkourState_t *pk = PM_SofiaParkour_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+			if ( pk ) {
+				pk->crouchWasHeld = 0;
+			}
+		}
+		if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float horizSpeed = sqrtf( pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1] );
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			int onGround = ( pm->ps->groundEntityNum != ENTITYNUM_NONE );
+			int onLadder = ( pm->ps->pm_flags & PMF_LADDER ) ? 1 : 0;
+			int crouchHeld = ( pm->cmd.upmove < 0 ) ? 1 : 0;
+			if ( !SofiaSlide_ShouldContinue( onGround, pm->waterlevel, onLadder, crouchHeld, horizSpeed, elapsed, &cfg ) ) {
+				st->active = 0;
+				st->endTime = pm->cmd.serverTime;
+			}
+		}
+	}
+
+	if ( pm->ps->pm_flags & PMF_DUCKED ) {
 			// try to stand up
 			pm->maxs[2] = pm->ps->maxs[2];
 			pm->trace( &trace, pm->ps->origin, pm->mins, pm->maxs, pm->ps->origin, pm->ps->clientNum, pm->tracemask );
 			if ( !trace.allsolid ) {
 				pm->ps->pm_flags &= ~PMF_DUCKED;
+			}
+		}
+	}
+
+	if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float horizSpeed = sqrtf( pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1] );
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			int onGround = ( pm->ps->groundEntityNum != ENTITYNUM_NONE );
+			int onLadder = ( pm->ps->pm_flags & PMF_LADDER ) ? 1 : 0;
+			int crouchHeld = ( pm->cmd.upmove < 0 ) ? 1 : 0;
+			if ( !SofiaSlide_ShouldContinue( onGround, pm->waterlevel, onLadder, crouchHeld, horizSpeed, elapsed, &cfg ) ) {
+				st->active = 0;
+				st->endTime = pm->cmd.serverTime;
 			}
 		}
 	}
@@ -1934,7 +2479,23 @@ static void PM_Footsteps( void ) {
 		if ( pm->xyspeed > 120 ) {
 			return; // continue what they were doing last frame, until we stop
 		}
-		if ( pm->ps->pm_flags & PMF_DUCKED ) {
+		if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float horizSpeed = sqrtf( pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1] );
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			int onGround = ( pm->ps->groundEntityNum != ENTITYNUM_NONE );
+			int onLadder = ( pm->ps->pm_flags & PMF_LADDER ) ? 1 : 0;
+			int crouchHeld = ( pm->cmd.upmove < 0 ) ? 1 : 0;
+			if ( !SofiaSlide_ShouldContinue( onGround, pm->waterlevel, onLadder, crouchHeld, horizSpeed, elapsed, &cfg ) ) {
+				st->active = 0;
+				st->endTime = pm->cmd.serverTime;
+			}
+		}
+	}
+
+	if ( pm->ps->pm_flags & PMF_DUCKED ) {
 			animResult = BG_AnimScriptAnimation( pm->ps, pm->ps->aiState, ANIM_MT_IDLECR, qtrue );
 		}
 		if ( animResult < 0 ) {
@@ -1946,6 +2507,22 @@ static void PM_Footsteps( void ) {
 
 
 	footstep = qfalse;
+
+	if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float horizSpeed = sqrtf( pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1] );
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			int onGround = ( pm->ps->groundEntityNum != ENTITYNUM_NONE );
+			int onLadder = ( pm->ps->pm_flags & PMF_LADDER ) ? 1 : 0;
+			int crouchHeld = ( pm->cmd.upmove < 0 ) ? 1 : 0;
+			if ( !SofiaSlide_ShouldContinue( onGround, pm->waterlevel, onLadder, crouchHeld, horizSpeed, elapsed, &cfg ) ) {
+				st->active = 0;
+				st->endTime = pm->cmd.serverTime;
+			}
+		}
+	}
 
 	if ( pm->ps->pm_flags & PMF_DUCKED ) {
 		bobmove = 0.5;  // ducked characters bob much faster
@@ -3039,6 +3616,12 @@ void PM_AdjustAimSpreadScale( void ) {
 
 	// update the aimSpreadScale
 	pm->ps->aimSpreadScaleFloat += ( increase - decrease );
+	if ( pm_sofiaSlide.integer && !pm->ps->aiChar && BG_SofiaSlide_IsActive( pm->ps->clientNum ) ) {
+		float penalty = SofiaSlide_DefaultConfig().spreadPenalty;
+		if ( pm->ps->aimSpreadScaleFloat < penalty ) {
+			pm->ps->aimSpreadScaleFloat = penalty;
+		}
+	}
 	if ( pm->ps->aimSpreadScaleFloat < 0 ) {
 		pm->ps->aimSpreadScaleFloat = 0;
 	}
@@ -4526,7 +5109,23 @@ void PM_CheckLadderMove( void ) {
 		}
 	}
 */
-	if ( pml.ladder ) {
+	if ( pm_sofiaParkour.integer && pm_sofiaSprintFlow.integer && !pm->ps->aiChar ) {
+		sofiaParkourState_t *pk = PM_SofiaParkour_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( pk ) {
+			sofiaParkourConfig_t cfg = SofiaParkour_DefaultConfig();
+			int sprinting = ( ( pm->cmd.buttons & BUTTON_SPRINT ) && ( pm->cmd.forwardmove || pm->cmd.rightmove ) && !( pm->ps->pm_flags & PMF_DUCKED ) && pm->ps->sprintTime > 50 ) ? 1 : 0;
+			float turnDeg = AngleSubtract( pm->ps->viewangles[YAW], pk->lastMoveYawDeg );
+			pk->lastMoveYawDeg = pm->ps->viewangles[YAW];
+			pk->turnSign = SofiaParkour_ClampF( -turnDeg / 12.0f, -1.0f, 1.0f );
+			pk->flow01 = SofiaParkour_StepSprintFlow( pk->flow01, sprinting, turnDeg, PM_SofiaParkour_WeaponWeight( pm->ps->weapon ), pml.frametime, &cfg );
+		}
+	}
+
+	if ( PM_SofiaParkour_StepActive() ) {
+		/* Vault/mantle in progress */
+	} else if ( ( pm->cmd.upmove > 0 ) && !( pm->ps->pm_flags & PMF_JUMP_HELD ) && PM_SofiaParkour_TryVault() ) {
+		/* Vault/mantle initiated */
+	} else if ( pml.ladder ) {
 		VectorCopy( trace.plane.normal, laddervec );
 	}
 
@@ -4555,7 +5154,23 @@ void PM_CheckLadderMove( void ) {
 	}
 
 	// create some up/down velocity if touching ladder
-	if ( pml.ladder ) {
+	if ( pm_sofiaParkour.integer && pm_sofiaSprintFlow.integer && !pm->ps->aiChar ) {
+		sofiaParkourState_t *pk = PM_SofiaParkour_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( pk ) {
+			sofiaParkourConfig_t cfg = SofiaParkour_DefaultConfig();
+			int sprinting = ( ( pm->cmd.buttons & BUTTON_SPRINT ) && ( pm->cmd.forwardmove || pm->cmd.rightmove ) && !( pm->ps->pm_flags & PMF_DUCKED ) && pm->ps->sprintTime > 50 ) ? 1 : 0;
+			float turnDeg = AngleSubtract( pm->ps->viewangles[YAW], pk->lastMoveYawDeg );
+			pk->lastMoveYawDeg = pm->ps->viewangles[YAW];
+			pk->turnSign = SofiaParkour_ClampF( -turnDeg / 12.0f, -1.0f, 1.0f );
+			pk->flow01 = SofiaParkour_StepSprintFlow( pk->flow01, sprinting, turnDeg, PM_SofiaParkour_WeaponWeight( pm->ps->weapon ), pml.frametime, &cfg );
+		}
+	}
+
+	if ( PM_SofiaParkour_StepActive() ) {
+		/* Vault/mantle in progress */
+	} else if ( ( pm->cmd.upmove > 0 ) && !( pm->ps->pm_flags & PMF_JUMP_HELD ) && PM_SofiaParkour_TryVault() ) {
+		/* Vault/mantle initiated */
+	} else if ( pml.ladder ) {
 		if ( pml.walking ) {
 			// we are currently on the ground, only go up and prevent X/Y if we are pushing forwards
 			if ( pm->cmd.forwardmove <= 0 ) {
@@ -4650,6 +5265,33 @@ void PM_LadderMove( void ) {
 	}
 
 	// do strafe friction
+	if ( pm_sofiaSlide.integer && !pm->ps->aiChar ) {
+		sofiaSlideState_t *st = PM_SofiaSlide_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( st && st->active ) {
+			sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+			float sprintSpeed = (float)pm->ps->speed * pm->ps->sprintSpeedScale;
+			float elapsed = (float)( pm->cmd.serverTime - st->startTime ) * 0.001f;
+			float strafe = ( pm->cmd.rightmove > 0 ) ? 1.0f : ( ( pm->cmd.rightmove < 0 ) ? -1.0f : 0.0f );
+			st->strafeInput = strafe;
+			if ( sprintSpeed <= 0.0f ) {
+				sprintSpeed = 320.0f;
+			}
+			SofiaSlide_StepVelocity(
+				pm->ps->velocity[0], pm->ps->velocity[1],
+				pml.right[0], pml.right[1], strafe,
+				pml.groundTrace.plane.normal[0], pml.groundTrace.plane.normal[1], pml.groundTrace.plane.normal[2],
+				sprintSpeed, elapsed, pml.frametime, &cfg,
+				&pm->ps->velocity[0], &pm->ps->velocity[1] );
+			PM_ClipVelocity( pm->ps->velocity, pml.groundTrace.plane.normal, pm->ps->velocity, OVERCLIP );
+			PM_StepSlideMove( qfalse );
+			if ( !st->scrapeEmitted && ( elapsed / cfg.maxDurationSec ) >= 0.35f ) {
+				PM_AddEvent( PM_FootstepForSurface() );
+				st->scrapeEmitted = 1;
+			}
+			return;
+		}
+	}
+
 	PM_Friction();
 
 	wishspeed = VectorNormalize2( wishvel, wishdir );
@@ -4814,7 +5456,9 @@ void PmoveSingle( pmove_t *pmove ) {
 	pm->ps->eFlags &= ~( EF_FIRING | EF_ZOOMING );
 
 	if ( pm->cmd.wbuttons & WBUTTON_ZOOM ) {
-		if ( pm->ps->stats[STAT_KEYS] & ( 1 << INV_BINOCS ) ) {        // (SA) binoculars are an inventory item (inventory==keys)
+		if ( !pm->ps->aiChar && ( ( pm_sofiaSlide.integer && BG_SofiaSlide_IsActive( pm->ps->clientNum ) ) || ( pm_sofiaParkour.integer && BG_SofiaParkour_GetMode( pm->ps->clientNum ) != SOFIA_TRAV_NONE ) ) ) {
+			pm->ps->simpleZoomed = 0;
+		} else if ( pm->ps->stats[STAT_KEYS] & ( 1 << INV_BINOCS ) ) {        // (SA) binoculars are an inventory item (inventory==keys)
 			if ( pm->ps->weapon != WP_SNIPERRIFLE && pm->ps->weapon != WP_SNOOPERSCOPE && pm->ps->weapon != WP_FG42SCOPE && pm->ps->weapon != WP_DELISLESCOPE && pm->ps->weapon != WP_M1941SCOPE ) {   // don't allow binocs if using scope
 				if ( !( pm->ps->eFlags & EF_MG42_ACTIVE ) ) {    // or if mounted on a weapon
 					pm->ps->eFlags |= EF_ZOOMING;
@@ -4968,7 +5612,23 @@ void PmoveSingle( pmove_t *pmove ) {
 // RF, removed grapple flag since it's not used
 		// Ridah, ladders
 		*/
-	if ( pml.ladder ) {
+	if ( pm_sofiaParkour.integer && pm_sofiaSprintFlow.integer && !pm->ps->aiChar ) {
+		sofiaParkourState_t *pk = PM_SofiaParkour_GetState( pm->ps->clientNum, pm->cmd.serverTime );
+		if ( pk ) {
+			sofiaParkourConfig_t cfg = SofiaParkour_DefaultConfig();
+			int sprinting = ( ( pm->cmd.buttons & BUTTON_SPRINT ) && ( pm->cmd.forwardmove || pm->cmd.rightmove ) && !( pm->ps->pm_flags & PMF_DUCKED ) && pm->ps->sprintTime > 50 ) ? 1 : 0;
+			float turnDeg = AngleSubtract( pm->ps->viewangles[YAW], pk->lastMoveYawDeg );
+			pk->lastMoveYawDeg = pm->ps->viewangles[YAW];
+			pk->turnSign = SofiaParkour_ClampF( -turnDeg / 12.0f, -1.0f, 1.0f );
+			pk->flow01 = SofiaParkour_StepSprintFlow( pk->flow01, sprinting, turnDeg, PM_SofiaParkour_WeaponWeight( pm->ps->weapon ), pml.frametime, &cfg );
+		}
+	}
+
+	if ( PM_SofiaParkour_StepActive() ) {
+		/* Vault/mantle in progress */
+	} else if ( ( pm->cmd.upmove > 0 ) && !( pm->ps->pm_flags & PMF_JUMP_HELD ) && PM_SofiaParkour_TryVault() ) {
+		/* Vault/mantle initiated */
+	} else if ( pml.ladder ) {
 		PM_LadderMove();
 		// done.
 	} else if ( pm->ps->pm_flags & PMF_TIME_WATERJUMP ) {

@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "cg_local.h"
+#include "../sofia/bg_sofia_parkour_math.h"
 #include "../sofia/cgame/cg_sofia_anim.h"
 
 int wolfkickModel;
@@ -3779,6 +3780,17 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 		// set up gun position
 		CG_CalculateWeaponPosition( hand.origin, angles );
 		CG_SofiaApplyBlastPunch( cg.time, angles, hand.origin, cg.refdef.viewaxis[0] );
+		if ( pm_sofiaParkour.integer ) {
+			float flow = 0.0f, turnSign = 0.0f, mProg = 0.0f;
+			int mode = SOFIA_TRAV_NONE;
+			float wpitch = 0.0f, wroll = 0.0f, wdrop = 0.0f;
+			int firingOrAds = ( ( ps->eFlags & EF_FIRING ) || ps->simpleZoomed || cg.zoomedBinoc ) ? 1 : 0;
+			BG_SofiaParkour_GetVisualState( ps->clientNum, cg.time, &flow, &turnSign, &mode, &mProg );
+			SofiaParkour_CalcWeaponTuck( pm_sofiaSprintFlow.integer ? flow : 0.0f, mode, mProg, firingOrAds, &wpitch, &wroll, &wdrop );
+			angles[PITCH] += wpitch;
+			angles[ROLL] += wroll;
+			hand.origin[2] += wdrop;
+		}
             
 			// RealRTCW gun position is defined in .weap files if CVAR is active.
             if ( cg_gunPosLock.integer == 1 ) 

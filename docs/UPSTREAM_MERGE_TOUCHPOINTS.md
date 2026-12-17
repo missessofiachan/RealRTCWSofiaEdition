@@ -52,7 +52,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | File | Includes | Hooks & Changes |
 | :--- | :--- | :--- |
 | `code/client/cl_cgame.c` | `../sofia/client/cl_sofia_latency.h` | CGame syscall/lightgrid/overlay bridge + `cl_sofiaLateLatch` pre-render camera rotation in `CG_R_RENDERSCENE`. |
-| `code/client/cl_input.c` | `../sofia/client/cl_sofia_subtick.h` | Bypasses `m_filter` under `cl_subtickAim`, flushes attack/button edges, resets state in `CL_ClearKeys()`, and provides `CL_SofiaPumpSpCmd()` (`cl_sofiaSpZeroLag`). |
+| `code/client/cl_input.c` | `../sofia/client/cl_sofia_subtick.h`, `../sofia/bg_sofia_parkour_math.h` | Bypasses `m_filter` under `cl_subtickAim`, flushes attack/button edges, resets state in `CL_ClearKeys()`, provides `CL_SofiaPumpSpCmd()`, and registers `cg_sofiaQuickTurn` / `sofia_quickturn`. |
 | `code/client/cl_main.c` | `../sofia/client/cl_sofia_discord.h`, `cl_sofia_latency.h` | Initializes, ticks, and shuts down background Discord RPC; resets latency tracker on `vid_restart` / disconnect. |
 | `code/client/qal.c` | — | Exposes `qalSource3i` (`alSource3i`) under `USE_OPENAL_DLOPEN` for OpenAL EFX auxiliary sends. |
 | `code/client/snd_openal.c` | `../sofia/client/snd_sofia_occlusion.h`, `snd_sofia_reverb.h`, `snd_sofia_acoustics.h` | Hooks 5-ray EFX occlusion, OpenAL Soft HRTF, 14-ray geometry-driven EFX reverb, air absorption, diffraction, micro-variation, limiter, and blast ducking. |
@@ -110,6 +110,9 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/game/ai_cast_script.c` | — | Scripted event hooks for stealth/AI state resets and secret resolution. |
 | `code/game/ai_cast_script_actions.c` | — | Script action hooks for `foundsecret` and objective state tracking. |
 | `code/game/g_script.c` | — | Entity script trigger hooks for multi-hop secret/exit overlay resolution. |
+| `code/game/bg_public.h` | — | Declares `BG_SofiaSlide_IsActive()` and `BG_SofiaSlide_GetVisualState()`. |
+| `code/game/bg_pmove.c` | `../sofia/bg_sofia_slide_math.h`, `../sofia/bg_sofia_parkour_math.h` | Transient `s_sofiaSlideState`/`s_sofiaParkourState` side-tables, sprint-slide, sprint flow, 2-trace vault/mantle, & timed land-roll. |
+| `code/game/g_active.c` | `../sofia/bg_sofia_parkour_math.h` | Scales `AICast_AudibleEvent` range on slide/parkour footsteps and applies `45%` non-lethal fall damage cushion (`pm_sofiaLandRoll`). |
 
 ---
 
@@ -124,7 +127,8 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/cgame/cg_draw.c` | — | Renders world-space waypoints (`CG_DrawSofiaOverlay`) and the crosshair stealth arc (`CG_DrawSofiaStealthHud`). |
 | `code/cgame/cg_servercmds.c` | — | Parses `sofia_markers` and `sofia_stealth` server commands. |
 | `code/cgame/cg_players.c` | `../sofia/cgame/cg_sofia_anim.h` | Applies smoothstep/smootherstep `backlerp` easing and `75ms` non-firing pose blend floor. |
-| `code/cgame/cg_weapons.c` | `../sofia/cgame/cg_sofia_anim.h` | Applies `CG_SofiaCalcWeaponBacklerp()`, `CG_SofiaShouldSmoothWeapSwitch()`, `CG_SofiaWeapTransitionTime()`, `CG_SofiaTriggerBlastPunch()`, and `CG_SofiaApplyBlastPunch()` to first-person viewmodel animations. |
+| `code/cgame/cg_weapons.c` | `../sofia/cgame/cg_sofia_anim.h`, `../sofia/bg_sofia_parkour_math.h` | Applies `CG_SofiaCalcWeaponBacklerp()`, `CG_SofiaShouldSmoothWeapSwitch()`, `CG_SofiaWeapTransitionTime()`, `CG_SofiaTriggerBlastPunch()`, `CG_SofiaApplyBlastPunch()`, and parkour sprint/vault weapon tuck. |
+| `code/cgame/cg_view.c` | `../sofia/bg_sofia_slide_math.h` | Applies damped camera roll and temporary FOV kick during active slides (`pm_sofiaSlide`). |
 
 ---
 

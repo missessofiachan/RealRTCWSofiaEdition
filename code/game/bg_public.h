@@ -334,6 +334,11 @@ typedef struct {
 // if a full pmove isn't done on the client, you can just update the angles
 void PM_UpdateViewAngles( playerState_t * ps, usercmd_t * cmd, void( trace ) ( trace_t * results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentMask ) );
 int Pmove( pmove_t *pmove );
+qboolean BG_SofiaSlide_IsActive( int clientNum );
+qboolean BG_SofiaSlide_GetVisualState( int clientNum, int nowMs, float *outProgress01, float *outStrafe );
+int BG_SofiaParkour_GetMode( int clientNum );
+qboolean BG_SofiaParkour_WasLandRollCushioned( int clientNum );
+void BG_SofiaParkour_GetVisualState( int clientNum, int nowMs, float *outFlow01, float *outTurnSign, int *outMode, float *outModeProgress01 );
 
 //===================================================================================
 #define PC_NONE                 0

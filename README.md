@@ -37,6 +37,13 @@ Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine
 - **Shotgun pellet & spread behavior:** Multi-pellet spread cones (distinguishing pump/trench vs. semi-auto shotguns) with stronger long-range drag and drop.
 - **Muzzle-to-sightline convergence:** Traces the camera sightline to converge muzzle trajectories and shotgun cones onto the true aim point with low-cover clearance checks.
 
+### Tactical Movement & Traversal
+- **Balanced Tactical Sprint-Slide (`pm_sofiaSlide`):** Crouch while sprinting to slide into cover with an upfront stamina cost, `1.25s` post-slide cooldown, downhill/uphill slope physics, `18%` lateral carving, jump-cancel speed clamping (no bunny-hop stacking), ADS blocking + hipfire spread penalty, damped camera roll/FOV kick, and `g_sofiaStealth` surface-aware noise.
+- **Momentum-Driven Sprint Flow (`pm_sofiaSprintFlow`, `pm_sofiaParkour`):** Smoothstep sprint acceleration ramp (`0.72s`), cornering momentum preservation/bleed, 3-tier weapon-weight agility (`Light` / `Medium` / `Heavy`), figure-8 stride camera bob, turn banking, and spring-damped tactical weapon tuck.
+- **Hardened Vault & Ledge Mantle (`pm_sofiaVault`):** Deterministic 2-trace ledge detector with Quick Vault (`19–36u`, `0.28s`, `10%` stamina) and Ledge Mantle (`37–56u`, `0.48s`, `20%` stamina, weapon lowered), strictly capped at `56u` with `CONTENTS_PLAYERCLIP`/`SURF_SKY`/`SURF_NODRAW` filtering, full clearance checks, `0.60s` cooldown, Heavy-weapon lockout, and early Cancel-to-Drop (`< 50%` progress).
+- **Timed Landing Cushion (`pm_sofiaLandRoll`):** Pre-land crouch buffer (`250ms`) reducing non-lethal fall damage by `45%` (lethal falls untouched) with a damped pitch-nod and `0.35s` ADS recovery.
+- **Smooth 180° Quick-Turn (`cg_sofiaQuickTurn`):** Bindable `sofia_quickturn` command executing an ease-in-out `180°` yaw pivot over `0.18s` with `0.5s` cooldown and mouse-flick cancellation.
+
 ### Tactical AI & Stealth
 - **Stealth overhaul (`g_sofiaStealth`):** Gradual suspicion (`-0.04/s` decay, `30s` combat de-escalation), `1.5x` high-alert memory, hoisted per-tick BSP lightgrid shadow visibility (`R_LightForPoint`), **server-side sun-ray shadow checks** (2-sample chest/head `CONTENTS_SOLID` trace against sky sun angles), crouch/speed/muzzle-flash visibility, cached surface-aware footstep noise propagation, and **acoustics-coupled gunfire investigation** (5-ray clear/diffracted/occluded path evaluation)—covered by standalone C unit tests in `tests/`.
 - **Combat AI (`g_sofiaAI`):**

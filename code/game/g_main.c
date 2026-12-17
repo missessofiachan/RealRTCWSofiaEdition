@@ -169,6 +169,11 @@ vmCvar_t g_fullarsenal;
 vmCvar_t g_endmapbonus;
 vmCvar_t g_randomweapons;
 vmCvar_t g_realism;
+vmCvar_t pm_sofiaSlide;
+vmCvar_t pm_sofiaParkour;
+vmCvar_t pm_sofiaSprintFlow;
+vmCvar_t pm_sofiaVault;
+vmCvar_t pm_sofiaLandRoll;
 vmCvar_t g_regen;
 vmCvar_t g_overheal;
 vmCvar_t g_flushItems;	// items land depending on the slope thy're on
@@ -243,6 +248,11 @@ cvarTable_t gameCvarTable[] = {
 	{&g_endmapbonus, "g_endmapbonus", "1", CVAR_ARCHIVE | CVAR_LATCH, 0, qfalse},
 	{&g_randomweapons, "g_randomweapons", "0", CVAR_ARCHIVE | CVAR_LATCH, 0, qfalse},
 	{&g_realism, "g_realism", "0", CVAR_ARCHIVE | CVAR_LATCH, 0, qfalse},
+	{&pm_sofiaSlide, "pm_sofiaSlide", "1", CVAR_ARCHIVE, 0, qfalse},
+	{&pm_sofiaParkour, "pm_sofiaParkour", "1", CVAR_ARCHIVE, 0, qfalse},
+	{&pm_sofiaSprintFlow, "pm_sofiaSprintFlow", "1", CVAR_ARCHIVE, 0, qfalse},
+	{&pm_sofiaVault, "pm_sofiaVault", "1", CVAR_ARCHIVE, 0, qfalse},
+	{&pm_sofiaLandRoll, "pm_sofiaLandRoll", "1", CVAR_ARCHIVE, 0, qfalse},
 	{&g_regen, "g_regen", "0", CVAR_ARCHIVE | CVAR_LATCH, 0, qfalse},
 	{&g_overheal, "g_overheal", "0", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_LATCH, 0, qfalse},
 	{&g_midgame, "g_midgame", "0", CVAR_ARCHIVE | CVAR_LATCH, 0, qfalse},

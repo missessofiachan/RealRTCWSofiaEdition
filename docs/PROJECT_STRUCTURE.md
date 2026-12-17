@@ -54,6 +54,8 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 | | `g_sofia_ballistics_math.h`, `g_sofia_ballistics.{h,c}` | Velocity-driven WW2 projectile ballistics, gravity drop, drag, & muzzle-to-sightline convergence |
 | | `g_sofia_stealth_math.h`, `g_sofia_stealth.{h,c}`, `g_sofia_acoustic_path_math.h` | Lightgrid + sun-ray shadow visibility, surface-aware noise, acoustic path evaluation, & suspicion decay |
 | | `g_sofia_overlay.{h,c}` | Server-side entity scanning for treasures, secrets, exits, and objectives |
+| | `bg_sofia_slide_math.h` | Pure-C tactical sprint-slide physics, slope boost, stamina/cooldown gates, & camera-tilt math |
+| | `bg_sofia_parkour_math.h` | Pure-C sprint flow, weapon-weight tiers, vault/mantle classification, land-roll, & 180° quick-turn math |
 | **CGame** (`code/sofia/cgame/`) | `cg_sofia_anim_math.h`, `cg_sofia_anim.{h,c}` | Hermite/Perlin `backlerp` easing & `75ms` non-firing pose cross-fade |
 | | `cg_sofia_overlay.{h,c}` | World-space waypoint projection & hover-to-reveal HUD markers |
 | | `cg_sofia_stealth.{h,c}` | Directional `28px` radial crosshair detection arc |
@@ -113,3 +115,5 @@ Standalone C unit test suites for all `*_sofia_*_math.h` headers (compile direct
 | `tests/test_sofia_worker.c` | `snd_sofia_worker_math.h` | Ray-vs-AABB door intersection, map-generation currency, & worker lifecycle |
 | `tests/test_sofia_texpool.c` | `tr_sofia_texpool_math.h` | Worker count sizing, name hashing, 64 MB cap, & pure-memory TGA decoding |
 | `tests/test_sofia_asyncio.c` | `sys_sofia_asyncio.c` | Atomic write, FIFO append, TGA screenshot encode, & `FlushAndShutdown` |
+| `tests/test_sofia_slide.c` | `bg_sofia_slide_math.h` | Trigger gating, stamina/cooldown, slope & flat speed caps, jump-cancel clamp, & camera roll/FOV |
+| `tests/test_sofia_parkour.c` | `bg_sofia_parkour_math.h` | Sprint flow/weights, vault/mantle classification, 45% non-lethal fall reduction, & 180° quick-turn |

@@ -29,6 +29,12 @@ If you have questions concerning this license or the applicable additional terms
 // cg_view.c -- setup all the parameters (position, angle, etc)
 // for a 3D rendering
 #include "cg_local.h"
+#include "../sofia/bg_sofia_slide_math.h"
+#include "../sofia/bg_sofia_parkour_math.h"
+
+static float s_sofiaSlideBlend = 0.0f;
+static float s_sofiaSlideStrafe = 0.0f;
+static int s_sofiaLastViewTime = 0;
 
 //========================
 extern int notebookModel;
@@ -629,6 +635,45 @@ static void CG_OffsetFirstPersonView( void ) {
 	angles[ROLL] += delta;
 	}
 
+	if ( pm_sofiaSlide.integer ) {
+		sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+		float progress = 0.0f, strafe = 0.0f, rollDeg = 0.0f, fovDeg = 0.0f;
+		qboolean sliding = BG_SofiaSlide_GetVisualState( cg.predictedPlayerState.clientNum, cg.time, &progress, &strafe );
+		float dt = ( s_sofiaLastViewTime > 0 && cg.time > s_sofiaLastViewTime )
+			? (float)( cg.time - s_sofiaLastViewTime ) * 0.001f : 0.0f;
+		if ( dt > 0.2f ) {
+			dt = 0.0f;
+		}
+		s_sofiaLastViewTime = cg.time;
+		if ( sliding ) {
+			s_sofiaSlideStrafe = strafe;
+		}
+		s_sofiaSlideBlend = SofiaSlide_SmoothApproach( s_sofiaSlideBlend, sliding ? 1.0f : 0.0f, dt, sliding ? 18.0f : 10.0f );
+		SofiaSlide_CalcCameraEffects( sliding ? 1 : 0, progress, s_sofiaSlideStrafe, s_sofiaSlideBlend, &cfg, &rollDeg, &fovDeg );
+		angles[ROLL] += rollDeg;
+	}
+
+	if ( pm_sofiaParkour.integer ) {
+		sofiaParkourConfig_t pcfg = SofiaParkour_DefaultConfig();
+		float flow = 0.0f, turnSign = 0.0f, mProg = 0.0f;
+		int mode = SOFIA_TRAV_NONE;
+		BG_SofiaParkour_GetVisualState( cg.predictedPlayerState.clientNum, cg.time, &flow, &turnSign, &mode, &mProg );
+		if ( pm_sofiaSprintFlow.integer && flow > 1e-3f ) {
+			float bx = 0.0f, bz = 0.0f, bank = 0.0f, pfov = 0.0f;
+			SofiaParkour_CalcSprintCamera( flow, cg.bobfracsin * 3.14159265f, turnSign, &pcfg, &bx, &bz, &bank, &pfov );
+			angles[ROLL] += bank;
+			VectorMA( origin, bx, cg.refdef.viewaxis[1], origin );
+			origin[2] += bz;
+		}
+		if ( mode == SOFIA_TRAV_LAND_ROLL ) {
+			angles[PITCH] += SofiaParkour_CalcLandRollPitch( mProg, &pcfg );
+		} else if ( mode == SOFIA_TRAV_MANTLE ) {
+			float mSin = sinf( mProg * 3.14159265f );
+			angles[PITCH] -= 3.5f * mSin;
+			angles[ROLL] += 3.0f * mSin;
+		}
+	}
+
 //===================================
 
 	// add view height
@@ -990,6 +1035,24 @@ static int CG_CalcFov( void ) {
 
 	// Simple (CS-style) zoom: client-only FOV tweak, no scope overlay
 	fov_x = CG_ApplySimpleZoomFov(fov_x);
+	if ( pm_sofiaSlide.integer && s_sofiaSlideBlend > 1e-3f ) {
+		sofiaSlideConfig_t cfg = SofiaSlide_DefaultConfig();
+		float progress = 0.0f, strafe = 0.0f, rollDeg = 0.0f, fovDeg = 0.0f;
+		qboolean sliding = BG_SofiaSlide_GetVisualState( cg.predictedPlayerState.clientNum, cg.time, &progress, &strafe );
+		SofiaSlide_CalcCameraEffects( sliding ? 1 : 0, progress, s_sofiaSlideStrafe, s_sofiaSlideBlend, &cfg, &rollDeg, &fovDeg );
+		fov_x += fovDeg;
+	}
+	if ( pm_sofiaParkour.integer && pm_sofiaSprintFlow.integer ) {
+		sofiaParkourConfig_t pcfg = SofiaParkour_DefaultConfig();
+		float flow = 0.0f, turnSign = 0.0f, mProg = 0.0f;
+		int mode = SOFIA_TRAV_NONE;
+		BG_SofiaParkour_GetVisualState( cg.predictedPlayerState.clientNum, cg.time, &flow, &turnSign, &mode, &mProg );
+		if ( flow > 1e-3f ) {
+			float bx = 0.0f, bz = 0.0f, bank = 0.0f, pfov = 0.0f;
+			SofiaParkour_CalcSprintCamera( flow, 0.0f, turnSign, &pcfg, &bx, &bz, &bank, &pfov );
+			fov_x += pfov;
+		}
+	}
 	float baseFovX = cg.fov;
 
 	if ( cg_fixedAspect.integer ) {

@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "g_local.h"
+#include "../sofia/bg_sofia_parkour_math.h"
 
 #include "ai_cast_fight.h"   // need these for avoidance
 
@@ -748,6 +749,11 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 						stunTime = 1000;
 					}
 				}
+				if ( pm_sofiaParkour.integer && pm_sofiaLandRoll.integer && BG_SofiaParkour_WasLandRollCushioned( ent->s.number ) ) {
+					sofiaParkourConfig_t cfg = SofiaParkour_DefaultConfig();
+					int isLethal = ( ent->health <= damage ) ? 1 : 0;
+					damage = SofiaParkour_ScaleFallDamage( damage, isLethal, 1, &cfg );
+				}
 				else
 				{
 					damage = 5; // never used
@@ -858,7 +864,13 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 				}
 
 				if ( event >= EV_FOOTSTEP && event <= EV_FOOTSTEP_CARPET ) {
-					AICast_AudibleEvent( ent->s.number, ent->s.pos.trBase, g_footstepAudibleRange.value );
+					float range = g_footstepAudibleRange.value;
+					if ( pm_sofiaSlide.integer && BG_SofiaSlide_IsActive( ent->s.number ) ) {
+						range *= 1.25f;
+					} else if ( pm_sofiaParkour.integer && BG_SofiaParkour_GetMode( ent->s.number ) != SOFIA_TRAV_NONE ) {
+						range *= 1.15f;
+					}
+					AICast_AudibleEvent( ent->s.number, ent->s.pos.trBase, range );
 				}
 
 			break;

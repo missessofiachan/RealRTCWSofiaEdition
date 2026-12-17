@@ -30,6 +30,19 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "client.h"
 #include "../sofia/client/cl_sofia_subtick.h"
+#include "../sofia/bg_sofia_parkour_math.h"
+
+static cvar_t *cg_sofiaQuickTurn = NULL;
+static sofiaQuickTurnState_t s_sofiaQuickTurn = { 0, 0, 0, 0.0f };
+
+static void CL_SofiaQuickTurn_f( void ) {
+	sofiaParkourConfig_t cfg;
+	if ( !cg_sofiaQuickTurn || !cg_sofiaQuickTurn->integer ) {
+		return;
+	}
+	cfg = SofiaParkour_DefaultConfig();
+	SofiaParkour_QuickTurnStart( &s_sofiaQuickTurn, cls.realtime, &cfg );
+}
 
 unsigned frame_msec;
 int old_com_frameTime;
@@ -363,6 +376,14 @@ void CL_AdjustAngles( void ) {
 
 	cl.viewangles[PITCH] -= speed * cl_pitchspeed->value * CL_KeyState( &kb[KB_LOOKUP] );
 	cl.viewangles[PITCH] += speed * cl_pitchspeed->value * CL_KeyState( &kb[KB_LOOKDOWN] );
+
+	if ( cg_sofiaQuickTurn && cg_sofiaQuickTurn->integer && s_sofiaQuickTurn.active ) {
+		sofiaParkourConfig_t cfg = SofiaParkour_DefaultConfig();
+		float dyaw = 0.0f;
+		if ( SofiaParkour_QuickTurnStep( &s_sofiaQuickTurn, cls.realtime, &cfg, &dyaw ) ) {
+			cl.viewangles[YAW] += dyaw;
+		}
+	}
 }
 
 /*
@@ -993,6 +1014,10 @@ void CL_MouseMove( usercmd_t *cmd ) {
 		if ( kb[KB_STRAFE].active ) {
 			cmd->rightmove = ClampChar( cmd->rightmove + m_side->value * mx );
 		} else {
+			if ( cg_sofiaQuickTurn && cg_sofiaQuickTurn->integer && s_sofiaQuickTurn.active ) {
+				sofiaParkourConfig_t cfg = SofiaParkour_DefaultConfig();
+				SofiaParkour_QuickTurnCancelOnMouse( &s_sofiaQuickTurn, mx, &cfg );
+			}
 			cl.viewangles[YAW] -= m_yaw->value * mx;
 		}
 
@@ -1446,6 +1471,8 @@ CL_InitInput
 */
 void CL_InitInput( void ) {
 	CL_SofiaSubtickInit();
+	cg_sofiaQuickTurn = Cvar_Get( "cg_sofiaQuickTurn", "1", CVAR_ARCHIVE );
+	Cmd_AddCommand( "sofia_quickturn", CL_SofiaQuickTurn_f );
 	Cmd_AddCommand( "centerview", IN_CenterView );
 
 	Cmd_AddCommand( "+moveup", IN_UpDown );
