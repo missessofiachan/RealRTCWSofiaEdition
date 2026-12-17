@@ -105,6 +105,7 @@ static vmCvar_t g_sofiaExemptBosses;
 static vmCvar_t g_sofiaAiCallouts;
 static vmCvar_t g_sofiaDynamicScripting;
 static vmCvar_t g_sofiaDirector;
+static vmCvar_t g_sofiaAiHardcore;
 static vmCvar_t g_sofiaMorale;
 static vmCvar_t g_sofiaRoomPlanner;
 static vmCvar_t g_sofiaAiTelemetry;
@@ -122,11 +123,12 @@ static int g_lastGlobalBarkTime = -10000;
 static void G_SofiaAIEnsureCvar( void ) {
 	if ( !g_sofiaAICvarInit ) {
 		trap_Cvar_Register( &g_sofiaAI, "g_sofiaAI", "1", CVAR_ARCHIVE );
-		trap_Cvar_Register( &g_sofiaSurvivalHunt, "g_sofiaSurvivalHunt", "1", CVAR_ARCHIVE );
+		trap_Cvar_Register( &g_sofiaSurvivalHunt, "g_sofiaSurvivalHunt", "0", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaExemptBosses, "g_sofiaExemptBosses", "0", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaAiCallouts, "g_sofiaAiCallouts", "1", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaDynamicScripting, "g_sofiaDynamicScripting", "1", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaDirector, "g_sofiaDirector", "-1", CVAR_ARCHIVE );
+		trap_Cvar_Register( &g_sofiaAiHardcore, "g_sofiaAiHardcore", "0", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaMorale, "g_sofiaMorale", "1", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaRoomPlanner, "g_sofiaRoomPlanner", "1", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaAiTelemetry, "g_sofiaAiTelemetry", "0", CVAR_ARCHIVE );
@@ -142,6 +144,7 @@ static void G_SofiaAIUpdateCvars( void ) {
 	trap_Cvar_Update( &g_sofiaAiCallouts );
 	trap_Cvar_Update( &g_sofiaDynamicScripting );
 	trap_Cvar_Update( &g_sofiaDirector );
+	trap_Cvar_Update( &g_sofiaAiHardcore );
 	trap_Cvar_Update( &g_sofiaMorale );
 	trap_Cvar_Update( &g_sofiaRoomPlanner );
 	trap_Cvar_Update( &g_sofiaAiTelemetry );
@@ -534,7 +537,13 @@ float G_SofiaAI_GetSpreadMult( int entNum ) {
 	if ( g_sofiaPlayerStyle == SOFIA_STYLE_RUSHER ) {
 		mult *= 0.85f;
 	}
+	mult *= SofiaAI_DifficultyProfile( g_sofiaAiHardcore.integer ).accuracyMult;
 	return mult;
+}
+
+int G_SofiaAI_GetHardcoreLevel( void ) {
+	G_SofiaAIEnsureCvar();
+	return g_sofiaAiHardcore.integer;
 }
 
 qboolean G_SofiaAI_IsPinned( int entNum ) {

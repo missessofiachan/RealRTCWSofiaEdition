@@ -11,6 +11,7 @@
 #include "g_sofia_ai.h"
 #include "g_sofia_stealth.h"
 #include "g_sofia_stealth_math.h"
+#include "g_sofia_ai_math.h"
 #include "g_sofia_acoustic_path_math.h"
 
 #define SOFIA_STEALTH_TICK_MS 100
@@ -567,6 +568,8 @@ float G_SofiaStealth_ScaleAudibleRange( int srcnum, vec3_t pos, float range ) {
 	int crouched = 0, isMetal = 0, isWood = 0, isSoft = 0;
 	trace_t tr;
 	vec3_t start, down;
+
+	range *= SofiaAI_DifficultyProfile( G_SofiaAI_GetHardcoreLevel() ).awarenessScale;
 
 	G_SofiaStealthEnsureCvar();
 	/* Gunfire/explosions (>= 500u) already compute their own radius; only scale footstep/movement sounds */

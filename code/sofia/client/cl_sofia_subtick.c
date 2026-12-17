@@ -44,7 +44,7 @@ void CL_SofiaSubtickReset( void ) {
 }
 
 void CL_SofiaSubtickInit( void ) {
-	cl_subtickAim = Cvar_Get( "cl_subtickAim", "0", CVAR_ARCHIVE );
+	cl_subtickAim = Cvar_Get( "cl_subtickAim", "1", CVAR_ARCHIVE );
 	CL_SofiaSubtickReset();
 }
 

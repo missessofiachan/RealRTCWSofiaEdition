@@ -20,7 +20,7 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 
 | CVar | Default | Values | Description |
 | :--- | :--- | :--- | :--- |
-| `cl_subtickAim` | `0` | `0` / `1` | Bypasses `m_filter` smoothing lag and flushes attack-edge packets immediately without waiting for `cl_maxpackets`. |
+| `cl_subtickAim` | `1` | `0` / `1` | Bypasses `m_filter` smoothing lag and flushes attack-edge packets immediately without waiting for `cl_maxpackets`. |
 | `cl_sofiaLowLatency` | `1` | `0` = off, `1` = JIT + queue depth 1, `2` = Ultra (depth 0) | Vendor-agnostic Reflex-style JIT pre-input sleep + `GL_ARB_sync` render queue cap. |
 | `cl_sofiaLatencyMarginUs` | `600` | `100` – `4000` | Safety headroom (µs) subtracted from JIT pre-input sleep. |
 | `cl_sofiaVrrAutoCap` | `0` | `0` / `1` | Auto-caps uncapped FPS to `Hz - Hz^2/3600` for VRR. |
@@ -31,13 +31,14 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 | `g_sofiaStealth` | `1` | `0` / `1` | Tier 1 StealthCat AI (gradual suspicion, light/crouch visibility, surface/wall noise scaling, LKP decay). |
 | `cg_sofiaStealthHud` | `0` | `0` / `1` | Directional detection arc ticks around crosshair when AI suspicion rises. |
 | `g_sofiaAI` | `1` | `0` / `1` | Tier 1 CAI (suppression/pinning, 2s radio alert delay, friendly-fire hold, Turing Test humanization, utility scorer). |
+| `g_sofiaAiHardcore` | `0` | `0` = standard, `1` = Hardened, `2` = Brutal | Optional AI difficulty multiplier: tightens accuracy (`0.78x` / `0.60x`), speeds up reactions, resists suppression, and widens stealth hearing (`1.30x` / `1.60x`). |
 | `g_sofiaAiCallouts` | `1` | `0` / `1` | Audible contextual squad voice barks on tactic transitions with per-NPC and squad-wide cooldowns. |
 | `g_sofiaDynamicScripting` | `1` | `0` / `1` | Online playbook weight adaptation (`[0.5, 2.0]`) feeding into the Utility Scorer. |
 | `g_sofiaDirector` | `-1` | `-1` = auto (Survival on, Campaign off), `0` = off, `1` = on | 1D AI Director (`BUILD_UP` / `PEAK` / `RELAX`) pacing scalar. |
 | `g_sofiaMorale` | `1` | `0` / `1` | OCC-inspired affective appraisal & squad morale (`STEADY` / `SHAKEN` / `BROKEN`) feeding into utility & callouts. |
 | `g_sofiaRoomPlanner` | `1` | `0` / `1` | Room-level symbolic portal/doorway squad planner (`PLAN_PIN_AND_FLANK`, `PLAN_FALLBACK_REGROUP`). |
 | `g_sofiaAiTelemetry` | `0` | `0` / `1` | Opt-in JSONL combat analytics ring buffer written to `sofia_ai_telemetry.jsonl`. |
-| `g_sofiaSurvivalHunt` | `1` | `0` / `1` | Survival hide-and-seek: guards fan out to sweep LKP & map instead of omnisciently knowing where you are. |
+| `g_sofiaSurvivalHunt` | `0` | `0` / `1` | Survival hide-and-seek: guards fan out to sweep LKP & map instead of omnisciently knowing where you are. |
 | `pm_sofiaSlide` | `1` | `0` / `1` | Balanced tactical sprint-slide (stamina/cooldown gated, downhill slope boost, jump-cancel speed clamp, ADS block). |
 | `pm_sofiaParkour` | `1` | `0` / `1` | Master toggle for Mirror's Edge-inspired tactical movement suite (`0` restores vanilla RealRTCW movement). |
 | `pm_sofiaSprintFlow` | `1` | `0` / `1` | Progressive sprint momentum ramp, cornering bleed, weapon-weight scaling, and stride camera/viewmodel feel. |
@@ -72,7 +73,7 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `r_vbo` | `1` | `0` = vanilla client-side arrays, `1` = static BSP world VBO caching | Caches static BSP world faces in GPU VBOs (`GL_STATIC_DRAW`) (`vid_restart` to toggle). |
 | `r_sofiaFbo` | `1` | `0` = disabled, `1` = enabled | Offscreen FBO scene rendering with MSAA/HDR support. |
 | `r_hdr` | `1` | `0` = `GL_RGBA8`, `1` = `GL_RGBA16F` | Uses 16-bit float HDR render target when `r_sofiaFbo` is active (falls back to `GL_RGBA8` if unsupported). |
-| `r_sofiaBloom` | `0` | `0` = off, `1` = subtle bloom | Optional subtle bloom pass on the resolved FBO scene. |
+| `r_sofiaBloom` | `1` | `0` = off, `1` = subtle bloom | Optional subtle bloom pass on the resolved FBO scene. |
 | `fs_pk3Cache` | `1` | `0` = disabled, `1` = disk cache (`pk3cache.dat`) | Caches `.pk3` central-directory metadata and checksums on disk to speed up startup and `FS_Restart`. |
 | `g_sofiaExemptBosses` | `0` | `0` = disabled (default), `1` = exempt bosses & super-soldiers | Exempts bosses and super-soldiers (Proto/Super Soldiers, Heinrich, Helga) from human tactical AI overrides. Mindless/beast enemies (zombies, lopers, dogs, flesh) are always exempted. |
 

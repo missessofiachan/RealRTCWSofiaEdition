@@ -419,4 +419,36 @@ static inline float SofiaAI_DoorPieYawOffset( float progress01, float maxSweepDe
 	return sinf( p * 6.2831853f ) * maxSweepDeg;
 }
 
+typedef struct {
+	float accuracyMult;       /* < 1.0 = tighter spread */
+	float reactionScale;      /* < 1.0 = faster reaction */
+	float suppressionResist;  /* < 1.0 = harder to suppress */
+	float awarenessScale;     /* > 1.0 = wider hearing / faster suspicion */
+	float aggressionBonus;    /* > 0.0 = more aggressive utility bias */
+} sofiaAiDifficultyProfile_t;
+
+static inline sofiaAiDifficultyProfile_t SofiaAI_DifficultyProfile( int level ) {
+	sofiaAiDifficultyProfile_t p;
+	if ( level >= 2 ) {
+		p.accuracyMult      = 0.60f;
+		p.reactionScale     = 0.55f;
+		p.suppressionResist = 0.55f;
+		p.awarenessScale    = 1.60f;
+		p.aggressionBonus   = 0.30f;
+	} else if ( level == 1 ) {
+		p.accuracyMult      = 0.78f;
+		p.reactionScale     = 0.75f;
+		p.suppressionResist = 0.75f;
+		p.awarenessScale    = 1.30f;
+		p.aggressionBonus   = 0.15f;
+	} else {
+		p.accuracyMult      = 1.00f;
+		p.reactionScale     = 1.00f;
+		p.suppressionResist = 1.00f;
+		p.awarenessScale    = 1.00f;
+		p.aggressionBonus   = 0.00f;
+	}
+	return p;
+}
+
 #endif

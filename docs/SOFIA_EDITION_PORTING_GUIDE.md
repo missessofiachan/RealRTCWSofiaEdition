@@ -20,6 +20,12 @@ Sofia Edition isolates all gameplay, rendering, input, and platform enhancements
 
 * [7. Standalone Unit Tests & Porting Verification](#7-standalone-unit-tests--porting-verification)
 
+* [9. Dual-Renderer (`opengl2` / `rend2`), Hot-Path & Stealth Extensions](#9-dual-renderer-opengl2--rend2-hot-path--stealth-extensions)
+
+* [10. Next-Gen Tactical AI (Wave 1 & Wave 2)](#10-next-gen-tactical-ai-wave-1--wave-2)
+
+* [11. Grounded Tactical Movement & Traversal Suite](#11-grounded-tactical-movement--traversal-suite)
+
 ## System Architecture & Integration Contract
 
 ### Layer & Module Isolation
@@ -399,3 +405,34 @@ All Sofia Edition modules are grouped under `code/sofia/{client,game,cgame,rende
   - **Async Disk I/O (`sys_sofia_asyncio.{h,c}`):** Single-writer 32-slot FIFO queue for atomic writes, appends, and TGA screenshots, flushed synchronously on `Com_Error()` and `Com_Shutdown()`.
 * **Linux Crash Stack-Trace Capture (`code/sys/sys_main.c`):** Under `#if defined(__linux__) && defined(__GLIBC__)`, `Sys_SigHandler()` includes `<execinfo.h>` and logs up to 64 frames via `backtrace()` / `backtrace_symbols()` to `CON_LogWrite()` and `stderr` before `Sys_ErrorDialog()` flushes `crashlog.txt`.
 * **TODO (`rend2` MSAA):** `tr_fbo.c` currently forces `multisample = 0` so `rend2` stays on the single-sampled HDR FBO path; re-enable once `msaaResolveFbo` resolves cleanly with `r_hdr` / `r_postProcess`.
+
+---
+
+## 10. Next-Gen Tactical AI (Wave 1 & Wave 2)
+
+Modular pure-C headers under `code/sofia/game/` wired into `g_sofia_ai.c` and `g_main.c` (`G_SofiaAI_Shutdown()`):
+
+- **Utility-Based Decision Scorer (`ai_sofia_utility.h`):** Normalized `[0.0, 1.0]` scoring across weapon-range curves, inertia, safety gates, and anti-camping staleness breakers.
+- **LKP Belief & Dynamic Scripting (`ai_sofia_belief.h`, `ai_sofia_director.h`):** Expanding/pruned LKP belief volume with 8-sector angular bitmask clearing, online playbook weight adaptation (`g_sofiaDynamicScripting`, `[0.5, 2.0]`), and a 1D AI Director (`g_sofiaDirector`, `BUILD_UP` / `PEAK` / `RELAX`).
+- **Morale, Room Planner & Telemetry (`ai_sofia_morale.h`, `ai_sofia_planner.h`, `ai_sofia_telemetry.h`):** OCC-inspired squad morale (`STEADY` / `SHAKEN` / `BROKEN`, `g_sofiaMorale`), symbolic portal/doorway squad planner (`g_sofiaRoomPlanner`), audible squad callouts (`g_sofiaAiCallouts`), and opt-in JSONL combat telemetry (`g_sofiaAiTelemetry` -> `sofia_ai_telemetry.jsonl`).
+- **Verification:** `tests/test_sofia_ai_tactics.c` and `tests/test_sofia_ai_wave2.c`.
+
+---
+
+## 11. Grounded Tactical Movement & Traversal Suite
+
+Pure-C, engine-independent movement math in `code/sofia/bg_sofia_slide_math.h` and `code/sofia/bg_sofia_parkour_math.h`, wired into `bg_pmove.c`, `g_active.c`, `cg_view.c`, `cg_weapons.c`, and `cl_input.c` with **zero changes** to `playerState_t`, `gentity_t`, `cast_state_t`, `level_locals_t`, or `pmoveExt_t`.
+
+- **Zero-ABI-Break State Storage:** Uses transient side-tables (`s_sofiaSlideState[MAX_CLIENTS]` and `s_sofiaParkourState[MAX_CLIENTS]`) in `bg_pmove.c` with `lastCmdTime` prediction-rollback and map/savegame reload reset safety. All traversal modes (`SLIDE`, `VAULT`, `MANTLE`, `LAND_ROLL`) are mutually exclusive.
+- **Balanced Tactical Sprint-Slide (`pm_sofiaSlide`):**
+  - Triggers when sprinting + pressing Crouch on ground (`>= 4000` stamina, `3500` upfront cost, `1.25s` cooldown).
+  - Runs before `PM_Friction()` in `PM_WalkMove()` with capped initial impulse (`1.30x` sprint, `1.35x` flat cap), downhill/uphill slope modifiers (`1.45x` downhill cap), `18%` lateral carving, jump-cancel horizontal speed clamping, ADS blocking + hipfire spread penalty, damped camera roll/FOV kick, and `1.25x` `g_sofiaStealth` footstep noise.
+- **Momentum-Driven Sprint Flow (`pm_sofiaParkour`, `pm_sofiaSprintFlow`):**
+  - Smoothstep sprint ramp (`0.72s`), gentle turn preservation (`< 35°`), sharp-turn bleed (`> 70°`), 3-tier weapon-weight scaling (`Light` `1.0x`, `Medium` `0.90x`, `Heavy` `0.72x`), figure-8 stride camera bob, turn banking, FOV bloom, and spring-damped weapon tuck.
+- **Hardened Vault & Ledge Mantle (`pm_sofiaVault`):**
+  - 2-trace ledge detector + destination bbox clearance check: Quick Vault (`19–36u`, `0.28s`, `10%` stamina) and Ledge Mantle (`37–56u`, `0.48s`, `20%` stamina, firing & ADS blocked).
+  - Strictly caps at `56u`, rejects `CONTENTS_PLAYERCLIP`, `SURF_SKY`, `SURF_NODRAW`, `normal.z < 0.70`, and Heavy weapons; enforces `0.60s` cooldown and one-vault-per-air-arc; supports Cancel-to-Drop during `progress < 0.5f`.
+- **Timed Landing Cushion (`pm_sofiaLandRoll`) & 180° Quick-Turn (`cg_sofiaQuickTurn`):**
+  - `250ms` pre-land crouch buffer reduces non-lethal fall damage by `45%` (lethal falls untouched) with `0.35s` ADS recovery.
+  - `sofia_quickturn` executes an ease-in-out `180°` yaw pivot over `0.18s` (`0.5s` cooldown, mouse-flick cancel).
+- **Verification:** `tests/test_sofia_slide.c` and `tests/test_sofia_parkour.c`.

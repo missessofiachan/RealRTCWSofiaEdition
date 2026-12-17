@@ -43,7 +43,7 @@ static sofiaFboState_t g_sofiaFbo;
 void R_SofiaFBO_RegisterCvars( void ) {
 	r_sofiaFbo = ri.Cvar_Get( "r_sofiaFbo", "1", CVAR_ARCHIVE );
 	r_hdr = ri.Cvar_Get( "r_hdr", "1", CVAR_ARCHIVE );
-	r_sofiaBloom = ri.Cvar_Get( "r_sofiaBloom", "0", CVAR_ARCHIVE );
+	r_sofiaBloom = ri.Cvar_Get( "r_sofiaBloom", "1", CVAR_ARCHIVE );
 }
 
 static void R_SofiaFBO_DestroyTargets( void ) {
