@@ -43,7 +43,7 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 | | `snd_sofia_acoustics_math.h`, `snd_sofia_acoustics.{h,c}` | Air absorption, doorway diffraction, micro-variation, source radius, limiter, & blast ducking |
 | | `snd_sofia_worker_math.h`, `snd_sofia_worker.{h,c}` | Background acoustics worker thread, read-only raycast jobs, & door AABB intersection |
 | | `cl_sofia_subtick_math.h` | Pure-C subtick edge detection & rate-limited flush helpers |
-| | `cl_sofia_discord_math.h` | UTF-8-safe Discord RPC card formatting, mod/difficulty badges, & JSON builders |
+| | `cl_sofia_discord_math.h` | UTF-8-safe Discord RPC card formatting, `g_sofiaWeaponNames[]` / `SofiaDiscord_FormatWeaponName()`, mod/difficulty badges, & JSON builders |
 | `code/sofia/qcommon/` | `sys_sofia_asyncio.{h,c}`, `fs_sofia_pk3cache_math.h` | Single-writer 32-slot async disk I/O worker thread, shutdown flush, & `pk3cache.dat` v2 FNV-1a integrity |
 | **Renderer** (`code/sofia/renderer/`) | `tr_sofia_vbo_math.h`, `tr_sofia_vbo.{h,c}` | `O(1)` hash-indexed static BSP `SF_FACE` VBO caching (`r_vbo`) & merged lightmap atlases (`r_mergeLightmaps`) |
 | | `tr_sofia_fbo_math.h`, `tr_sofia_fbo.{h,c}` | Offscreen 16-bit HDR/MSAA FBO pipeline (`r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`) |
@@ -51,7 +51,7 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 | | `tr_sofia_texpool_math.h`, `tr_sofia_texpool.{h,c}` | Parallel map-load `TGA`/`JPG` texture decoding worker pool for `rend2` |
 | | `tr_sofia_rend2_math.h`, `tr_sofia_dlight_shadow_math.h` | Pure-C CSM texel snapping, bloom mip sizing, Fresnel, & dlight shadow slot/attenuation math |
 | **Game** (`code/sofia/game/`) | `g_sofia_ai_math.h`, `ai_sofia_utility.h`, `ai_sofia_belief.h`, `ai_sofia_director.h`, `ai_sofia_morale.h`, `ai_sofia_planner.h`, `ai_sofia_telemetry.h`, `g_sofia_ai.{h,c}` | Tactical AI (4-tier staggering, suppression/pinning, Turing Test humanization, utility scorer, LKP belief volume, dynamic scripting, 1D director, morale, room planner, telemetry) |
-| | `g_sofia_ballistics_math.h`, `g_sofia_ballistics.{h,c}` | Velocity-driven WW2 projectile ballistics, gravity drop, drag, & muzzle-to-sightline convergence |
+| | `g_sofia_ballistics_math.h`, `g_sofia_ballistics.{h,c}` | Full-arsenal WW2 projectile ballistics (small arms always on), exponential drag, midpoint gravity, battle-zeroing, kinetic damage drop-off, & subsonic profiles |
 | | `g_sofia_stealth_math.h`, `g_sofia_stealth.{h,c}`, `g_sofia_acoustic_path_math.h` | Lightgrid + sun-ray shadow visibility, surface-aware noise, acoustic path evaluation, & suspicion decay |
 | | `g_sofia_overlay.{h,c}` | Server-side entity scanning for treasures, secrets, exits, and objectives |
 | | `bg_sofia_slide_math.h` | Pure-C tactical sprint-slide physics, slope boost, stamina/cooldown gates, & camera-tilt math |

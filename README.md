@@ -33,7 +33,7 @@ Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine
 - **Core fast-paths & filesystem limits:** `sqrtf`/`fabsf` math replacements in `q_math.c` and raised `.pk3` hash/directory limits in `files.c` (`MAX_FILEHASH_SIZE 4096`, `MAX_FOUND_FILES 0x4000`, plus atomic `pk3cache.dat` v2 with FNV-1a integrity verification via `fs_pk3Cache`).
 
 ### Ballistics & Gunplay
-- **WW2 weapon ballistics:** Velocity-driven physical projectile flight with gravity drop, drag, and stepped segment traces for rifles, heavy/mounted weapons, and long-range profiles while keeping close/medium sidearms and SMGs snappy.
+- **WW2 weapon ballistics:** Full-arsenal velocity-driven projectile flight (with small arms always on) tied directly into the game's weapon firing and realism options—featuring per-weapon cartridge velocities, exponential aerodynamic drag, midpoint gravity, per-weapon battle-zero sight elevation, kinetic damage drop-off, and subsonic profiles.
 - **Shotgun pellet & spread behavior:** Multi-pellet spread cones (distinguishing pump/trench vs. semi-auto shotguns) with stronger long-range drag and drop.
 - **Muzzle-to-sightline convergence:** Traces the camera sightline to converge muzzle trajectories and shotgun cones onto the true aim point with low-cover clearance checks.
 
@@ -60,7 +60,7 @@ Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine
 
 ### Navigation, HUD & Social
 - **World-space waypoints:** Subtle pip-by-default, single-focus hover-to-reveal markers for Treasures (`cg_sofiaTreasureOverlay`), Secrets (`cg_sofiaSecretOverlay`), and Level Entry/Exit + Objectives (`cg_sofiaNavOverlay`).
-- **Off-thread Discord Rich Presence (`cl_sofiaDiscordRPC`):** Lock-free / `trylock` background `pthread` Unix-socket IPC client with main-thread `fs_game`/`description.txt` mod detection, `g_gameskill`/`g_realism` difficulty badges, themed UTF-8 emojis, `assets` tooltips, UTF-8-safe JSON escaping, immediate `"activity":null` clear on disable, and map/wave formatting across Base, *Cursed Sands*, ET SP, *The Dark Army*, and Survival.
+- **Off-thread Discord Rich Presence (`cl_sofiaDiscordRPC`):** Lock-free / `trylock` background `pthread` Unix-socket IPC client with main-thread `fs_game`/`description.txt` mod detection, `g_gameskill`/`g_realism` difficulty badges, full historical WW2 weapon-name formatting across the RealRTCW arsenal, themed UTF-8 emojis, `assets` tooltips, UTF-8-safe JSON escaping, immediate `"activity":null` clear on disable, and map/wave formatting across Base, *Cursed Sands*, ET SP, *The Dark Army*, and Survival.
 
 ### Linux Build & Steam Integration
 - **Native Linux build script (`build.sh`):** Immutable-OS-friendly build pipeline (`Bazzite` / `Distrobox`), linking with `mold` and statically linked `mimalloc`, compiled with `-O3 -march=native -flto=auto`, `$ORIGIN/lib` `DT_RPATH` bundling, and Wayland HiDPI 4K scaling.

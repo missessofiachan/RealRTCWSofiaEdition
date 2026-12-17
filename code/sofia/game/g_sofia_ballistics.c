@@ -3,7 +3,7 @@
 #include "g_sofia_ballistics.h"
 #include "g_sofia_ballistics_math.h"
 
-#define SOFIA_MAX_BALLISTIC_ROUNDS 64
+#define SOFIA_MAX_BALLISTIC_ROUNDS 256
 
 typedef struct {
 	qboolean active;
@@ -13,8 +13,10 @@ typedef struct {
 	int damage;
 	vec3_t pos;
 	vec3_t vel;
+	float muzzleSpeed;
 	float gravityScale;
 	float dragCoeff;
+	float minDamageRatio;
 	int expireTime;
 } sofiaBallisticRound_t;
 
@@ -23,42 +25,63 @@ static int g_lastBallisticsTime = 0;
 
 extern qboolean Bullet_Fire_Extended( gentity_t *source, gentity_t *attacker, vec3_t start, vec3_t end, float spread, int damage, int recursion );
 
-static void SofiaBallistics_ClassifyWeapon( int weapon, int *outHeavy, int *outRifle, int *outShotgun, int *outPumpShotgun ) {
-	*outHeavy = 0;
-	*outRifle = 0;
-	*outShotgun = 0;
-	*outPumpShotgun = 0;
+sofiaBallisticWeapon_t G_SofiaBallistics_MapWeapon( int weapon ) {
 	switch ( weapon ) {
-	case WP_M97:
-		*outShotgun = 1;
-		*outPumpShotgun = 1;
-		break;
-	case WP_AUTO5:
-		*outShotgun = 1;
-		break;
+	case WP_LUGER:         return SOFIA_BALLISTIC_LUGER;
+	case WP_SILENCER:      return SOFIA_BALLISTIC_SILENCER;
+	case WP_COLT:
+	case WP_AKIMBO:        return SOFIA_BALLISTIC_COLT;
+	case WP_TT33:
+	case WP_DUAL_TT33:     return SOFIA_BALLISTIC_TT33;
+	case WP_REVOLVER:      return SOFIA_BALLISTIC_REVOLVER;
+	case WP_HDM:           return SOFIA_BALLISTIC_HDM;
+
+	case WP_MP34:          return SOFIA_BALLISTIC_MP34;
+	case WP_MP40:          return SOFIA_BALLISTIC_MP40;
+	case WP_THOMPSON:      return SOFIA_BALLISTIC_THOMPSON;
+	case WP_STEN:          return SOFIA_BALLISTIC_STEN;
+	case WP_PPSH:          return SOFIA_BALLISTIC_PPSH;
+
 	case WP_MAUSER:
-	case WP_SNIPERRIFLE:
-	case WP_SNOOPERSCOPE:
-	case WP_FG42SCOPE:
-	case WP_DELISLESCOPE:
+	case WP_SNIPERRIFLE:   return SOFIA_BALLISTIC_MAUSER;
+	case WP_MOSIN:         return SOFIA_BALLISTIC_MOSIN;
+	case WP_M1GARAND:      return SOFIA_BALLISTIC_M1GARAND;
+	case WP_G43:           return SOFIA_BALLISTIC_G43;
 	case WP_M1941:
-	case WP_M1941SCOPE:
+	case WP_M1941SCOPE:    return SOFIA_BALLISTIC_M1941;
+	case WP_DELISLE:
+	case WP_DELISLESCOPE:  return SOFIA_BALLISTIC_DELISLE;
 	case WP_GARAND:
-	case WP_MOSIN:
-	case WP_G43:
-	case WP_MP44:
-		*outRifle = 1;
-		break;
-	case WP_VENOM:
+	case WP_SNOOPERSCOPE:  return SOFIA_BALLISTIC_SNOOPER;
+
+	case WP_MP44:          return SOFIA_BALLISTIC_MP44;
 	case WP_FG42:
-	case WP_BAR:
-	case WP_MG42M:
-	case WP_BROWNING:
-		*outHeavy = 1;
-		break;
-	default:
-		break;
+	case WP_FG42SCOPE:     return SOFIA_BALLISTIC_FG42;
+	case WP_BAR:           return SOFIA_BALLISTIC_BAR;
+
+	case WP_M97:           return SOFIA_BALLISTIC_M97;
+	case WP_AUTO5:         return SOFIA_BALLISTIC_AUTO5;
+	case WP_M30:           return SOFIA_BALLISTIC_M30;
+
+	case WP_BROWNING:      return SOFIA_BALLISTIC_BROWNING;
+	case WP_MG42M:         return SOFIA_BALLISTIC_MG42M;
+	case WP_VENOM:         return SOFIA_BALLISTIC_VENOM;
+	default:               return SOFIA_BALLISTIC_NONE;
 	}
+}
+
+sofiaBallisticProfile_t G_SofiaBallistics_GetProfileForWeapon( int weapon ) {
+	return SofiaBallistics_GetWeaponProfile( G_SofiaBallistics_MapWeapon( weapon ), 1 );
+}
+
+qboolean G_SofiaBallistics_IsSubsonic( int weapon ) {
+	sofiaBallisticProfile_t prof = SofiaBallistics_GetWeaponProfile( G_SofiaBallistics_MapWeapon( weapon ), 1 );
+	return prof.isSubsonic ? qtrue : qfalse;
+}
+
+int G_SofiaBallistics_GetPelletCount( int weapon ) {
+	sofiaBallisticProfile_t prof = SofiaBallistics_GetWeaponProfile( G_SofiaBallistics_MapWeapon( weapon ), 1 );
+	return ( prof.pelletCount > 0 ) ? prof.pelletCount : 1;
 }
 
 void G_SofiaBallistics_Init( void ) {
@@ -67,7 +90,7 @@ void G_SofiaBallistics_Init( void ) {
 }
 
 qboolean G_SofiaBallistics_Fire( gentity_t *ent, const vec3_t muzzlePos, const vec3_t aimEnd, float spread, int damage ) {
-	int isHeavy = 0, isRifle = 0, isShotgun = 0, isPump = 0, i;
+	int i;
 	sofiaBallisticProfile_t prof;
 	vec3_t dir, fwd;
 	sofiaBallisticRound_t *slot = NULL;
@@ -76,8 +99,7 @@ qboolean G_SofiaBallistics_Fire( gentity_t *ent, const vec3_t muzzlePos, const v
 		return qfalse;
 	}
 
-	SofiaBallistics_ClassifyWeapon( ent->s.weapon, &isHeavy, &isRifle, &isShotgun, &isPump );
-	prof = SofiaBallistics_GetProfile( ent->s.weapon, isHeavy, isRifle, isShotgun, isPump );
+	prof = G_SofiaBallistics_GetProfileForWeapon( ent->s.weapon );
 	if ( !prof.isBallistic ) {
 		return qfalse;
 	}
@@ -102,15 +124,26 @@ qboolean G_SofiaBallistics_Fire( gentity_t *ent, const vec3_t muzzlePos, const v
 	}
 	SofiaBallistics_ConvergeDir( muzzlePos, aimEnd, fwd, dir );
 
+	/* Per-weapon battle-zero elevation compensation */
+	if ( prof.zeroDist > 0.0f ) {
+		float zeroOffsetZ = SofiaBallistics_CalcZeroOffsetZ( prof.muzzleSpeed, g_gravity.value, prof.gravityScale, prof.zeroDist );
+		if ( zeroOffsetZ > 0.0f ) {
+			dir[2] += zeroOffsetZ / prof.zeroDist;
+			VectorNormalize( dir );
+		}
+	}
+
 	slot->active = qtrue;
 	slot->attackerNum = ent->s.number;
 	slot->weapon = ent->s.weapon;
-	slot->spread = spread;
+	slot->spread = spread * prof.spreadScale;
 	slot->damage = damage;
 	VectorCopy( muzzlePos, slot->pos );
 	VectorScale( dir, prof.muzzleSpeed, slot->vel );
+	slot->muzzleSpeed = prof.muzzleSpeed;
 	slot->gravityScale = prof.gravityScale;
 	slot->dragCoeff = prof.dragCoeff;
+	slot->minDamageRatio = prof.minDamageRatio;
 	slot->expireTime = level.time + (int)( prof.maxLifeSec * 1000.0f );
 	return qtrue;
 }
@@ -156,7 +189,15 @@ void G_SofiaBallistics_Tick( void ) {
 
 		trap_Trace( &tr, r->pos, NULL, NULL, nextPos, r->attackerNum, MASK_SHOT );
 		if ( tr.fraction < 1.0f ) {
-			Bullet_Fire_Extended( attacker, attacker, r->pos, nextPos, r->spread, r->damage, 0 );
+			float curSpeed = VectorLength( r->vel );
+			float dmgScale = SofiaBallistics_DamageScale( curSpeed, r->muzzleSpeed, r->minDamageRatio );
+			int hitDamage = (int)( (float)r->damage * dmgScale + 0.5f );
+
+			if ( hitDamage < 1 && r->damage > 0 ) {
+				hitDamage = 1;
+			}
+
+			Bullet_Fire_Extended( attacker, attacker, r->pos, nextPos, r->spread, hitDamage, 0 );
 			r->active = qfalse;
 		} else {
 			VectorCopy( nextPos, r->pos );

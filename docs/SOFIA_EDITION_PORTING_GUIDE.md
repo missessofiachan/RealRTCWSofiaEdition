@@ -303,7 +303,16 @@ Running Discord Rich Presence directly on the main render loop risks frame hitch
 
   3. Fallback `/tmp/discord-ipc-0..9`
 
-* **Telemetry Snapshot:** The main thread updates a lightweight, mutex-guarded state struct containing resolved level name (covering Base RTCW, PS2/Xbox *Cursed Sands*, ET SP, *The Dark Army*, and Survival waves), HP percentage, active weapon, kill count, score, secrets found, and gold collected. The worker thread serializes JSON payloads and handles reconnection backoff asynchronously.
+* **Telemetry Snapshot:** The main thread updates a lightweight, mutex-guarded state struct containing resolved level name (covering Base RTCW, PS2/Xbox *Cursed Sands*, ET SP, *The Dark Army*, and Survival waves), HP percentage, active weapon (formatted via the `bg_misc.c`-verified `g_sofiaWeaponNames[]` lookup table and `SofiaDiscord_FormatWeaponName()` into full historical WW2 designations), kill count, score, secrets found, and gold collected. The worker thread serializes JSON payloads and handles reconnection backoff asynchronously.
+
+### Full-Arsenal WW2 Projectile Ballistics
+
+**Modules:** `g_sofia_ballistics_math.h`, `g_sofia_ballistics.{h,c}`
+
+* **Engine-Independent Arsenal Profiles:** `sofiaBallisticWeapon_t` and `SofiaBallistics_GetWeaponProfile()` cover the full RealRTCW arsenal (pistols, revolvers, SMGs, bolt/semi-auto rifles, suppressed subsonic carbines like the De Lisle & Snooper, assault rifles, M97/Auto-5/M30 shotguns, and MGs/Venom), with small-arms ballistics always enabled.
+* **Aerodynamic Drag & Gravity:** `SofiaBallistics_Step()` applies exponential aerodynamic drag (`expf(-dragCoeff * dt)`) and semi-implicit midpoint gravity integration.
+* **Battle-Zeroing & Damage Drop-Off:** Per-weapon sight elevation (`zeroDist` / `SofiaBallistics_CalcZeroOffsetZ()`) and velocity-based kinetic energy damage falloff (`SofiaBallistics_DamageScale()` with per-weapon `minDamageRatio` floor).
+* **Subsonic & Shotgun Helpers:** `isSubsonic` / `G_SofiaBallistics_IsSubsonic()`, choke/spread scaling (`spreadScale`), `G_SofiaBallistics_GetPelletCount()`, and a `256`-round transient static pool (`SOFIA_MAX_BALLISTIC_ROUNDS`) with zero savegame/ABI struct changes.
 
 ## 6. Native Linux Steamshim & Portable Builds
 

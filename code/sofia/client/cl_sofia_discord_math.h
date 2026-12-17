@@ -16,6 +16,11 @@ typedef struct {
 } sofiaMapName_t;
 
 typedef struct {
+	const char *raw;
+	const char *name;
+} sofiaWeaponName_t;
+
+typedef struct {
 	char map[64];
 	char weap[64];
 	int hp;
@@ -48,46 +53,87 @@ typedef struct {
 } sofiaRpcCard_t;
 
 static const sofiaMapName_t g_sofiaMapNames[] = {
-	/* Base Game */
-	{ "escape1", "Escape! - Part 1" },
-	{ "escape2", "Escape! - Part 2" },
-	{ "tram", "Tram Ride" },
-	{ "village1", "Village" },
-	{ "crypt1", "Catacombs" },
-	{ "crypt2", "Crypt" },
-	{ "church", "The Defiled Church" },
-	{ "boss1", "The Dark Secret" },
-	{ "forest", "Forest Compound" },
-	{ "rocket", "Rocket Base" },
-	{ "baseout", "Radar Installation" },
-	{ "assault", "Air Base Assault" },
-	{ "sfm", "Kugelstadt" },
-	{ "factory", "The Bombed Factory" },
-	{ "trainyard", "The Trainyards" },
-	{ "swf", "Secret Weapons Facility" },
-	{ "norway", "Ice Station Norway" },
-	{ "xlabs", "X-Labs" },
-	{ "boss2", "Super Soldier" },
-	{ "dam", "Bramburg Dam" },
-	{ "village2", "Paderborn Village" },
-	{ "chateau", "Chateau Schufstaffel" },
-	{ "dark", "Unhallowed Ground" },
-	{ "dig", "The Dig" },
-	{ "castle", "Return to Castle Wolfenstein" },
-	{ "end", "Heinrich" },
+	/* Base Game (Return to Castle Wolfenstein) */
+	{ "escape1", "Ominous Rumors: Escape!" },
+	{ "escape2", "Ominous Rumors: Castle Keep" },
+	{ "tram", "Ominous Rumors: Tram Ride" },
+	{ "village1", "Dark Secret: Village" },
+	{ "crypt1", "Dark Secret: Catacombs" },
+	{ "crypt2", "Dark Secret: Crypt" },
+	{ "church", "Dark Secret: The Defiled Church" },
+	{ "boss1", "Dark Secret: The Dark Secret" },
+	{ "forest", "Weapons of Vengeance: Forest Compound" },
+	{ "rocket", "Weapons of Vengeance: Rocket Base" },
+	{ "baseout", "Weapons of Vengeance: Radar Installation" },
+	{ "assault", "Weapons of Vengeance: Air Base Assault" },
+	{ "sfm", "Deadly Designs: Kugelstadt" },
+	{ "factory", "Deadly Designs: The Bombed Factory" },
+	{ "trainyard", "Deadly Designs: The Trainyards" },
+	{ "swf", "Deadly Designs: Secret Weapons Facility" },
+	{ "norway", "Deathshead's Playground: Ice Station Norway" },
+	{ "xlabs", "Deathshead's Playground: X-Labs" },
+	{ "boss2", "Deathshead's Playground: Super Soldier" },
+	{ "dam", "Return Engagement: Bramburg Dam" },
+	{ "village2", "Return Engagement: Paderborn Village" },
+	{ "chateau", "Return Engagement: Chateau Schufstaffel" },
+	{ "dark", "Return Engagement: Unhallowed Ground" },
+	{ "dig", "Operation Resurrection: The Dig" },
+	{ "castle", "Operation Resurrection: Return to Castle Wolfenstein" },
+	{ "end", "Operation Resurrection: Heinrich" },
 
-	/* PS2 / Xbox (Extended Edition / Cursed Sands) */
-	{ "intro", "Ras El-Hadid (Intro)" },
-	{ "ee1", "Ras El-Hadid" },
-	{ "ee2", "Cursed Sands" },
-	{ "ee3", "The Oasis" },
-	{ "ee4", "Tomb of the Ancients" },
-	{ "ee5", "The Excavation" },
-	{ "ee6", "Temple of Chaos" },
-	{ "ee7", "Heart of Darkness" },
-	{ "karsiah", "Karsiah (Cursed Sands)" },
+	/* RealRTCW Interactive Hub (Malta OSA Headquarters) */
+	{ "malta_1", "Malta HQ: 1st Visit" },
+	{ "malta_2", "Malta HQ: 2nd Visit" },
+	{ "malta_3", "Malta HQ: 3rd Visit" },
+	{ "malta_4", "Malta HQ: 4th Visit" },
+	{ "malta_5", "Malta HQ: Epilogue" },
 
-	/* Enemy Territory SP */
+	/* Cursed Sands DLC (Restored PS2 / Xbox Egypt Prologue) */
+	{ "intro", "Cursed Sands: Ras el-Hadid (Intro)" },
+	{ "ee1", "Cursed Sands: Ras el-Hadid" },
+	{ "ee2", "Cursed Sands: Inner City" },
+	{ "ee3", "Cursed Sands: Headquarters" },
+	{ "ee4", "Cursed Sands: Ruins" },
+	{ "ee5", "Cursed Sands: Ritual Chamber" },
+	{ "ee6", "Cursed Sands: Tombs" },
+	{ "ee7", "Cursed Sands: Lower Tombs" },
+
+	/* Workshop / Standalone Campaigns */
+	{ "karsiah", "Karsiah Raid" },
+
+	/* The Dark Army: Uprising */
+	{ "dayprologue", "The Dark Army (Day): Prologue" },
+	{ "daystart", "The Dark Army (Day): Cutscene 1" },
+	{ "dayvillage", "The Dark Army (Day): Village" },
+	{ "daysewers", "The Dark Army (Day): Sewers" },
+	{ "daycrypt", "The Dark Army (Day): Crypt" },
+	{ "daytrack_cut", "The Dark Army (Day): Cutscene 2" },
+	{ "daytrack", "The Dark Army (Day): Track" },
+	{ "daybase", "The Dark Army (Day): Base" },
+	{ "dayepilogue", "The Dark Army (Day): Epilogue" },
+	{ "nightprologue", "The Dark Army (Night): Prologue" },
+	{ "nightstart", "The Dark Army (Night): Cutscene 1" },
+	{ "nightvillage", "The Dark Army (Night): Village" },
+	{ "nightsewers", "The Dark Army (Night): Sewers" },
+	{ "nightcrypt", "The Dark Army (Night): Crypt" },
+	{ "nighttrack_cut", "The Dark Army (Night): Cutscene 2" },
+	{ "nighttrack", "The Dark Army (Night): Track" },
+	{ "nightbase", "The Dark Army (Night): Base" },
+	{ "nightepilogue", "The Dark Army (Night): Epilogue" },
+	{ "darkprologue", "The Dark Army (Dark): Prologue" },
+	{ "darkstart", "The Dark Army (Dark): Cutscene 1" },
+	{ "darkvillage", "The Dark Army (Dark): Village" },
+	{ "darksewers", "The Dark Army (Dark): Sewers" },
+	{ "darkcrypt", "The Dark Army (Dark): Crypt" },
+	{ "darktrack_cut", "The Dark Army (Dark): Cutscene 2" },
+	{ "darktrack", "The Dark Army (Dark): Track" },
+	{ "darkbase", "The Dark Army (Dark): Base" },
+	{ "darkepilogue", "The Dark Army (Dark): Epilogue" },
+	{ "realm1", "The Dark Army: Dark Realm 1" },
+	{ "realm2", "The Dark Army: Dark Realm 2" },
+	{ "realm3", "The Dark Army: Dark Realm 3" },
+
+	/* Enemy Territory Single-Player */
 	{ "oasis", "Siwa Oasis" },
 	{ "oasis2", "Siwa Oasis - Part 2" },
 	{ "oasis3", "Siwa Oasis - Part 3" },
@@ -111,27 +157,96 @@ static const sofiaMapName_t g_sofiaMapNames[] = {
 	{ "warbell", "Warbell" },
 	{ "warbell2", "Warbell - Part 2" },
 
-	/* Survival */
+	/* Survival Mode */
 	{ "sv_barn", "Survival: Barn" },
-	{ "sv_boss1", "Survival: Crypt" },
-	{ "sv_castle", "Survival: Castle" },
-	{ "sv_crypt1", "Survival: Catacombs" },
+	{ "sv_boss1", "Survival: Defiled Church" },
+	{ "sv_castle", "Survival: Castle Wolfenstein" },
+	{ "sv_crypt1", "Survival: Crypt" },
 	{ "sv_dig", "Survival: Dig" },
-	{ "sv_escape2", "Survival: Escape" },
+	{ "sv_escape2", "Survival: Castle Keep" },
 	{ "sv_karsiah", "Survival: Karsiah" },
 	{ "sv_kugelstadt", "Survival: Kugelstadt" },
 	{ "sv_norway", "Survival: Norway" },
 	{ "sv_river_outpost", "Survival: River Outpost" },
-	{ "sv_safe", "Survival: Safehouse" },
-	{ "sv_ee1", "Survival: Ras El-Hadid" },
-	{ "sv_ee2", "Survival: Cursed Sands" },
-	{ "sv_ee3", "Survival: The Oasis" },
-	{ "sv_ee4", "Survival: Tomb" },
-	{ "sv_ee5", "Survival: Excavation" },
-	{ "sv_ee6", "Survival: Temple" },
-	{ "sv_ee7", "Survival: Heart of Darkness" },
+	{ "sv_safe", "Survival: Safe" },
+	{ "sv_ee1", "Survival: Ras el-Hadid" },
+	{ "sv_ee2", "Survival: Inner City" },
+	{ "sv_ee3", "Survival: Headquarters" },
+	{ "sv_ee4", "Survival: Ruins" },
+	{ "sv_ee5", "Survival: Ritual Chamber" },
+	{ "sv_ee6", "Survival: Tombs" },
+	{ "sv_ee7", "Survival: Lower Tombs" },
 
 	{ NULL, NULL } };
+
+static const sofiaWeaponName_t g_sofiaWeaponNames[] = {
+	/* Melee */
+	{ "Knife", "Combat Knife" },
+	{ "Boot", "Boot Kick" },
+
+	/* Pistols & Revolvers */
+	{ "Luger", "Luger P08" },
+	{ "sp5 pistol", "Luger P08 (Suppressed)" },
+	{ "Silencer", "Luger P08 (Suppressed)" },
+	{ "Colt", "Colt M1911A1" },
+	{ "Dual Colts", "Dual Colt M1911A1" },
+	{ "tt33", "Tokarev TT-33" },
+	{ "Dual TT33", "Dual Tokarev TT-33" },
+	{ "hdm", "High Standard HDM" },
+	{ "revolver", "Smith & Wesson M1917" },
+
+	/* Submachine Guns */
+	{ "MP34", "Steyr-Solothurn MP 34" },
+	{ "MP40", "Maschinenpistole 40 (MP 40)" },
+	{ "Thompson", "M1A1 Thompson" },
+	{ "Sten", "Sten Mk II (Suppressed)" },
+	{ "ppsh", "PPSh-41" },
+
+	/* Rifles & Carbines */
+	{ "Mauser Rifle", "Karabiner 98k (Kar98k)" },
+	{ "Sniper Scope", "Karabiner 98k (Scoped)" },
+	{ "mosin", "Mosin-Nagant M91/30" },
+	{ "m1garand", "M1 Garand" },
+	{ "m7", "M1 Garand (M7 Grenade Launcher)" },
+	{ "g43", "Gewehr 43" },
+	{ "m1941", "M1941 Johnson Rifle" },
+	{ "m1941scope", "M1941 Johnson Rifle (Scoped)" },
+	{ "delisle", "De Lisle Commando Carbine" },
+	{ "delislescope", "De Lisle Commando Carbine (Scoped)" },
+	{ "garand", "OSA M1S Snooper Rifle" },
+	{ "Snooper Rifle", "OSA M1S Snooper Rifle (Scoped)" },
+
+	/* Assault & Automatic Rifles */
+	{ "FG42 Paratroop Rifle", "Fallschirmjägergewehr 42 (FG 42)" },
+	{ "FG42 Scope", "Fallschirmjägergewehr 42 (Scoped)" },
+	{ "MP44", "Sturmgewehr 44 (StG 44)" },
+	{ "BAR", "Browning Automatic Rifle (M1918A2)" },
+
+	/* Shotguns */
+	{ "m97", "Winchester Model 1897 Trench Gun" },
+	{ "auto5", "Browning Auto-5" },
+	{ "m30", "M30 Luftwaffe Drilling" },
+
+	/* Machine Guns & Heavy / Secret Weapons */
+	{ "browning", "Browning M1919A6" },
+	{ "mg42m", "Maschinengewehr 42 (MG 42)" },
+	{ "Panzerfaust", "Panzerfaust 60" },
+	{ "Flamethrower", "Flammenwerfer 41" },
+	{ "Venom", "Venom Gun" },
+	{ "Tesla Gun", "Tesla Gun" },
+	{ "Holy Cross", "Holy Cross" },
+
+	/* Explosives & Equipment */
+	{ "Grenade", "Stielhandgranate 24" },
+	{ "Pineapple", "Mk 2 Pineapple Grenade" },
+	{ "Dynamite Weapon", "Dynamite" },
+	{ "poison gas", "Poison Gas Grenade" },
+	{ "smokeGrenade", "Airstrike Smoke Marker" },
+	{ "smokebomb", "Smoke Bomb" },
+	{ "Artillery", "Artillery Spotter" },
+
+	{ NULL, NULL }
+};
 
 static inline void SofiaDiscord_Utf8Truncate( char *s, size_t maxBytes ) {
 	size_t len;
@@ -246,6 +361,27 @@ static inline void SofiaDiscord_FormatMapName( const char *raw, char *out, size_
 	}
 
 	SofiaDiscord_FormatTitleCase( raw, out, outsz, 0 );
+}
+
+static inline void SofiaDiscord_FormatWeaponName( const char *raw, char *out, size_t outsz ) {
+	size_t i;
+	if ( !out || outsz == 0 ) {
+		return;
+	}
+	if ( !raw || !raw[0] ) {
+		SofiaDiscord_StrlcpyUtf8( out, "None", outsz );
+		return;
+	}
+
+	for ( i = 0; g_sofiaWeaponNames[i].raw != NULL; i++ ) {
+		if ( strcasecmp( raw, g_sofiaWeaponNames[i].raw ) == 0 ) {
+			SofiaDiscord_StrlcpyUtf8( out, g_sofiaWeaponNames[i].name, outsz );
+			return;
+		}
+	}
+
+	/* Fallback: pass through unknown / mod-added weapon names as-is */
+	SofiaDiscord_StrlcpyUtf8( out, raw, outsz );
 }
 
 static inline int SofiaDiscord_NextPipeField( const char **cursor, char *out, size_t outsz ) {
@@ -602,36 +738,56 @@ static inline void SofiaDiscord_BuildCard( const sofiaRpcSnapshot_t *snap, sofia
 				  "MENU:%d:%s:%d", snap->isMod ? 1 : 0, snap->modName, snap->difficulty );
 	} else {
 		char prettyMap[96];
+		char prettyWeap[64];
 		const char *hpEmoji = SofiaDiscord_HpEmoji( st.hp );
 		const char *weapEmoji = SofiaDiscord_WeaponEmoji( st.weap );
 
 		SofiaDiscord_FormatMapName( st.map, prettyMap, sizeof( prettyMap ) );
+		SofiaDiscord_FormatWeaponName( st.weap, prettyWeap, sizeof( prettyWeap ) );
 		snprintf( card->contextKey, sizeof( card->contextKey ),
 				  "%d:%s:%d:%s:%d", st.isSurv ? 1 : 0, st.map, snap->isMod ? 1 : 0, snap->modName, snap->difficulty );
 
 		if ( st.isSurv ) {
-			snprintf( card->details, sizeof( card->details ),
-					  "\xF0\x9F\x8C\x8A Wave %d \xE2\x80\xA2 %s", st.wave, prettyMap );
+			if ( snap->hasDifficulty ) {
+				snprintf( card->details, sizeof( card->details ),
+						  "\xF0\x9F\x8C\x8A Wave %d \xE2\x80\xA2 %s \xE2\x80\xA2 %s %s",
+						  st.wave, prettyMap, diffEmoji, diffName );
+			} else {
+				snprintf( card->details, sizeof( card->details ),
+						  "\xF0\x9F\x8C\x8A Wave %d \xE2\x80\xA2 %s", st.wave, prettyMap );
+			}
 			snprintf( card->state, sizeof( card->state ),
 					  "%s %d%% \xE2\x80\xA2 %s %s \xE2\x80\xA2 \xE2\x98\xA0\xEF\xB8\x8F %d \xE2\x80\xA2 \xE2\xAD\x90 %d",
-					  hpEmoji, st.hp, weapEmoji, st.weap, st.kills, st.score );
+					  hpEmoji, st.hp, weapEmoji, prettyWeap, st.kills, st.score );
 			SofiaDiscord_StrlcpyUtf8( card->largeImage, "survival", sizeof( card->largeImage ) );
 			SofiaDiscord_StrlcpyUtf8( card->smallImage, "mode_survival", sizeof( card->smallImage ) );
 			snprintf( card->smallText, sizeof( card->smallText ),
 					  "\xF0\x9F\x8C\x8A Survival Mode \xE2\x80\xA2 %s %s", diffEmoji, diffName );
 		} else {
 			if ( snap->isMod && snap->modName[0] ) {
-				snprintf( card->details, sizeof( card->details ),
-						  "\xF0\x9F\x97\xBA\xEF\xB8\x8F %s \xE2\x80\xA2 \xF0\x9F\x93\xA6 %s",
-						  prettyMap, snap->modName );
+				if ( snap->hasDifficulty ) {
+					snprintf( card->details, sizeof( card->details ),
+							  "\xF0\x9F\x97\xBA\xEF\xB8\x8F %s \xE2\x80\xA2 \xF0\x9F\x93\xA6 %s \xE2\x80\xA2 %s %s",
+							  prettyMap, snap->modName, diffEmoji, diffName );
+				} else {
+					snprintf( card->details, sizeof( card->details ),
+							  "\xF0\x9F\x97\xBA\xEF\xB8\x8F %s \xE2\x80\xA2 \xF0\x9F\x93\xA6 %s",
+							  prettyMap, snap->modName );
+				}
 			} else {
-				snprintf( card->details, sizeof( card->details ),
-						  "\xF0\x9F\x97\xBA\xEF\xB8\x8F %s", prettyMap );
+				if ( snap->hasDifficulty ) {
+					snprintf( card->details, sizeof( card->details ),
+							  "\xF0\x9F\x97\xBA\xEF\xB8\x8F %s \xE2\x80\xA2 %s %s",
+							  prettyMap, diffEmoji, diffName );
+				} else {
+					snprintf( card->details, sizeof( card->details ),
+							  "\xF0\x9F\x97\xBA\xEF\xB8\x8F %s", prettyMap );
+				}
 			}
 
 			snprintf( card->state, sizeof( card->state ),
 					  "%s %d%% \xE2\x80\xA2 %s %s \xE2\x80\xA2 \xE2\x98\xA0\xEF\xB8\x8F %d",
-					  hpEmoji, st.hp, weapEmoji, st.weap, st.kills );
+					  hpEmoji, st.hp, weapEmoji, prettyWeap, st.kills );
 
 			if ( st.sT > 0 ) {
 				size_t curLen = strlen( card->state );
