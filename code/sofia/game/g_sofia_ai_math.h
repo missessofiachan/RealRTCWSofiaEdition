@@ -429,7 +429,19 @@ typedef struct {
 
 static inline sofiaAiDifficultyProfile_t SofiaAI_DifficultyProfile( int level ) {
 	sofiaAiDifficultyProfile_t p;
-	if ( level >= 2 ) {
+	if ( level >= 4 ) {
+		p.accuracyMult      = 0.45f;
+		p.reactionScale     = 0.40f;
+		p.suppressionResist = 0.40f;
+		p.awarenessScale    = 1.85f;
+		p.aggressionBonus   = 0.45f;
+	} else if ( level == 3 ) {
+		p.accuracyMult      = 0.52f;
+		p.reactionScale     = 0.48f;
+		p.suppressionResist = 0.48f;
+		p.awarenessScale    = 1.72f;
+		p.aggressionBonus   = 0.38f;
+	} else if ( level == 2 ) {
 		p.accuracyMult      = 0.60f;
 		p.reactionScale     = 0.55f;
 		p.suppressionResist = 0.55f;

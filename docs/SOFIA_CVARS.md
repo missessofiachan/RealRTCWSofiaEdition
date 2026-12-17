@@ -31,7 +31,7 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 | `g_sofiaStealth` | `1` | `0` / `1` | Tier 1 StealthCat AI (gradual suspicion, light/crouch visibility, surface/wall noise scaling, LKP decay). |
 | `cg_sofiaStealthHud` | `0` | `0` / `1` | Directional detection arc ticks around crosshair when AI suspicion rises. |
 | `g_sofiaAI` | `1` | `0` / `1` | Tier 1 CAI (suppression/pinning, 2s radio alert delay, friendly-fire hold, Turing Test humanization, utility scorer). |
-| `g_sofiaAiHardcore` | `0` | `0` = standard, `1` = Hardened, `2` = Brutal | Optional AI difficulty multiplier: tightens accuracy (`0.78x` / `0.60x`), speeds up reactions, resists suppression, and widens stealth hearing (`1.30x` / `1.60x`). |
+| `g_sofiaAiHardcore` | `4` | `0` = standard, `1` = Hardened, `2` = Brutal, `3` = Elite, `4` = Nightmare | AI difficulty multiplier: tightens accuracy (`0.78x`–`0.45x`), speeds up reactions, resists suppression, and widens stealth hearing (`1.30x`–`1.85x`). |
 | `g_sofiaAiCallouts` | `1` | `0` / `1` | Audible contextual squad voice barks on tactic transitions with per-NPC and squad-wide cooldowns. |
 | `g_sofiaDynamicScripting` | `1` | `0` / `1` | Online playbook weight adaptation (`[0.5, 2.0]`) feeding into the Utility Scorer. |
 | `g_sofiaDirector` | `-1` | `-1` = auto (Survival on, Campaign off), `0` = off, `1` = on | 1D AI Director (`BUILD_UP` / `PEAK` / `RELAX`) pacing scalar. |
@@ -48,6 +48,30 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 
 ```text
 /seta cl_subtickAim 1
+/seta cl_sofiaLowLatency 1
+/seta cl_sofiaLatencyMarginUs 600
+/seta cl_sofiaVrrAutoCap 0
+/seta cl_sofiaSpZeroLag 1
+/seta cl_sofiaLateLatch 0
+/seta cl_sofiaLatencyDebug 0
+/seta cl_sofiaDiscordRPC 1
+/seta g_sofiaStealth 1
+/seta cg_sofiaStealthHud 0
+/seta g_sofiaAI 1
+/seta g_sofiaAiHardcore 4
+/seta g_sofiaAiCallouts 1
+/seta g_sofiaDynamicScripting 1
+/seta g_sofiaDirector -1
+/seta g_sofiaMorale 1
+/seta g_sofiaRoomPlanner 1
+/seta g_sofiaAiTelemetry 0
+/seta g_sofiaSurvivalHunt 0
+/seta pm_sofiaSlide 1
+/seta pm_sofiaParkour 1
+/seta pm_sofiaSprintFlow 1
+/seta pm_sofiaVault 1
+/seta pm_sofiaLandRoll 1
+/seta cg_sofiaQuickTurn 1
 ```
 
 ## Steam Launch Options
@@ -77,6 +101,19 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `fs_pk3Cache` | `1` | `0` = disabled, `1` = disk cache (`pk3cache.dat`) | Caches `.pk3` central-directory metadata and checksums on disk to speed up startup and `FS_Restart`. |
 | `g_sofiaExemptBosses` | `0` | `0` = disabled (default), `1` = exempt bosses & super-soldiers | Exempts bosses and super-soldiers (Proto/Super Soldiers, Heinrich, Helga) from human tactical AI overrides. Mindless/beast enemies (zombies, lopers, dogs, flesh) are always exempted. |
 
+```text
+/seta cg_sofiaSmoothAnim 1
+/seta com_sofiaFramePacing 1
+/seta com_affinityMask 0
+/seta r_mergeLightmaps 1
+/seta r_vbo 1
+/seta r_sofiaFbo 1
+/seta r_hdr 1
+/seta r_sofiaBloom 1
+/seta fs_pk3Cache 1
+/seta g_sofiaExemptBosses 0
+```
+
 ### OpenAL EFX Sound Occlusion & HRTF
 | CVar | Default | Values | Description |
 | :--- | :---: | :--- | :--- |
@@ -95,6 +132,23 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `s_sofiaLimiter` | `1` | `0` = off, `1` = enabled | Enables `ALC_OUTPUT_LIMITER_SOFT` soft output limiting (`snd_restart` to apply). |
 | `s_sofiaBlastDuck` | `1` | `0.0` – `1.5` | Brief blast concussion ducking and HF dip on nearby explosions. |
 
+```text
+/seta s_sofiaOcclusion 1
+/seta s_sofiaOcclusionStrength 0.25
+/seta s_sofiaOcclusionDoors 1
+/seta s_sofiaHRTF 1
+/seta s_sofiaOcclusionDebug 0
+/seta s_sofiaReverb 1
+/seta s_sofiaReverbStrength 1.0
+/seta s_sofiaReverbDebug 0
+/seta s_sofiaAirAbsorption 1
+/seta s_sofiaDiffraction 1
+/seta s_sofiaMicroVar 1
+/seta s_sofiaSourceRadius 1
+/seta s_sofiaLimiter 1
+/seta s_sofiaBlastDuck 1
+```
+
 ### OpenGL 2 (`rend2`) Renderer
 | CVar | Default | Values | Description |
 | :--- | :---: | :--- | :--- |
@@ -105,6 +159,19 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | `r_shadowBlur` | `1` | `0` / `1` | Depth-aware shadow softening pass. |
 | `r_dlightMode` | `1` | `0` / `1` / `2` | Windowed inverse-square dynamic lights & bounded 2-slot point-light shadow FBOs. |
 | `r_ext_framebuffer_multisample` | `4` | `0` / `2` / `4` / `8` | MSAA sample count on the HDR FBO. |
-| `r_pshadowDist` | `256` | `0` – `512` | Grounded indoor projected entity shadow distance (skipped outdoors when CSM is active). |
+| `r_pshadowDist` | `512` | `0` – `512` | Grounded indoor projected entity shadow distance (skipped outdoors when CSM is active). |
 | `r_autoExposure` | `1` | `0` / `1` | Clamped eye-adaptation auto-exposure (`1.2s` smooth adaptation). |
 | `r_ssao` | `0` | `0` / `1` | Screen-space ambient occlusion (off by default; TODO). |
+
+```text
+/seta cl_renderer "opengl2"
+/seta r_sunShadows 1
+/seta r_shadowMapSize 2048
+/seta r_shadowFilter 2
+/seta r_shadowBlur 1
+/seta r_dlightMode 1
+/seta r_ext_framebuffer_multisample 4
+/seta r_pshadowDist 512
+/seta r_autoExposure 1
+/seta r_ssao 0
+```

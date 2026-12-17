@@ -128,7 +128,7 @@ static void G_SofiaAIEnsureCvar( void ) {
 		trap_Cvar_Register( &g_sofiaAiCallouts, "g_sofiaAiCallouts", "1", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaDynamicScripting, "g_sofiaDynamicScripting", "1", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaDirector, "g_sofiaDirector", "-1", CVAR_ARCHIVE );
-		trap_Cvar_Register( &g_sofiaAiHardcore, "g_sofiaAiHardcore", "0", CVAR_ARCHIVE );
+		trap_Cvar_Register( &g_sofiaAiHardcore, "g_sofiaAiHardcore", "4", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaMorale, "g_sofiaMorale", "1", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaRoomPlanner, "g_sofiaRoomPlanner", "1", CVAR_ARCHIVE );
 		trap_Cvar_Register( &g_sofiaAiTelemetry, "g_sofiaAiTelemetry", "0", CVAR_ARCHIVE );
