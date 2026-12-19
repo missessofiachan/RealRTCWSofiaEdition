@@ -26,6 +26,16 @@ Sofia Edition isolates all gameplay, rendering, input, and platform enhancements
 
 * [11. Grounded Tactical Movement & Traversal Suite](#11-grounded-tactical-movement--traversal-suite)
 
+* [12. Small-Arms Ballistics & Hardcore AI Presets](#12-small-arms-ballistics--hardcore-ai-presets)
+
+* [13. Survival Wave Spawning & Squad Cohesion Fixes](#13-survival-wave-spawning--squad-cohesion-fixes)
+
+* [14. Lessons Learned](#14-lessons-learned)
+
+* [15. Coding Style & Modular Refactoring Guide](#15-coding-style--modular-refactoring-guide)
+
+* [16. Cross-Project Porting Blueprint](#16-cross-project-porting-blueprint)
+
 ## System Architecture & Integration Contract
 
 ### Layer & Module Isolation
@@ -305,7 +315,7 @@ Running Discord Rich Presence directly on the main render loop risks frame hitch
 
   3. Fallback `/tmp/discord-ipc-0..9`
 
-* **Telemetry Snapshot:** The main thread updates a lightweight, mutex-guarded state struct containing resolved level name (covering Base RTCW, PS2/Xbox *Cursed Sands*, ET SP, *The Dark Army*, and Survival waves), HP percentage, active weapon (formatted via the `bg_misc.c`-verified `g_sofiaWeaponNames[]` lookup table and `SofiaDiscord_FormatWeaponName()` into full historical WW2 designations), kill count, score, secrets found, and gold collected. The worker thread serializes JSON payloads and handles reconnection backoff asynchronously.
+* **Telemetry Snapshot:** The main thread updates a lightweight, mutex-guarded state struct containing resolved level name (covering Base RTCW, PS2/Xbox *Cursed Sands*, ET SP, *The Dark Army*, and Survival waves), HP percentage, active weapon (formatted via the `bg_misc.c`-verified `g_sofiaWeaponNames[]` lookup table and `SofiaDiscord_FormatWeaponName()` into full historical WW2 designations), SP campaign player kill tracking, score, secrets found, and gold collected. The worker thread serializes JSON payloads and handles reconnection backoff asynchronously.
 
 ### Full-Arsenal WW2 Projectile Ballistics
 
@@ -408,6 +418,10 @@ All Sofia Edition modules are grouped under `code/sofia/{client,game,cgame,rende
 ## 9. Dual-Renderer (`opengl2` / `rend2`), Hot-Path & Stealth Extensions
 
 * **Dual-renderer (`code/rend2/`):** `cl_renderer` defaults to `"opengl2"` (`renderer_sp_opengl2_x86_64.so`) with automatic fallback to `"opengl1"`. Both backends share `code/sofia/renderer/tr_sofia_sync.c` (`cl_sofiaLowLatency`) and `R_LightForPoint` (`g_sofiaStealth`). `rend2` adds texel-snapped CSM shadows, 4-level `RGBA16F` HDR bloom, windowed inverse-square dlights, and `r_pshadowDist` indoor shadows.
+  * **Tone Mapping & Auto-Exposure:** PBR Neutral tone mapping (replacing ACES) with `r_autoExposure` defaulting off.
+  * **Detail Culling & Contact AO:** Distance-scaled detail entity culling (`SofiaVBO_ShouldCullDetailEntity`) and per-surface Contact AO (`SofiaRend2_CalcContactAO`).
+  * **Omnidirectional Dynamic Point-Light Shadows:** Real-time point-light shadows for the top 1–2 dlights with wall/sconce clearance and VRR-clamped flicker stabilization (`tests/test_sofia_dlight_shadow.c`).
+  * **Surface & Atmosphere Polish:** Depth-faded soft particles, upgraded water (shorelines, ripples, Fresnel), weapon/metal Fresnel, and `r_wolffog` horizon/sun-inscattering.
 * **Hot-path caching:** 5-ray occlusion (`250ms` TTL, `12u` move threshold, `g_occBmodelGen` door invalidation) and 14-ray reverb (`500ms` idle TTL, `16u` move threshold) eliminate redundant BSP traces; `g_sofiaAI` uses 4-tier staggering with immediate event-interrupt bypass; `cl_sofiaDiscordRPC` uses non-blocking `pthread_mutex_trylock`; `pk3cache.dat` v2 adds FNV-1a integrity verification.
 * **Acoustics & AI Coupling + Sun-Ray Stealth:** `g_sofia_acoustic_path_math.h` evaluates clear/diffracted/occluded gunfire paths via `trap_Trace` so guards orient and flank toward doorway origins. `g_sofia_stealth.c` resolves map sun angles once at level init and casts 2 hoisted `CONTENTS_SOLID` sun-ray probes per tick so outdoor shadows match `rend2` CSM.
 * **Background Worker Threads & Thread-Safety Boundaries:**
@@ -472,6 +486,9 @@ Pure-C, engine-independent movement math in `code/sofia/bg_sofia_slide_math.h` a
   * `G_SofiaAI_ApplyMoveInput()` pushes apart living same-team AI within `56` units XY (`±48` units Z) with a deterministic opposite-side breakaway on exact overlap (`distSq < 1.0f`). Urgent dodges and backpedals still take priority.
 * **Same-Team AI Anti-Friendly-Fire (`code/game/g_combat.c`):**
   * `G_Damage()` blocks damage when `targ != attacker` and both are AI characters on the same `aiTeam`, complementing the `G_SofiaAI_HasFriendlyInLineOfFire()` hold-fire trace.
+* **Near-Miss Stealth Alert (`code/sofia/game/g_sofia_ai.c`):**
+  * `G_SofiaAI_OnBulletTrace()` promotes relaxed/query guards (`cs->aiState < AISTATE_ALERT`) to `AISTATE_ALERT` facing `closest` when a bullet passes within `96` units with clear solid-wall LOS, without revealing the shooter's exact position.
+* **Verification:** `tests/test_sofia_survival_and_squad.c` (bringing standalone Sofia unit tests to 23 suites under `tests/test_sofia_*.c`).
 
 ---
 
@@ -513,3 +530,107 @@ Every new subsystem follows a two-layer split:
 3. Put CVar registration, side-table storage, and engine hooks into `<feature>.{h,c}`.
 4. Wire 1–2 line calls in the upstream file(s) and log them in `docs/UPSTREAM_MERGE_TOUCHPOINTS.md`.
 5. Update `Makefile` pattern rules (if adding a new source file) and document new CVars in `docs/SOFIA_CVARS.md`.
+
+### C Idioms & Copy-Paste Module Template
+
+* **Pure `static inline` headers:** Keep `*_math.h` free of engine headers and globals; guard `NULL`, `!isfinite()`, and min/max bounds at function entry.
+* **Single-precision math:** Use `f` suffixes (`0.0f`, `1.0f`) and `sqrtf`/`fabsf`/`cosf`/`sinf` instead of `double` promotion.
+* **Zero-heap side-tables:** Store per-entity state in fixed `static` arrays (`state[MAX_ENTITIES]`) cleared with `memset` on map load/reset.
+* **C89/C99 + C++ friendly:** Declare locals at block top, brace all `if`/`for` bodies, and wrap public `.h` shims in `#ifdef __cplusplus extern "C" { #endif` when targeting C++ engines.
+* **1-to-1 `<assert.h>` tests:** Every `*_math.h` pairs with a standalone `tests/test_sofia_<feature>.c` compiled directly with `cc -Wall -Wextra -O2 test.c -lm`.
+
+```c
+/* 1) sofia_feature_math.h — pure, engine-independent math */
+#ifndef SOFIA_FEATURE_MATH_H
+#define SOFIA_FEATURE_MATH_H
+#include <math.h>
+
+static inline float SofiaFeature_Step( float val, float dt ) {
+	if ( !isfinite( val ) || !isfinite( dt ) || dt <= 0.0f ) {
+		return 0.0f;
+	}
+	if ( dt > 0.1f ) {
+		dt = 0.1f;
+	}
+	val -= dt * 0.5f;
+	return ( val < 0.0f ) ? 0.0f : val;
+}
+#endif
+```
+
+```c
+/* 2) engine_sofia_feature.c — thin engine shim + static side-table */
+#include "sofia_feature_math.h"
+#include <string.h>
+
+static float s_featureState[1024];
+
+void Feature_Reset( void ) {
+	memset( s_featureState, 0, sizeof( s_featureState ) );
+}
+
+void Feature_Tick( int entId, float dt ) {
+	if ( entId < 0 || entId >= 1024 ) {
+		return;
+	}
+	s_featureState[entId] = SofiaFeature_Step( s_featureState[entId], dt );
+}
+```
+
+```c
+/* 3) tests/test_sofia_feature.c — standalone unit test */
+#include <assert.h>
+#include <stdio.h>
+#include "../code/sofia/game/sofia_feature_math.h"
+
+int main( void ) {
+	assert( SofiaFeature_Step( 1.0f, 0.5f ) == 0.95f ); /* dt clamped to 0.1f */
+	assert( SofiaFeature_Step( NAN, 0.1f ) == 0.0f );
+	printf( "PASS: test_sofia_feature\n" );
+	return 0;
+}
+```
+
+---
+
+## 16. Cross-Project Porting Blueprint
+
+This section is a reusable blueprint for porting Sofia Edition subsystems into other engines (other `idTech3` / `ioquake3` / `Quake3e` forks, or custom C/C++ engines).
+
+### Portability Matrix
+
+| Subsystem | Coupling Tier | Pure-C Core (Copy Directly) | Engine Primitives Needed |
+| :--- | :--- | :--- | :--- |
+| **Ballistics** | Drop-in + Thin Shim | `code/sofia/game/g_sofia_ballistics_math.h` | Weapon fire hook, per-tick update (`dt`), segment ray-trace + damage callback, gravity value |
+| **Tactical Movement (Slide / Parkour / Vault / Land-Roll)** | Drop-in + Thin Shim | `code/sofia/bg_sofia_slide_math.h`, `code/sofia/bg_sofia_parkour_math.h` | Player move tick (`pmove`), stamina/crouch/sprint flags, 2-trace ledge probe + bbox clearance check |
+| **Tactical AI (Suppression, Utility, Belief, Director, Morale, Room Planner, Separation)** | Thin Shim | `code/sofia/game/g_sofia_ai_math.h`, `ai_sofia_{utility,belief,director,morale,planner,telemetry}.h` | Entity loop, `trap_Trace` LOS, `G_Damage` hook, AI movement input hook (`dir`/`speed`), team ID |
+| **Stealth & Acoustic Pathing** | Thin Shim | `code/sofia/game/g_sofia_stealth_math.h`, `g_sofia_acoustic_path_math.h` | Ray trace (`CONTENTS_SOLID`), light-at-point sampler (optional), sun direction, footstep/weapon events |
+| **OpenAL Soft Acoustics (Occlusion, Reverb, Worker)** | Medium (Audio + Collision) | `code/sofia/client/snd_sofia_{occlusion,reverb,acoustics}_math.h` | OpenAL Soft EFX (`AL_DIRECT_FILTER`, `AL_EFFECT_EAXREVERB`), read-only collision ray trace, map-load pause barrier |
+| **Low-Latency & Frame Pacing** | Medium (Platform + GPU) | `code/sofia/client/cl_sofia_latency_math.h`, `cl_sofia_subtick_math.h` | `CLOCK_MONOTONIC` + `nanosleep`, `GL_ARB_sync` (or Vulkan/DX12 fence), mouse input coalescing |
+| **Renderer (`rend2` Shadows, Contact AO, Detail Culling, FBO, TexPool)** | Engine-Specific | `code/sofia/renderer/tr_sofia_*_math.h` | Renderer scene graph, lightgrid/shadowmap pipeline, main-thread GL upload boundary |
+
+### Minimal Engine Adapter Contract
+
+To port the gameplay/AI/movement stack into a different engine, implement a small adapter exposing:
+
+1. **Collision Ray Trace:** `trace_hit(start, end, ignore_ent, mask)` returning fraction, hit position, surface normal, surface flags, and hit entity ID.
+2. **BBox Clearance Check:** `trace_box(start, end, mins, maxs, ignore_ent, mask)` for vault/mantle destination clearance and spawn overlap checks.
+3. **Entity Iterator:** Living actor list with `origin`, `velocity`, `viewangles`, `team`, `health`, and `weapon`.
+4. **Fixed/Bounded `dt` Tick:** Server/simulation timestamp (`level.time` in ms or `dt` in seconds clamped to `<= 0.1s` to prevent tunneling on hitches).
+5. **Lifecycle Reset Hooks:** `OnMapLoad()`, `OnSaveRestore()`, and `OnShutdown()` to zero static side-tables and drain background workers.
+6. **CVar / Config Bridge:** Simple float/int knobs so tuning stays data-driven without recompiles.
+
+### Recommended Porting Order (Lowest Risk First)
+
+1. **Copy `*_math.h` + `tests/test_sofia_*.c` first:** Compile and run all standalone C unit tests in the target repo before touching any engine code.
+2. **Port Ballistics (`g_sofia_ballistics*`):** Only needs a fire hook and a tick hook. Immediately upgrades both player and AI gunplay (with automatic battle-zeroing via `SofiaBallistics_CalcZeroOffsetZ()`).
+3. **Port Tactical Movement (`bg_sofia_slide_math.h`, `bg_sofia_parkour_math.h`):** Wire into player movement using zero-ABI-break static side-tables so savegames and network/entity structs remain untouched.
+4. **Port Stealth + Tactical AI (`g_sofia_stealth*`, `g_sofia_ai*`):** Start with suppression/near-miss alerts + squad separation + friendly-fire damage guard, then layer in Utility/Belief/Director/Morale headers incrementally.
+5. **Port Acoustics & Low-Latency Pipeline:** Add OpenAL EFX occlusion/reverb (with TTL caching and read-only worker trace) and `CLOCK_MONOTONIC` frame pacing / fence ring last, since these touch platform and audio/GPU threads.
+
+### Cross-Engine Porting Pitfalls to Watch
+
+* **Unit Scale:** All distances and speeds in Sofia math headers are in **Quake units** (`~32u ≈ 1 meter`, player height `56u`, vault cap `56u`, separation radius `56u`, near-miss radius `96u`, gravity `800 u/s²`). When porting to a meter-scale engine, either scale constants by `1/32` or wrap a single `SOFIA_UNIT_SCALE` factor at the adapter boundary.
+* **Tick Rate & Prediction Rollback:** Movement side-tables (`s_sofiaSlideState`, `s_sofiaParkourState`) track `lastCmdTime` so client-side prediction rollbacks don't double-apply cooldowns or stamina costs. Preserve this check in any predicted client/server engine.
+* **Worker Thread Ownership:** Never let background workers call engine allocators, VFS readers, or GPU APIs. Pass raw buffers in, get decoded/traced results out, and drain workers synchronously on map change and fatal errors.
+* **AI + Ballistics Interaction:** Battle-zeroing handles normal engagement distances automatically, so AI don't need complex drop-prediction code at standard ranges; if porting to a large-map open-world game, add target-velocity lead and beyond-zero holdover in the AI aim shim.
