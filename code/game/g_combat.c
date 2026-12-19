@@ -1182,6 +1182,13 @@ void G_DamageExt( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker,
 			}
 		}
 
+		// Prevent same-team AI from damaging each other with stray fire/splash
+		if ( targ != attacker && targ && attacker &&
+			 targ->aiCharacter && attacker->aiCharacter &&
+			 targ->aiTeam == attacker->aiTeam ) {
+			return;
+		}
+
 		// check for godmode
 		if ( targ->flags & FL_GODMODE ) {
 			return;

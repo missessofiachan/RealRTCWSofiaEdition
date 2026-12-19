@@ -101,12 +101,12 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/game/g_local.h` | `../sofia/game/g_sofia_overlay.h`, `g_sofia_stealth.h`, `g_sofia_ai.h`, `g_sofia_ballistics.h` | Shared server-side Sofia declarations. |
 | `code/game/g_main.c` | — | Initializes, ticks, and shuts down `G_SofiaStealth_Tick()`, `G_SofiaAI_Tick()`, `G_SofiaAI_Shutdown()`, and `G_SofiaBallistics_Tick()`. |
 | `code/game/g_cmds.c` | — | Receives `sofia_light` client commands (`G_SofiaStealth_SetPlayerLight`). |
-| `code/game/g_combat.c` | — | Snap-turn retaliation and combat awareness hooks (`G_SofiaAI_OnDamaged`). |
+| `code/game/g_combat.c` | — | Snap-turn retaliation and combat awareness hooks (`G_SofiaAI_OnDamaged`); same-team AI-to-AI friendly-fire damage guard in `G_Damage()`. |
 | `code/game/g_weapon.c` | — | Muzzle-flash visibility spike (`G_SofiaStealth_OnPlayerFire`), gunfire acoustic alerts (`G_SofiaStealth_OnGunfire`), bullet near-miss suppression (`G_SofiaAI_OnBulletTrace`), expectation-scaled reaction gating (`G_SofiaAI_IsReacting`), spring-damped aim tracking (`G_SofiaAI_ApplyAimTracking`), and ballistic round dispatch (`G_SofiaBallistics_Fire`). |
 | `code/game/ai_cast_fight.c` | — | Modulates audible movement radius (`G_SofiaStealth_ScaleAudibleRange`) and suppresses weapon fire while pinned. |
 | `code/game/ai_cast_sight.c` | — | Replaces binary sight lock with gradual suspicion accumulation (`G_SofiaStealth_FilterSight`) and post-combat de-escalation (`AICast_SofiaDeescalate` -> `G_SofiaAI_OnDeescalate`). |
 | `code/game/ai_cast_think.c` | `../sofia/game/g_sofia_ai.h` | Routes AI dodges, backpedals, bounding, and flanks through `Pmove` (`G_SofiaAI_ApplyMoveInput`). |
-| `code/game/ai_cast_survival.c` | — | Staggers Survival wave spawns (`SURVIVAL_MAX_SPAWNS_PER_FRAME = 2`) to eliminate wave-start frame spikes. |
+| `code/game/ai_cast_survival.c` | — | Staggers Survival wave spawns (`SURVIVAL_MAX_SPAWNS_PER_FRAME = 2`) to eliminate wave-start frame spikes; guards special waves on maps lacking `AICHAR_LOPER_SPECIAL`, enforces `spawnedThisWave` cap on triggered spawns, and uses `>=` for wave completion. |
 | `code/game/ai_cast_script.c` | — | Scripted event hooks for stealth/AI state resets and secret resolution. |
 | `code/game/ai_cast_script_actions.c` | — | Script action hooks for `foundsecret` and objective state tracking. |
 | `code/game/g_script.c` | — | Entity script trigger hooks for multi-hop secret/exit overlay resolution. |

@@ -143,7 +143,9 @@ Every player bullet ray executes `G_SofiaAI_OnBulletTrace()` inside `g_weapon.c`
 
 * **2-Second Radio Alert Delay:** Full detection calls `G_SofiaAI_QueueRadioAlert()`, starting a `2000ms` countdown before broadcasting the player's position to neighboring squads. Eliminating the spotter inside this 2-second window preserves local stealth.
 
-* **Friendly-Fire Hold:** `G_SofiaAI_HasFriendlyInLineOfFire()` traces the intended firing corridor and temporarily holds fire if an allied entity obstructs the shot.
+* **Friendly-Fire Hold & Damage Guard:** `G_SofiaAI_HasFriendlyInLineOfFire()` traces the intended firing corridor and temporarily holds fire if an allied entity obstructs the shot. In addition, `G_Damage()` in `g_combat.c` blocks same-team AI-to-AI damage (`targ->aiCharacter && attacker->aiCharacter && targ->aiTeam == attacker->aiTeam`) to prevent stray fire or splash from killing teammates.
+
+* **Squad Separation Steering:** `G_SofiaAI_ApplyMoveInput()` in `g_sofia_ai.c` applies a lightweight repulsion nudge when living same-team AIs are within `56` units XY (`±48` units Z), including a deterministic opposite-side breakaway when two AIs overlap exactly (`distSq < 1.0f`). Urgent dodges/backpedals still take priority.
 
 * **Snap Retaliation:** `G_SofiaAI_OnDamaged()` (hooked in `G_Damage` inside `g_combat.c`) immediately rotates struck guards toward the damage origin, eliminating sluggish reaction turns when flanked.
 
@@ -445,3 +447,69 @@ Pure-C, engine-independent movement math in `code/sofia/bg_sofia_slide_math.h` a
   - `250ms` pre-land crouch buffer reduces non-lethal fall damage by `45%` (lethal falls untouched) with `0.35s` ADS recovery.
   - `sofia_quickturn` executes an ease-in-out `180°` yaw pivot over `0.18s` (`0.5s` cooldown, mouse-flick cancel).
 - **Verification:** `tests/test_sofia_slide.c` and `tests/test_sofia_parkour.c`.
+
+
+---
+
+## 12. Small-Arms Ballistics & Hardcore AI Presets
+
+* **Always-On Small-Arms Ballistics (`code/sofia/game/g_sofia_ballistics{,_math}.{h,c}`):**
+  * Replaces pure instant hitscan for small arms with projectile-stepped ballistic rounds using per-weapon profiles (zero distance, velocity, drag, drop, spread scale, and pellet count).
+  * `SofiaBallistics_ApplyPelletSpread()` applies bounded angular spread (`[0.0, 0.35]` rad) with NaN/inf guards.
+* **Hardcore AI Preset (`g_sofiaAiHardcore`, default `4`):**
+  * Scales AI tactical sharpness and reaction tuning cleanly via CVar without hard-coding per-map overrides.
+  * Paired with updated `r_pshadowDist` (`512`) and copy-paste CVar reference blocks in `docs/SOFIA_CVARS.md`.
+
+---
+
+## 13. Survival Wave Spawning & Squad Cohesion Fixes
+
+* **Survival Wave Stall Guards (`code/game/ai_cast_survival.c`, documented in `docs/SURVIVAL_SPAWN_FIXES.md`):**
+  * `AICast_TickSurvivalWave()` verifies that at least one `AICHAR_LOPER_SPECIAL` entity exists before activating `specialWaveActive`, falling back to a normal wave with a warning instead of stalling.
+  * `AIChar_AIScript_AlertEntity_Survival()` enforces `svParams.spawnedThisWave >= svParams.killCountRequirement` for non-friendly AI so triggered spawns match `AICast_SurvivalRespawn()`.
+  * `AICast_CheckSurvivalProgression()` uses `>=` instead of `==` so wave completion cannot be skipped on overshoot.
+* **Squad Separation Steering (`code/sofia/game/g_sofia_ai.c`):**
+  * `G_SofiaAI_ApplyMoveInput()` pushes apart living same-team AI within `56` units XY (`±48` units Z) with a deterministic opposite-side breakaway on exact overlap (`distSq < 1.0f`). Urgent dodges and backpedals still take priority.
+* **Same-Team AI Anti-Friendly-Fire (`code/game/g_combat.c`):**
+  * `G_Damage()` blocks damage when `targ != attacker` and both are AI characters on the same `aiTeam`, complementing the `G_SofiaAI_HasFriendlyInLineOfFire()` hold-fire trace.
+
+---
+
+## 14. Lessons Learned
+
+1. **Zero-ABI-Break Side Tables Save You:** Putting movement and AI state in static side-tables (`s_sofiaSlideState[MAX_CLIENTS]`, `g_sofiaAIState[MAX_GENTITIES]`) keeps `playerState_t`, `gentity_t`, `cast_state_t`, and savegame layouts completely untouched — making upstream merges and save compatibility painless.
+2. **Thread-Safety Needs Hard Boundaries:** Background workers (acoustics, texture decode pool, async disk I/O) must never touch main-thread engine state (`ri.FS_ReadFile`, `ri.Z_Malloc`, `qgl*`, or shared `checkcount` arrays). Drain/pause workers around map transitions (`CM_ClearMap` / `CM_LoadMap`) and flush async disk queues on `Com_Error()` / `Com_Shutdown()`.
+3. **Cache Hot-Path Traces & Gate Early:** 5-ray occlusion and 14-ray reverb probes are cheap only when TTL-cached with move thresholds and door-generation invalidation. Similarly, early-return guards (`!g_sofiaAI.integer`, `SofiaAI_IsNonTactical()`, `distSq >= sepRadiusSq`) keep per-frame overhead negligible.
+4. **Watch the `rend2` MSAA / HDR Interaction:** Forcing single-sampled HDR FBO (`multisample = 0` in `tr_fbo.c`) avoids black-world / MSAA resolve bugs until `msaaResolveFbo` resolves cleanly with `r_hdr` / `r_postProcess`.
+5. **Defensive Guards Beat Subtle Edge Cases:** Exact `==` comparisons (`waveKillCount == killCountRequirement`), unguarded special waves on maps missing entities, and un-checked triggered spawn caps are all quiet state-machine deadlocks that only show up late in a run (e.g., wave 10+).
+6. **Always Verify `Makefile` Include Paths & Pattern Rules:** When adding files under `code/sofia/{game,cgame}/`, use `override CFLAGS` on pattern-specific rules so game/cgame compilation units consistently find headers without leaking trailing `-I` flags.
+
+---
+
+## 15. Coding Style & Modular Refactoring Guide
+
+### Core Pattern: Pure Math Header + Thin Engine Shim
+Every new subsystem follows a two-layer split:
+
+1. **Pure-C, engine-independent math/logic header:** `code/sofia/<layer>/<name>_math.h`
+   * Zero engine globals, zero `trap_*` / `qgl*` / `ri.*` calls.
+   * Uses `static inline` functions taking explicit inputs and returning structs/values.
+   * Clamps ranges and guards against `NULL`, `NaN`, and `inf` at boundaries.
+   * Directly compilable and unit-testable under `tests/test_<name>.c` with plain `cc` — no game engine launch required.
+2. **Thin engine glue:** `code/sofia/<layer>/<name>.{h,c}`
+   * Owns CVars, static side-tables, caching TTLs, entity iteration, and engine calls (`trap_Trace`, `G_Damage`, etc.).
+   * Exposes a minimal public API called from 1–2 line hooks in upstream files.
+
+### Naming & Conventions
+* **Prefixing:** Exported functions use `G_Sofia*` (game), `CG_Sofia*` (cgame), `CL_Sofia*` (client), `R_Sofia*` (renderer), `S_Sofia*` (sound), `Sys_Sofia*` (platform). Pure math helpers use `Sofia<System>_*`.
+* **CVars:** Lower-camelCase with subsystem prefix (`g_sofia*`, `pm_sofia*`, `cg_sofia*`, `cl_sofia*`, `r_sofia*`, `s_sofia*`). Every new CVar gets documented in `docs/SOFIA_CVARS.md`.
+* **Minimal Upstream Diffs:** Keep edits to vanilla RTCW files as small, surgical hook calls, and record every touched upstream file in `docs/UPSTREAM_MERGE_TOUCHPOINTS.md`.
+* **Map/Reload Safety:** Reset transient side-tables cleanly on map load, savegame restore, and shutdown (`G_SofiaAI_Shutdown()`).
+* **No Silent Stalls:** Prefer safe fallbacks + concise `Com_Printf` warnings over leaving gameplay or rendering stuck when optional assets/entities are missing.
+
+### Checklist for Refactoring a New Feature into `code/sofia/`
+1. Extract pure calculations and state transitions into `*_math.h`.
+2. Write a standalone unit test in `tests/test_<feature>.c` covering nominal cases and edge/boundary inputs.
+3. Put CVar registration, side-table storage, and engine hooks into `<feature>.{h,c}`.
+4. Wire 1–2 line calls in the upstream file(s) and log them in `docs/UPSTREAM_MERGE_TOUCHPOINTS.md`.
+5. Update `Makefile` pattern rules (if adding a new source file) and document new CVars in `docs/SOFIA_CVARS.md`.

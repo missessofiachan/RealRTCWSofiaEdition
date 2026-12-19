@@ -511,9 +511,18 @@ void G_SofiaAI_OnBulletTrace( int attackerNum, vec3_t start, vec3_t end ) {
 					delta = budget;
 				}
 				if ( delta > 0.0f ) {
+					cast_state_t *cs = AICast_GetCastState( i );
 					st->suppression = SofiaAI_Clamp01( st->suppression + delta );
 					st->tickSuppAdded += delta;
 					st->pinned = SofiaAI_IsPinnedHysteresis( st->suppression, st->pinned ) ? qtrue : qfalse;
+					/* Alert relaxed/query guards on a close miss without revealing the shooter's exact origin */
+					if ( cs && cs->aiState < AISTATE_ALERT ) {
+						vec3_t toMiss, missAngles;
+						VectorSubtract( closest, ent->r.currentOrigin, toMiss );
+						vectoangles( toMiss, missAngles );
+						cs->ideal_viewangles[YAW] = missAngles[YAW];
+						AICast_StateChange( cs, AISTATE_ALERT );
+					}
 					if ( st->suppression >= 0.45f ) {
 						VectorCopy( ent->r.currentOrigin, st->hotSpotPos );
 						st->hotSpotCrouched = ( ent->client->ps.pm_flags & PMF_DUCKED ) ? 1 : 0;
@@ -1487,23 +1496,80 @@ void G_SofiaAI_Tick( void ) {
 
 void G_SofiaAI_ApplyMoveInput( int entityNum, vec3_t dir, float *speed ) {
 	sofiaAIState_t *st;
+	gentity_t *self;
+	vec3_t sep = { 0.0f, 0.0f, 0.0f };
+	int i;
+	const float sepRadius = 56.0f;
+	const float sepRadiusSq = sepRadius * sepRadius;
 
 	G_SofiaAIEnsureCvar();
 	if ( !g_sofiaAI.integer || !speed || entityNum <= 0 || entityNum >= MAX_GENTITIES ) {
 		return;
 	}
-	if ( !g_entities[entityNum].inuse || SofiaAI_IsNonTactical( &g_entities[entityNum] ) ) {
+	self = &g_entities[entityNum];
+	if ( !self->inuse || !self->client || self->health <= 0 || SofiaAI_IsNonTactical( self ) ) {
 		return;
 	}
 
 	st = &g_sofiaAIState[entityNum];
-	if ( st->moveUntil <= level.time || st->moveUntil > level.time + 5000 || st->moveSpeed <= 0.0f ) {
-		return;
-	}
 
 	/* Urgent dodges/backpedals override; tactical repositions only fill idle movement */
-	if ( *speed < 1.0f || st->moveSpeed >= 180.0f ) {
-		VectorCopy( st->moveDir, dir );
-		*speed = st->moveSpeed;
+	if ( st->moveUntil > level.time && st->moveUntil <= level.time + 5000 && st->moveSpeed > 0.0f ) {
+		if ( *speed < 1.0f || st->moveSpeed >= 180.0f ) {
+			VectorCopy( st->moveDir, dir );
+			*speed = st->moveSpeed;
+			return;
+		}
+	}
+
+	/* Squad separation: gently push apart overlapping / crowded same-team AI */
+	for ( i = 0; i < level.num_entities; i++ ) {
+		gentity_t *other = &g_entities[i];
+		float dx, dy, dz, distSq, dist, weight;
+
+		if ( i == entityNum || !other->inuse || !other->client || other->health <= 0 ) {
+			continue;
+		}
+		if ( !other->aiCharacter || other->aiTeam != self->aiTeam ) {
+			continue;
+		}
+		dz = self->r.currentOrigin[2] - other->r.currentOrigin[2];
+		if ( dz > 48.0f || dz < -48.0f ) {
+			continue;
+		}
+		dx = self->r.currentOrigin[0] - other->r.currentOrigin[0];
+		dy = self->r.currentOrigin[1] - other->r.currentOrigin[1];
+		distSq = dx * dx + dy * dy;
+		if ( distSq >= sepRadiusSq ) {
+			continue;
+		}
+		if ( distSq < 1.0f ) {
+			/* Exact overlap: deterministic opposite-side breakaway */
+			float angle = (float)( ( entityNum * 137 ) % 360 ) * ( M_PI / 180.0f );
+			sep[0] += cosf( angle );
+			sep[1] += sinf( angle );
+		} else {
+			dist = sqrtf( distSq );
+			weight = ( sepRadius - dist ) / sepRadius;
+			sep[0] += ( dx / dist ) * weight;
+			sep[1] += ( dy / dist ) * weight;
+		}
+	}
+
+	if ( sep[0] != 0.0f || sep[1] != 0.0f ) {
+		float sepLen = sqrtf( sep[0] * sep[0] + sep[1] * sep[1] );
+		if ( sepLen > 0.001f ) {
+			sep[0] /= sepLen;
+			sep[1] /= sepLen;
+			sep[2] = 0.0f;
+			if ( *speed < 1.0f ) {
+				VectorCopy( sep, dir );
+				*speed = 110.0f;
+			} else {
+				dir[0] += sep[0] * 0.65f;
+				dir[1] += sep[1] * 0.65f;
+				VectorNormalize( dir );
+			}
+		}
 	}
 }
