@@ -42,7 +42,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 
 | File | Hooks & Changes |
 | :--- | :--- |
-| `Makefile` | Object lists (`Q3OBJ`, `Q3R2OBJ` including `tr_smaa.o`, `Q3R2STRINGOBJ`, `GAMEOBJ`, `CGAMEOBJ`, `REFOBJ`), `renderer_sp_opengl2_$(SHLIBNAME)` target, and pattern rules for `code/sofia/{client,game,cgame,renderer}/%.c` and `code/rend2/%.c`. |
+| `Makefile` | Object lists (`Q3OBJ`, `Q3R2OBJ` including `tr_smaa.o` and `tr_decals.o`, `Q3R2STRINGOBJ`, `GAMEOBJ`, `CGAMEOBJ`, `REFOBJ`), `renderer_sp_opengl2_$(SHLIBNAME)` target, and pattern rules for `code/sofia/{client,game,cgame,renderer}/%.c` and `code/rend2/%.c`. |
 | `build.sh` | Distrobox/Fedora native Linux build, static `mimalloc` + `mold` linking, `$ORIGIN/lib` bundling, and Steam staging (both `renderer_sp_opengl1_x86_64.so` and `renderer_sp_opengl2_x86_64.so`). |
 | `README.md` | Sofia Edition feature overview, CVar/doc links, and build/launch instructions. |
 | `.deps/mimalloc` | Local allocator dependency reference (keep out of upstream PRs; verify `.gitignore` if untracked). |
@@ -99,10 +99,10 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | File | Includes | Hooks & Changes |
 | :--- | :--- | :--- |
 | `code/renderer/tr_local.h` | `../sofia/renderer/tr_sofia_fbo.h` | Renderer structs/declarations for merged lightmap atlases, static BSP VBO caching, and offscreen FBO state. |
-| `code/renderer/tr_public.h` | — | Exposes `SofiaSyncWaitQueue`, `SofiaSyncGetLastGpuFrameNs`, and `SofiaSyncGetRefreshHz` on `refexport_t`. |
+| `code/renderer/tr_public.h` | — | Exposes `SofiaSyncWaitQueue`, `SofiaSyncGetLastGpuFrameNs`, `SofiaSyncGetRefreshHz`, `ProjectDecal`, and `ClearDecals` on `refexport_t`. |
 | `code/renderer/tr_backend.c` | `../sofia/renderer/tr_sofia_vbo.h` | Static VBO draw dispatch (`RB_SofiaVBO_TryDrawFace`) and `R_SofiaFBO_BeginScene` / `R_SofiaFBO_EndSceneAndPresent` around 3D world rendering. |
 | `code/renderer/tr_bsp.c` | `../sofia/renderer/tr_sofia_vbo.h` | Lightmap atlas packing (`r_mergeLightmaps`) and static `SF_FACE` VBO building (`R_SofiaVBO_BuildWorld`, `r_vbo`). |
-| `code/renderer/tr_init.c` | `../sofia/renderer/tr_sofia_vbo.h`, `tr_sofia_sync.h` | Registers `r_vbo`, `r_mergeLightmaps`, `r_sofiaFbo`, `r_hdr`, and `r_sofiaBloom`; initializes and tears down VBOs, FBOs, and `GL_ARB_sync` fences before context destruction on `R_Shutdown` / `vid_restart`. |
+| `code/renderer/tr_init.c` | `../sofia/renderer/tr_sofia_vbo.h`, `tr_sofia_sync.h` | Registers `r_vbo`, `r_mergeLightmaps`, `r_sofiaFbo`, `r_hdr`, and `r_sofiaBloom`; initializes and tears down VBOs, FBOs, and `GL_ARB_sync` fences before context destruction on `R_Shutdown` / `vid_restart`; provides `RE_ProjectDecal_Stub` / `RE_ClearDecals_Stub` for `refexport_t` ABI parity. |
 | `code/renderer/tr_main.c` | `../sofia/renderer/tr_sofia_vbo_math.h` | `SofiaVBO_ShouldCullDetailEntity()` distance-scaled detail culling on `RT_MODEL`. |
 | `code/renderer/tr_light.c` | `../sofia/renderer/tr_sofia_rend2_math.h` | `SofiaRend2_CalcContactAO()` in `R_SetupEntityLightingGrid()`. |
 
@@ -119,6 +119,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `tr_light.c` | `../sofia/renderer/tr_sofia_rend2_math.h` | `SofiaRend2_CalcContactAO()` in `R_SetupEntityLightingGrid()`. |
 | `tr_shade.c` | — | `GL_POLYGON_OFFSET_FILL` fix for `SS_DECAL` z-fighting. |
 | `tr_backend.c`, `tr_smaa.c`, `tr_smaa_lut.h`, `tr_smaa_shader.h` | — | SMAA 1x anti-aliasing pass (`r_smaa`) + `RB_ApplySoftwareGamma` end-of-frame Wayland/SDL3 software gamma. |
+| `tr_decals.c`, `tr_world.c` | — | ET: Legacy-inspired bounding-box projected decal ring buffer (`MAX_DECAL_PROJECTORS 512`, `RE_ProjectDecal` / `RE_ClearDecals`) hooked into `R_AddWorldSurfaces()`. |
 
 ---
 
