@@ -960,7 +960,7 @@ void G_SofiaAI_Tick( void ) {
 		}
 
 		if ( ent->health <= 0 ) {
-			if ( ent->client && !SofiaAI_IsNonTactical( ent ) ) {
+			if ( ent->client && !SofiaAI_IsNonTactical( ent ) && ( ( level.time / 50 ) + i ) % 10 == 0 ) {
 				int k;
 				for ( k = 1; k < level.num_entities && k < MAX_GENTITIES; k++ ) {
 					gentity_t *ally = &g_entities[k];
@@ -971,19 +971,23 @@ void G_SofiaAI_Tick( void ) {
 						continue;
 					}
 					acs = AICast_GetCastState( k );
-					/* Pre-combat body discovery: patrolling guard spots fallen ally */
+					/* Pre-combat body discovery: patrolling guard spots fallen ally in forward FOV */
 					if ( acs && acs->aiState < AISTATE_COMBAT &&
 						 VectorDistance( ent->r.currentOrigin, ally->r.currentOrigin ) <= 360.0f ) {
 						trace_t bodyTr;
-						vec3_t eye, bodyPos;
-						VectorCopy( ally->r.currentOrigin, bodyPos );
-						VectorCopy( ally->r.currentOrigin, eye );
-						eye[2] += 36.0f;
-						trap_Trace( &bodyTr, eye, NULL, NULL, ent->r.currentOrigin, ally->s.number, CONTENTS_SOLID );
-						if ( bodyTr.fraction >= 0.95f ) {
-							SofiaAI_TryBark( ally, ast, ORDERSDENYSOUNDSCRIPT );
-							if ( acs->aiState < AISTATE_QUERY ) {
-								AICast_StateChange( acs, AISTATE_QUERY );
+						vec3_t eye, forward, toBody;
+						AngleVectors( ally->client->ps.viewangles, forward, NULL, NULL );
+						VectorSubtract( ent->r.currentOrigin, ally->r.currentOrigin, toBody );
+						VectorNormalize( toBody );
+						if ( DotProduct( forward, toBody ) > 0.25f ) {
+							VectorCopy( ally->r.currentOrigin, eye );
+							eye[2] += 36.0f;
+							trap_Trace( &bodyTr, eye, NULL, NULL, ent->r.currentOrigin, ally->s.number, CONTENTS_SOLID );
+							if ( bodyTr.fraction >= 0.95f ) {
+								SofiaAI_TryBark( ally, ast, ORDERSDENYSOUNDSCRIPT );
+								if ( acs->aiState < AISTATE_QUERY ) {
+									AICast_StateChange( acs, AISTATE_QUERY );
+								}
 							}
 						}
 					}

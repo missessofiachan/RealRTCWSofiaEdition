@@ -684,6 +684,7 @@ float G_SofiaStealth_ScaleAudibleRange( int srcnum, vec3_t pos, float range ) {
 }
 
 void G_SofiaStealth_OnDistractionLure( const vec3_t impactPos, int surfFlags, float baseRadius ) {
+	static int s_lastLureTime = -2000;
 	int i;
 	int bestNum = -1;
 	float bestDist = 1e9f;
@@ -693,6 +694,10 @@ void G_SofiaStealth_OnDistractionLure( const vec3_t impactPos, int surfFlags, fl
 	if ( !impactPos || baseRadius <= 0.0f ) {
 		return;
 	}
+	if ( level.time >= s_lastLureTime && ( level.time - s_lastLureTime ) < 1000 ) {
+		return;
+	}
+	s_lastLureTime = level.time;
 	lureRadius = SofiaAcoustic_LureRadiusForSurface( surfFlags, baseRadius );
 	if ( lureRadius <= 0.0f ) {
 		return;

@@ -118,12 +118,16 @@ sofiaSoundRole_t S_SofiaAcoustics_ClassifySound( const char *soundName, qboolean
 		return SOFIA_SND_ROLE_LOCKED;
 	}
 
-	/* Strict pitch-lock for dialogue, voices, music, UI, and cutscenes */
-	if ( SofiaAcoustics_StrContainsI( soundName, "music/" ) ||
-		 SofiaAcoustics_StrContainsI( soundName, "sound/vo/" ) ||
+	/* Spatialized dialogue / AI callouts: pitch-locked, triggers ambient mix-bus ducking */
+	if ( SofiaAcoustics_StrContainsI( soundName, "sound/vo/" ) ||
 		 SofiaAcoustics_StrContainsI( soundName, "sound/voice" ) ||
 		 SofiaAcoustics_StrContainsI( soundName, "sound/chat" ) ||
-		 SofiaAcoustics_StrContainsI( soundName, "sound/npc" ) ||
+		 SofiaAcoustics_StrContainsI( soundName, "sound/npc" ) ) {
+		return SOFIA_SND_ROLE_VOICE;
+	}
+
+	/* Strict pitch-lock for music, UI, and cutscenes */
+	if ( SofiaAcoustics_StrContainsI( soundName, "music/" ) ||
 		 SofiaAcoustics_StrContainsI( soundName, "sound/misc/menu" ) ||
 		 SofiaAcoustics_StrContainsI( soundName, "cinematic" ) ) {
 		return SOFIA_SND_ROLE_LOCKED;
@@ -223,7 +227,7 @@ void S_SofiaAcoustics_OnSourceStart(
 		if ( role == SOFIA_SND_ROLE_EXPLOSION ) {
 			SofiaAudio_ConcussionTrigger( &g_concussion, dist, SOFIA_BLAST_RADIUS, s_sofiaBlastDuck->value );
 			SofiaAudio_MixDuckTrigger( &g_concussion, dist, SOFIA_BLAST_RADIUS * 1.5f, 0.85f );
-		} else if ( role == SOFIA_SND_ROLE_LOCKED && !isLooping ) {
+		} else if ( role == SOFIA_SND_ROLE_VOICE && !isLooping ) {
 			/* Nearby officer/AI voice callouts dip ambient loops by ~3-5 dB */
 			SofiaAudio_MixDuckTrigger( &g_concussion, dist, 640.0f, 0.65f );
 		}

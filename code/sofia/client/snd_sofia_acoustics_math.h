@@ -5,12 +5,13 @@
 #include <stdint.h>
 
 typedef enum {
-	SOFIA_SND_ROLE_LOCKED = 0, /* UI, music, dialogue, cutscenes, unknown */
+	SOFIA_SND_ROLE_LOCKED = 0, /* UI, music, cutscenes, unknown */
 	SOFIA_SND_ROLE_GUNFIRE,
 	SOFIA_SND_ROLE_IMPACT,
 	SOFIA_SND_ROLE_FOLEY, /* Footsteps, reloads, shells, debris */
 	SOFIA_SND_ROLE_EXPLOSION,
-	SOFIA_SND_ROLE_AMBIENT /* Fires, water, generators, wind loops */
+	SOFIA_SND_ROLE_AMBIENT, /* Fires, water, generators, wind loops */
+	SOFIA_SND_ROLE_VOICE    /* Spatialized dialogue / AI callouts (pitch-locked) */
 } sofiaSoundRole_t;
 
 typedef struct {
@@ -312,7 +313,7 @@ static inline void SofiaAudio_ConcussionModulators(
 	float g = 1.0f;
 	float hf = 1.0f;
 
-	if ( i > 0.0f && role != SOFIA_SND_ROLE_EXPLOSION && role != SOFIA_SND_ROLE_LOCKED ) {
+	if ( i > 0.0f && role != SOFIA_SND_ROLE_EXPLOSION && role != SOFIA_SND_ROLE_LOCKED && role != SOFIA_SND_ROLE_VOICE ) {
 		g = SofiaAudio_Clamp( 1.0f - 0.42f * i, 0.58f, 1.0f );
 		hf = SofiaAudio_Clamp( 1.0f - 0.75f * i, 0.25f, 1.0f );
 	}

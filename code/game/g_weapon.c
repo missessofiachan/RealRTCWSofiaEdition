@@ -108,6 +108,7 @@ void Weapon_Knife( gentity_t *ent ) {
 	traceEnt = &g_entities[ tr.entityNum ];
 
 	if ( !( traceEnt->takedamage ) ) {
+		G_SofiaStealth_OnDistractionLure( tr.endpos, tr.surfaceFlags, 288.0f );
 		return;
 	}
 

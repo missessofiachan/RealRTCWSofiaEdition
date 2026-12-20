@@ -318,7 +318,12 @@ void R_AddDecalSurfaces( void ) {
 		}
 
 		for ( j = 0; j < bmodel->numSurfaces; j++ ) {
-			msurface_t *surf = tr.world->surfaces + bmodel->firstSurface + j;
+			int surfIdx = bmodel->firstSurface + j;
+			msurface_t *surf;
+			if ( tr.world->surfacesViewCount && tr.world->surfacesViewCount[surfIdx] != tr.viewCount ) {
+				continue;
+			}
+			surf = tr.world->surfaces + surfIdx;
 			if ( !surf || !surf->data || !surf->shader || ( surf->shader->surfaceFlags & SURF_NOMARKS ) ) {
 				continue;
 			}

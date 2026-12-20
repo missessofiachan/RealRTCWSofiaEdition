@@ -3064,6 +3064,7 @@ void RE_LoadWorldMap( const char *name ) {
 		ri.Error( ERR_DROP, "ERROR: attempted to redundantly load world map" );
 	}
 
+	RE_ClearDecals();
 	R_SofiaTexPool_BeginWorldLoad();
 
 	// set default map light scale
