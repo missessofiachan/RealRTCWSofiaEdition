@@ -970,7 +970,7 @@ static hunkUsed_t hunk_low, hunk_high;
 static hunkUsed_t  *hunk_permanent, *hunk_temp;
 
 static byte    *s_hunkData = NULL;
-static int s_hunkTotal;
+static size_t s_hunkTotal;
 
 static int s_zoneTotal;
 //static	int		s_smallZoneTotal; // TTimo: unused
@@ -984,7 +984,7 @@ Com_Meminfo_f
 void Com_Meminfo_f( void ) {
 	int unused;
 
-	Com_Printf( "%8i bytes total hunk\n", s_hunkTotal );
+	Com_Printf( "%8zu bytes total hunk\n", s_hunkTotal );
 	Com_Printf( "%8i bytes total zone\n", s_zoneTotal );
 	Com_Printf( "\n" );
 	Com_Printf( "%8i low mark\n", hunk_low.mark );
@@ -1135,6 +1135,25 @@ void Hunk_SmallLog( void ) {
 	FS_Write( buf, strlen( buf ), logfile );
 }
 
+static int Com_AutoHunkMegs( void ) {
+#if !defined( _WIN32 ) && defined( _SC_PHYS_PAGES ) && defined( _SC_PAGE_SIZE )
+	long pages = sysconf( _SC_PHYS_PAGES );
+	long pageSize = sysconf( _SC_PAGE_SIZE );
+	if ( pages > 0 && pageSize > 0 ) {
+		unsigned long long totalMB = ( (unsigned long long)pages * (unsigned long long)pageSize ) / ( 1024ULL * 1024ULL );
+		if ( totalMB >= 16384ULL ) {
+			return 2048;
+		} else if ( totalMB >= 8192ULL ) {
+			return 1536;
+		} else if ( totalMB >= 4096ULL ) {
+			return 1024;
+		}
+		return MIN_COMHUNKMEGS;
+	}
+#endif
+	return DEF_COMHUNKMEGS;
+}
+
 /*
 =================
 Com_InitHunkMemory
@@ -1143,6 +1162,7 @@ Com_InitHunkMemory
 void Com_InitHunkMemory( void ) {
 	cvar_t  *cv;
 	int nMinAlloc;
+	int hunkMegs;
 	char *pMsg = NULL;
 
 	// make sure the file system has allocated and "not" freed any temp blocks
@@ -1153,8 +1173,8 @@ void Com_InitHunkMemory( void ) {
 		Com_Error( ERR_FATAL, "Hunk initialization failed. File system load stack not zero" );
 	}
 
-	// allocate the stack based hunk allocator
-	cv = Cvar_Get( "com_hunkMegs", DEF_COMHUNKMEGS_S, CVAR_LATCH | CVAR_ARCHIVE );
+	// allocate the stack based hunk allocator (0 = auto-size from system RAM)
+	cv = Cvar_Get( "com_hunkMegs", "0", CVAR_LATCH | CVAR_ARCHIVE );
 
 	// if we are not dedicated min allocation is 56, otherwise min is 1
 	if ( com_dedicated && com_dedicated->integer ) {
@@ -1165,17 +1185,24 @@ void Com_InitHunkMemory( void ) {
 		pMsg = "Minimum com_hunkMegs is %i, allocating %i megs.\n";
 	}
 
-	if ( cv->integer < nMinAlloc ) {
-		s_hunkTotal = 1024 * 1024 * nMinAlloc;
-		Com_Printf( pMsg, nMinAlloc, s_hunkTotal / ( 1024 * 1024 ) );
+	if ( cv->integer <= 0 ) {
+		hunkMegs = Com_AutoHunkMegs();
+		if ( hunkMegs < nMinAlloc ) {
+			hunkMegs = nMinAlloc;
+		}
+		Com_Printf( "Auto-sized com_hunkMegs to %i MB based on system RAM.\n", hunkMegs );
+	} else if ( cv->integer < nMinAlloc ) {
+		hunkMegs = nMinAlloc;
+		Com_Printf( pMsg, nMinAlloc, hunkMegs );
 	} else {
-		s_hunkTotal = cv->integer * 1024 * 1024;
+		hunkMegs = cv->integer;
 	}
 
+	s_hunkTotal = (size_t)hunkMegs * 1024ULL * 1024ULL;
 
 	s_hunkData = malloc( s_hunkTotal + 31 );
 	if ( !s_hunkData ) {
-		Com_Error( ERR_FATAL, "Hunk data failed to allocate %i megs", s_hunkTotal / ( 1024 * 1024 ) );
+		Com_Error( ERR_FATAL, "Hunk data failed to allocate %i megs", hunkMegs );
 	}
 	// cacheline align
 	s_hunkData = (byte *) ( ( (intptr_t)s_hunkData + 31 ) & ~31 );
