@@ -913,33 +913,206 @@ Appends lines containing "set variable value" for all variables
 with the archive flag set to qtrue.
 ============
 */
+typedef struct {
+	const char *section;
+	const char *name;
+	const char *def;
+} sofiaCvarEntry_t;
+
+static const sofiaCvarEntry_t s_sofiaCvars[] = {
+	// Gameplay, AI, Stealth & Parkour
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAI",               "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAiHardcore",       "4" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAiCallouts",       "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaDynamicScripting", "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaDirector",         "-1" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaMorale",           "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaRoomPlanner",      "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAiTelemetry",      "0" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaSurvivalHunt",     "0" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaStealth",          "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaExemptBosses",     "0" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaBallistics",       "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaParkour",         "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaSlide",           "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaSprintFlow",      "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaVault",           "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaLandRoll",        "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "cg_sofiaQuickTurn",       "1" },
+
+	// World-Space Overlay, HUD & Visual Smoothing
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaTreasureOverlay",   "0" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSecretOverlay",     "0" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaNavOverlay",        "0" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaStealthHud",        "0" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSmoothAnim",        "1" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayMaxDist",     "0" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayLowHp",       "35" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlaySurvTrack",   "3" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayTrackBosses", "1" },
+
+	// Input, Latency, Optimizations & Discord
+	{ "Input, Latency, Optimizations & Discord", "cl_subtickAim",           "1" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLowLatency",      "1" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLatencyMarginUs", "600" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaVrrAutoCap",      "0" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaSpZeroLag",       "1" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLateLatch",       "0" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLatencyDebug",    "0" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaDiscordRPC",      "1" },
+	{ "Input, Latency, Optimizations & Discord", "com_sofiaFramePacing",    "1" },
+	{ "Input, Latency, Optimizations & Discord", "com_affinityMask",        "0" },
+	{ "Input, Latency, Optimizations & Discord", "fs_pk3Cache",             "1" },
+
+	// Sound & OpenAL EFX Acoustics
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusion",         "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusionStrength", "0.25" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusionDoors",    "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaHRTF",              "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusionDebug",    "0" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaReverb",            "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaReverbStrength",    "1.0" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaReverbDebug",       "0" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaAirAbsorption",     "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaDiffraction",       "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaMicroVar",          "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaSourceRadius",      "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaLimiter",           "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaBlastDuck",         "1" },
+
+	// Renderer & Visuals
+	{ "Renderer & Visuals", "cl_renderer",                   "opengl2" },
+	{ "Renderer & Visuals", "r_ssao",                        "0" },
+	{ "Renderer & Visuals", "r_sunShadows",                  "1" },
+	{ "Renderer & Visuals", "r_shadowMapSize",               "2048" },
+	{ "Renderer & Visuals", "r_shadowFilter",                "2" },
+	{ "Renderer & Visuals", "r_shadowBlur",                  "1" },
+	{ "Renderer & Visuals", "r_dlightMode",                  "1" },
+	{ "Renderer & Visuals", "r_pshadowDist",                 "512" },
+	{ "Renderer & Visuals", "r_ext_framebuffer_multisample", "4" },
+	{ "Renderer & Visuals", "r_hdr",                         "1" },
+	{ "Renderer & Visuals", "r_toneMap",                     "1" },
+	{ "Renderer & Visuals", "r_autoExposure",                "0" },
+	{ "Renderer & Visuals", "r_mergeLightmaps",              "1" },
+	{ "Renderer & Visuals", "r_vbo",                         "1" },
+	{ "Renderer & Visuals", "r_sofiaFbo",                    "1" },
+	{ "Renderer & Visuals", "r_sofiaBloom",                  "1" },
+};
+
+static qboolean Cvar_IsInSofiaManifest( const char *name )
+{
+	int i;
+	for ( i = 0; i < (int)ARRAY_LEN( s_sofiaCvars ); i++ ) {
+		if ( Q_stricmp( name, s_sofiaCvars[i].name ) == 0 )
+			return qtrue;
+	}
+	return qfalse;
+}
+
+static qboolean Cvar_IsSofiaCvar( const char *name )
+{
+	if ( !name )
+		return qfalse;
+	if ( Q_stricmp( name, "cl_sofiaRpcState" ) == 0 )
+		return qfalse;
+	if ( Q_stristr( name, "sofia" ) != NULL )
+		return qtrue;
+	return Cvar_IsInSofiaManifest( name );
+}
+
+void Cvar_RegisterSofiaDefaults( void )
+{
+	int i;
+	for ( i = 0; i < (int)ARRAY_LEN( s_sofiaCvars ); i++ ) {
+		Cvar_Get( s_sofiaCvars[i].name, s_sofiaCvars[i].def, CVAR_ARCHIVE );
+	}
+}
+
+static int Cvar_SortByName( const void *a, const void *b )
+{
+	const cvar_t *ca = *(const cvar_t * const *)a;
+	const cvar_t *cb = *(const cvar_t * const *)b;
+	return Q_stricmp( ca->name, cb->name );
+}
+
 void Cvar_WriteVariables( fileHandle_t f )
 {
 	cvar_t  *var;
-	char buffer[1024];
+	char    buffer[1024];
 
 	for (var = cvar_vars; var; var = var->next)
 	{
 		if(!var->name || Q_stricmp( var->name, "cl_cdkey" ) == 0)
 			continue;
 
+		if ( Cvar_IsSofiaCvar( var->name ) )
+			continue;
+
 		if ( var->flags & CVAR_ARCHIVE ) {
-			// write the latched value, even if it hasn't taken effect yet
-			if ( var->latchedString ) {
-				if( strlen( var->name ) + strlen( var->latchedString ) + 10 > sizeof( buffer ) ) {
-					Com_Printf( S_COLOR_YELLOW "WARNING: value of variable "
-							"\"%s\" too long to write to file\n", var->name );
-					continue;
-				}
-				Com_sprintf( buffer, sizeof( buffer ), "seta %s \"%s\"\n", var->name, var->latchedString );
-			} else {
-				if( strlen( var->name ) + strlen( var->string ) + 10 > sizeof( buffer ) ) {
-					Com_Printf( S_COLOR_YELLOW "WARNING: value of variable "
-							"\"%s\" too long to write to file\n", var->name );
-					continue;
-				}
-				Com_sprintf( buffer, sizeof( buffer ), "seta %s \"%s\"\n", var->name, var->string );
+			const char *val = var->latchedString ? var->latchedString : var->string;
+			if( strlen( var->name ) + strlen( val ) + 10 > sizeof( buffer ) ) {
+				Com_Printf( S_COLOR_YELLOW "WARNING: value of variable "
+						"\"%s\" too long to write to file\n", var->name );
+				continue;
 			}
+			Com_sprintf( buffer, sizeof( buffer ), "seta %s \"%s\"\n", var->name, val );
+			FS_Write( buffer, strlen( buffer ), f );
+		}
+	}
+}
+
+void Cvar_WriteSofiaVariables( fileHandle_t f )
+{
+	const char *lastSection = NULL;
+	cvar_t     *var;
+	cvar_t     *extraList[256];
+	int         extraCount = 0;
+	int         i;
+	char        buffer[1024];
+
+	for ( i = 0; i < (int)ARRAY_LEN( s_sofiaCvars ); i++ ) {
+		const sofiaCvarEntry_t *e = &s_sofiaCvars[i];
+		const char *val;
+
+		if ( !lastSection || Q_stricmp( lastSection, e->section ) != 0 ) {
+			Com_sprintf( buffer, sizeof( buffer ), "\n// === %s ===\n", e->section );
+			FS_Write( buffer, strlen( buffer ), f );
+			lastSection = e->section;
+		}
+
+		var = Cvar_FindVar( e->name );
+		val = ( var && var->latchedString ) ? var->latchedString : ( var ? var->string : e->def );
+		if ( strlen( e->name ) + strlen( val ) + 10 > sizeof( buffer ) ) {
+			Com_Printf( S_COLOR_YELLOW "WARNING: value of variable \"%s\" too long to write to file\n", e->name );
+			continue;
+		}
+		Com_sprintf( buffer, sizeof( buffer ), "seta %s \"%s\"\n", e->name, val );
+		FS_Write( buffer, strlen( buffer ), f );
+	}
+
+	for ( var = cvar_vars; var; var = var->next ) {
+		if ( !var->name || !Cvar_IsSofiaCvar( var->name ) )
+			continue;
+		if ( Cvar_IsInSofiaManifest( var->name ) )
+			continue;
+		if ( ( var->flags & ( CVAR_ROM | CVAR_INIT ) ) || extraCount >= (int)ARRAY_LEN( extraList ) )
+			continue;
+		extraList[extraCount++] = var;
+	}
+
+	if ( extraCount > 0 ) {
+		qsort( extraList, extraCount, sizeof( extraList[0] ), Cvar_SortByName );
+		Com_sprintf( buffer, sizeof( buffer ), "\n// === Other Sofia CVars ===\n" );
+		FS_Write( buffer, strlen( buffer ), f );
+		for ( i = 0; i < extraCount; i++ ) {
+			const char *val;
+			var = extraList[i];
+			val = var->latchedString ? var->latchedString : var->string;
+			if ( strlen( var->name ) + strlen( val ) + 10 > sizeof( buffer ) ) {
+				Com_Printf( S_COLOR_YELLOW "WARNING: value of variable \"%s\" too long to write to file\n", var->name );
+				continue;
+			}
+			Com_sprintf( buffer, sizeof( buffer ), "seta %s \"%s\"\n", var->name, val );
 			FS_Write( buffer, strlen( buffer ), f );
 		}
 	}

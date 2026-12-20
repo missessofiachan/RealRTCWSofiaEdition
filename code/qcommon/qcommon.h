@@ -591,6 +591,8 @@ qboolean Cvar_Command( void );
 // was handled. (print or change)
 
 void    Cvar_WriteVariables( fileHandle_t f );
+void    Cvar_WriteSofiaVariables( fileHandle_t f );
+void    Cvar_RegisterSofiaDefaults( void );
 // writes lines containing "set variable value" for all variables
 // with the archive flag set to true.
 
