@@ -2083,6 +2083,7 @@ Q3R2OBJ = \
   $(B)/rend2/tr_model_iqm.o \
   $(B)/rend2/tr_noise.o \
   $(B)/rend2/tr_postprocess.o \
+  $(B)/rend2/tr_smaa.o \
   $(B)/rend2/tr_scene.o \
   $(B)/rend2/tr_shade.o \
   $(B)/rend2/tr_shade_calc.o \
