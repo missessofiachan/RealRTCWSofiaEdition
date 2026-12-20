@@ -216,12 +216,17 @@ void S_SofiaAcoustics_OnSourceStart(
 		}
 	}
 
-	/* 3. Nearby explosion concussion ducking */
-	if ( !is2D && role == SOFIA_SND_ROLE_EXPLOSION &&
-		 s_sofiaBlastDuck && s_sofiaBlastDuck->value > 0.0f &&
+	/* 3. Nearby explosion concussion ducking & priority mix-bus ducking */
+	if ( !is2D && s_sofiaBlastDuck && s_sofiaBlastDuck->value > 0.0f &&
 		 srcOrigin && listenerOrigin ) {
 		float dist = VectorDistance( srcOrigin, listenerOrigin );
-		SofiaAudio_ConcussionTrigger( &g_concussion, dist, SOFIA_BLAST_RADIUS, s_sofiaBlastDuck->value );
+		if ( role == SOFIA_SND_ROLE_EXPLOSION ) {
+			SofiaAudio_ConcussionTrigger( &g_concussion, dist, SOFIA_BLAST_RADIUS, s_sofiaBlastDuck->value );
+			SofiaAudio_MixDuckTrigger( &g_concussion, dist, SOFIA_BLAST_RADIUS * 1.5f, 0.85f );
+		} else if ( role == SOFIA_SND_ROLE_LOCKED && !isLooping ) {
+			/* Nearby officer/AI voice callouts dip ambient loops by ~3-5 dB */
+			SofiaAudio_MixDuckTrigger( &g_concussion, dist, 640.0f, 0.65f );
+		}
 	}
 }
 

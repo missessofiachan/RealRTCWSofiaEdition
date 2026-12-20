@@ -15,6 +15,7 @@ typedef enum {
 
 typedef struct {
 	float intensity; /* [0.0, 1.0] current blast concussion level */
+	float mixDuck;   /* [0.0, 1.0] lightweight sidechain duck for ambient beds */
 } sofiaConcussionState_t;
 
 /* ---- Core Safe Math ---- */
@@ -227,6 +228,28 @@ static inline float SofiaAudio_SourceRadiusQuake( sofiaSoundRole_t role, int isL
 static inline void SofiaAudio_ConcussionReset( sofiaConcussionState_t *st ) {
 	if ( st ) {
 		st->intensity = 0.0f;
+		st->mixDuck = 0.0f;
+	}
+}
+
+static inline void SofiaAudio_MixDuckTrigger(
+	sofiaConcussionState_t *st,
+	float dist,
+	float maxRadius,
+	float strength ) {
+	float s, norm, hit;
+	if ( !st || !SofiaAudio_IsFinite( dist ) || !SofiaAudio_IsFinite( maxRadius ) ||
+		 maxRadius <= 1.0f || dist < 0.0f || dist >= maxRadius ) {
+		return;
+	}
+	s = SofiaAudio_Clamp( strength, 0.0f, 1.0f );
+	if ( s <= 0.0f ) {
+		return;
+	}
+	norm = 1.0f - ( dist / maxRadius );
+	hit = SofiaAudio_Clamp01( norm * s );
+	if ( hit > st->mixDuck ) {
+		st->mixDuck = hit;
 	}
 }
 
@@ -259,12 +282,23 @@ static inline void SofiaAudio_ConcussionStep( sofiaConcussionState_t *st, float 
 	st->intensity = SofiaAudio_Clamp01( st->intensity );
 	if ( st->intensity <= 0.001f ) {
 		st->intensity = 0.0f;
-		return;
+	} else {
+		alpha = SofiaAudio_ExpAlpha( dt, 0.75f );
+		st->intensity *= ( 1.0f - alpha );
+		if ( st->intensity < 0.001f ) {
+			st->intensity = 0.0f;
+		}
 	}
-	alpha = SofiaAudio_ExpAlpha( dt, 0.75f );
-	st->intensity *= ( 1.0f - alpha );
-	if ( st->intensity < 0.001f ) {
-		st->intensity = 0.0f;
+
+	st->mixDuck = SofiaAudio_Clamp01( st->mixDuck );
+	if ( st->mixDuck <= 0.001f ) {
+		st->mixDuck = 0.0f;
+	} else {
+		alpha = SofiaAudio_ExpAlpha( dt, 0.45f );
+		st->mixDuck *= ( 1.0f - alpha );
+		if ( st->mixDuck < 0.001f ) {
+			st->mixDuck = 0.0f;
+		}
 	}
 }
 
@@ -274,12 +308,21 @@ static inline void SofiaAudio_ConcussionModulators(
 	float *outGainMult,
 	float *outGainHF ) {
 	float i = st ? SofiaAudio_Clamp01( st->intensity ) : 0.0f;
+	float d = st ? SofiaAudio_Clamp01( st->mixDuck ) : 0.0f;
 	float g = 1.0f;
 	float hf = 1.0f;
 
 	if ( i > 0.0f && role != SOFIA_SND_ROLE_EXPLOSION && role != SOFIA_SND_ROLE_LOCKED ) {
 		g = SofiaAudio_Clamp( 1.0f - 0.42f * i, 0.58f, 1.0f );
 		hf = SofiaAudio_Clamp( 1.0f - 0.75f * i, 0.25f, 1.0f );
+	}
+
+	/* Priority mix-bus ducking: dip ambient loops by up to ~6 dB (0.50x) on callouts/explosions */
+	if ( d > 0.0f && role == SOFIA_SND_ROLE_AMBIENT ) {
+		float duckGain = SofiaAudio_Clamp( 1.0f - 0.50f * d, 0.50f, 1.0f );
+		if ( duckGain < g ) {
+			g = duckGain;
+		}
 	}
 
 	if ( outGainMult ) *outGainMult = g;
