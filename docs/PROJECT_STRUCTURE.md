@@ -11,10 +11,14 @@ RealRTCWSofiaEdition/
 ├── build.sh                        # Distrobox/Fedora native build, mimalloc/mold link & Steam staging
 ├── Makefile                        # Main engine, renderer, and game/cgame/ui build rules
 ├── README.md                       # Project overview, feature summary, and quick start
+├── agent.md                        # Agent instructions and repo conventions
+├── .clangd / .clang-format         # C/C++ formatting and clangd compile flags config
 ├── docs/
 │   ├── PROJECT_STRUCTURE.md        # This file
+│   ├── ROADMAP_TODOS.md            # Prioritized engineering roadmap and manual TODO checklist
 │   ├── SOFIA_CVARS.md              # Sofia Edition console variables reference
 │   ├── SOFIA_EDITION_PORTING_GUIDE.md  # Architecture, math specs, and cross-engine porting guide
+│   ├── SURVIVAL_SPAWN_FIXES.md     # Survival wave spawn staggering and cap analysis
 │   └── UPSTREAM_MERGE_TOUCHPOINTS.md   # Non-Sofia files touched for upstream RealRTCW merges
 ├── code/                           # Engine, Sofia modules, game logic, renderer, and bundled libs
 ├── main/                           # Base game assets, loadouts, and UI menus
@@ -54,7 +58,7 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 | | `g_sofia_ballistics_math.h`, `g_sofia_ballistics.{h,c}` | Full-arsenal WW2 projectile ballistics (small arms always on), exponential drag, midpoint gravity, battle-zeroing, kinetic damage drop-off, & subsonic profiles |
 | | `g_sofia_stealth_math.h`, `g_sofia_stealth.{h,c}`, `g_sofia_acoustic_path_math.h` | Lightgrid + sun-ray shadow visibility, surface-aware noise, acoustic path evaluation, & suspicion decay |
 | | `g_sofia_overlay.{h,c}` | Server-side entity scanning for treasures, secrets, exits, and objectives |
-| | `bg_sofia_slide_math.h` | Pure-C tactical sprint-slide physics, slope boost, stamina/cooldown gates, & camera-tilt math |
+| **Shared Movement** (`code/sofia/`) | `bg_sofia_slide_math.h` | Pure-C tactical sprint-slide physics, slope boost, stamina/cooldown gates, & camera-tilt math |
 | | `bg_sofia_parkour_math.h` | Pure-C sprint flow, weapon-weight tiers, vault/mantle classification, land-roll, & 180° quick-turn math |
 | **CGame** (`code/sofia/cgame/`) | `cg_sofia_anim_math.h`, `cg_sofia_anim.{h,c}` | Hermite/Perlin `backlerp` easing & `75ms` non-firing pose cross-fade |
 | | `cg_sofia_overlay.{h,c}` | World-space waypoint projection & hover-to-reveal HUD markers |
@@ -66,9 +70,9 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 
 * `code/client/` — Native client engine, input (`cl_input.c`), OpenAL backend (`snd_openal.c`, `qal.{h,c}`), and CGame bridge (`cl_cgame.c`)
 * `code/server/` — Dedicated/local server, snapshot generation, and entity management
-* `code/qcommon/` — Shared engine utilities, `cm_*` collision/BSP tracing, filesystem & `.pk3` cache (`files.c`), hybrid frame pacing & P-core affinity (`common.c`), and `sqrtf`/`fabsf` math fast-paths (`q_math.c`)
+* `code/qcommon/` — Shared engine utilities, `cm_*` collision/BSP tracing (including ET: Legacy NaN/bevel hardening in `cm_patch.c`, `cm_trace.c`), filesystem & `.pk3` cache (`files.c`), `sofia.cfg` CVar persistence (`cvar.c`), hybrid frame pacing & P-core affinity (`common.c`), and `sqrtf`/`fabsf` math fast-paths (`q_math.c`)
 * `code/renderer/` — OpenGL 1 renderer (`tr_backend.c`, `tr_bsp.c`, `tr_init.c`)
-* `code/rend2/` — Optional OpenGL 2 / GLSL PBR renderer (`renderer_sp_opengl2_x86_64.so`, selectable via `cl_renderer opengl2`)
+* `code/rend2/` — Sofia-added OpenGL 2 / GLSL PBR renderer (`renderer_sp_opengl2_x86_64.so`, selectable via `cl_renderer opengl2`, not in upstream RealRTCW), including SMAA 1x + software gamma (`tr_smaa.c`, `tr_smaa_lut.h`, `tr_smaa_shader.h`)
 * `code/game/` — Server-side game logic (`qagame`), AI cast system (`ai_cast_*.c`), and Survival mode (`ai_cast_survival.c`, `g_survival*.{h,c}`)
 * `code/cgame/` — Client-side game logic (`cgame`), HUD rendering (`cg_draw.c`), and player/weapon animation (`cg_players.c`, `cg_weapons.c`)
 * `code/ui/` — In-game UI & menus (`ui`)
@@ -117,3 +121,4 @@ Standalone C unit test suites for all `*_sofia_*_math.h` headers (compile direct
 | `tests/test_sofia_asyncio.c` | `sys_sofia_asyncio.c` | Atomic write, FIFO append, TGA screenshot encode, & `FlushAndShutdown` |
 | `tests/test_sofia_slide.c` | `bg_sofia_slide_math.h` | Trigger gating, stamina/cooldown, slope & flat speed caps, jump-cancel clamp, & camera roll/FOV |
 | `tests/test_sofia_parkour.c` | `bg_sofia_parkour_math.h` | Sprint flow/weights, vault/mantle classification, 45% non-lethal fall reduction, & 180° quick-turn |
+| `tests/test_sofia_survival_and_squad.c` | `ai_cast_survival.c` / `g_sofia_ai.c` invariants | Special-wave Loper guard, `spawnedThisWave` cap, wave completion, AI friendly-fire block, & squad separation nudge |
