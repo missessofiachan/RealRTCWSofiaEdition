@@ -683,6 +683,68 @@ float G_SofiaStealth_ScaleAudibleRange( int srcnum, vec3_t pos, float range ) {
 	return SofiaStealth_CalcNoiseRadius( range, isMetal, isWood, isSoft, crouched, 0 );
 }
 
+void G_SofiaStealth_OnDistractionLure( const vec3_t impactPos, int surfFlags, float baseRadius ) {
+	int i;
+	int bestNum = -1;
+	float bestDist = 1e9f;
+	vec3_t bestApparent;
+	float lureRadius;
+
+	if ( !impactPos || baseRadius <= 0.0f ) {
+		return;
+	}
+	lureRadius = SofiaAcoustic_LureRadiusForSurface( surfFlags, baseRadius );
+	if ( lureRadius <= 0.0f ) {
+		return;
+	}
+
+	VectorCopy( impactPos, bestApparent );
+
+	for ( i = MAX_CLIENTS; i < level.maxclients + 64 && i < level.num_entities; i++ ) {
+		gentity_t *ent = &g_entities[i];
+		cast_state_t *cs;
+		sofiaAcousticPath_t path;
+		vec3_t listenerEye;
+		float dist, effRadius;
+
+		if ( !ent->inuse || ent->health <= 0 || !ent->aiCharacter ) {
+			continue;
+		}
+		cs = AICast_GetCastState( ent->s.number );
+		if ( !cs || cs->aiState >= AISTATE_COMBAT || cs->aiFlags & AIFL_NO_FLAME_DAMAGE ) {
+			continue;
+		}
+		dist = VectorDistance( impactPos, ent->r.currentOrigin );
+		if ( dist > lureRadius || dist >= bestDist ) {
+			continue;
+		}
+
+		VectorCopy( ent->r.currentOrigin, listenerEye );
+		listenerEye[2] += 36.0f;
+		SofiaAcoustic_EvalPath( impactPos, listenerEye, ent->s.number, SofiaStealth_TraceCallback, NULL, &path );
+		effRadius = SofiaAcoustic_ScaleHearingRadius( lureRadius, &path );
+		if ( dist <= effRadius ) {
+			bestDist = dist;
+			bestNum = ent->s.number;
+			VectorCopy( path.apparentPos, bestApparent );
+		}
+	}
+
+	if ( bestNum >= 0 ) {
+		cast_state_t *cs = AICast_GetCastState( bestNum );
+		if ( cs ) {
+			/* Pull only the single closest guard to investigate the lure corner */
+			VectorCopy( bestApparent, cs->vislist[0].visible_pos );
+			cs->lastWeaponFiredPos[0] = bestApparent[0];
+			cs->lastWeaponFiredPos[1] = bestApparent[1];
+			cs->lastWeaponFiredPos[2] = bestApparent[2];
+			if ( cs->aiState < AISTATE_QUERY ) {
+				AICast_StateChange( cs, AISTATE_QUERY );
+			}
+		}
+	}
+}
+
 void G_SofiaStealth_Tick( void ) {
 	char buf[512];
 	sofiaHudEntry_t entries[SOFIA_MAX_HUD_INDICATORS];

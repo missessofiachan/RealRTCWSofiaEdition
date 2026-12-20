@@ -101,6 +101,7 @@ void Weapon_Knife( gentity_t *ent ) {
 	tent->s.weapon = ent->s.weapon;
 
 	if ( tr.entityNum == ENTITYNUM_WORLD ) { // don't worry about doing any damage
+		G_SofiaStealth_OnDistractionLure( tr.endpos, tr.surfaceFlags, 288.0f );
 		return;
 	}
 
@@ -1040,6 +1041,10 @@ qboolean Bullet_Fire_Extended( gentity_t *source, gentity_t *attacker, vec3_t st
             tent = G_TempEntity( reflect, EV_BULLET_HIT_WALL );
         } else {
             tent = G_TempEntity( tr.endpos, EV_BULLET_HIT_WALL );
+            if ( attacker && attacker->s.number < MAX_CLIENTS &&
+                 ( attacker->s.weapon == WP_SILENCER || attacker->s.weapon == WP_STEN ) ) {
+                G_SofiaStealth_OnDistractionLure( tr.endpos, tr.surfaceFlags, 256.0f );
+            }
         }
 
         dot = DotProduct( forward, tr.plane.normal );

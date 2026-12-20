@@ -2077,6 +2077,7 @@ Q3R2OBJ = \
   $(B)/rend2/tr_init.o \
   $(B)/rend2/tr_light.o \
   $(B)/rend2/tr_main.o \
+  $(B)/rend2/tr_decals.o \
   $(B)/rend2/tr_marks.o \
   $(B)/rend2/tr_mesh.o \
   $(B)/rend2/tr_model.o \

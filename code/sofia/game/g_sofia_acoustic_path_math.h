@@ -190,4 +190,18 @@ static inline float SofiaAcoustic_ScaleSuspicionBump( float baseBump, const sofi
 	return baseBump * SofiaOcc_Clamp( 1.0f - 0.65f * occ, 0.25f, 1.0f );
 }
 
+static inline float SofiaAcoustic_LureRadiusForSurface( int surfFlags, float baseRadius ) {
+	if ( baseRadius <= 0.0f ) {
+		return 0.0f;
+	}
+	/* SURF_METAL (0x1000) rings loudest; stone/ceramic carry medium; soft surfaces dampen */
+	if ( surfFlags & 0x1000 ) {
+		return baseRadius * 1.35f;
+	}
+	if ( surfFlags & 0x2000 ) { /* SURF_FLESH / soft */
+		return baseRadius * 0.45f;
+	}
+	return baseRadius;
+}
+
 #endif /* G_SOFIA_ACOUSTIC_PATH_MATH_H */

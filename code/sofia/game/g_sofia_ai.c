@@ -932,7 +932,27 @@ void G_SofiaAI_Tick( void ) {
 			}
 			if ( g_doorsInitialized && plAlive && SofiaAI_DoorChangedToOpen( g_sofiaDoorState[i], curState ) ) {
 				if ( VectorDistance( center, pl->r.currentOrigin ) <= SOFIA_DOOR_PLAYER_RANGE ) {
+					int k;
 					AICast_AudibleEvent( 0, center, 384.0f );
+					/* Pre-combat open-door suspicion: alert nearby guards without revealing player */
+					for ( k = 1; k < level.num_entities && k < MAX_GENTITIES; k++ ) {
+						gentity_t *guard = &g_entities[k];
+						sofiaAIState_t *gst = &g_sofiaAIState[k];
+						cast_state_t *gcs;
+						if ( !guard->inuse || !guard->client || guard->health <= 0 || SofiaAI_IsNonTactical( guard ) ) {
+							continue;
+						}
+						if ( VectorDistance( center, guard->r.currentOrigin ) > 420.0f ) {
+							continue;
+						}
+						gcs = AICast_GetCastState( k );
+						if ( gcs && gcs->aiState < AISTATE_COMBAT ) {
+							SofiaAI_TryBark( guard, gst, ORDERSDENYSOUNDSCRIPT );
+							if ( gcs->aiState < AISTATE_QUERY ) {
+								AICast_StateChange( gcs, AISTATE_QUERY );
+							}
+						}
+					}
 				}
 			}
 			g_sofiaDoorState[i] = curState;
@@ -940,6 +960,35 @@ void G_SofiaAI_Tick( void ) {
 		}
 
 		if ( ent->health <= 0 ) {
+			if ( ent->client && !SofiaAI_IsNonTactical( ent ) ) {
+				int k;
+				for ( k = 1; k < level.num_entities && k < MAX_GENTITIES; k++ ) {
+					gentity_t *ally = &g_entities[k];
+					sofiaAIState_t *ast = &g_sofiaAIState[k];
+					cast_state_t *acs;
+					if ( !ally->inuse || !ally->client || ally->health <= 0 || ally->aiTeam != ent->aiTeam ||
+						 SofiaAI_IsNonTactical( ally ) ) {
+						continue;
+					}
+					acs = AICast_GetCastState( k );
+					/* Pre-combat body discovery: patrolling guard spots fallen ally */
+					if ( acs && acs->aiState < AISTATE_COMBAT &&
+						 VectorDistance( ent->r.currentOrigin, ally->r.currentOrigin ) <= 360.0f ) {
+						trace_t bodyTr;
+						vec3_t eye, bodyPos;
+						VectorCopy( ally->r.currentOrigin, bodyPos );
+						VectorCopy( ally->r.currentOrigin, eye );
+						eye[2] += 36.0f;
+						trap_Trace( &bodyTr, eye, NULL, NULL, ent->r.currentOrigin, ally->s.number, CONTENTS_SOLID );
+						if ( bodyTr.fraction >= 0.95f ) {
+							SofiaAI_TryBark( ally, ast, ORDERSDENYSOUNDSCRIPT );
+							if ( acs->aiState < AISTATE_QUERY ) {
+								AICast_StateChange( acs, AISTATE_QUERY );
+							}
+						}
+					}
+				}
+			}
 			if ( st->wasAlive && ent->client && !SofiaAI_IsNonTactical( ent ) && g_sofiaMorale.integer ) {
 				int k;
 				for ( k = 1; k < level.num_entities; k++ ) {

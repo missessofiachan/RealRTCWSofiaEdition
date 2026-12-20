@@ -6,6 +6,7 @@ qboolean G_SofiaStealth_FilterSight( gentity_t *srcent, gentity_t *destent, qboo
 float G_SofiaStealth_ScaleAudibleRange( int srcnum, vec3_t pos, float range );
 void G_SofiaStealth_OnPlayerFire( int weapon );
 void G_SofiaStealth_OnGunfire( gentity_t *shooter, int weapon );
+void G_SofiaStealth_OnDistractionLure( const vec3_t impactPos, int surfFlags, float baseRadius );
 // TODO: Shootable lights (OnLightBroken)
 void G_SofiaStealth_Tick( void );
 
