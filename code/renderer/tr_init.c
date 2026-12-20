@@ -1638,6 +1638,13 @@ GetRefAPI
 
 @@@@@@@@@@@@@@@@@@@@@
 */
+static void RE_ProjectDecal_Stub( qhandle_t hShader, int numPoints, vec3_t *points, vec4_t projection, vec4_t color, int lifeTime, int fadeTime ) {
+	(void)hShader; (void)numPoints; (void)points; (void)projection; (void)color; (void)lifeTime; (void)fadeTime;
+}
+
+static void RE_ClearDecals_Stub( void ) {
+}
+
 #ifdef USE_RENDERER_DLOPEN
 Q_EXPORT refexport_t* QDECL GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 #else
@@ -1679,6 +1686,8 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	re.SofiaSyncWaitQueue = R_SofiaSync_WaitQueue;
 	re.SofiaSyncGetLastGpuFrameNs = R_SofiaSync_GetLastGpuFrameNs;
 	re.SofiaSyncGetRefreshHz = R_SofiaSync_GetRefreshHz;
+	re.ProjectDecal = RE_ProjectDecal_Stub;
+	re.ClearDecals = RE_ClearDecals_Stub;
 
 	re.MarkFragments    = R_MarkFragments;
 	re.LerpTag          = R_LerpTag;

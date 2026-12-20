@@ -121,6 +121,9 @@ typedef struct {
 	int64_t (*SofiaSyncWaitQueue)( int maxQueuedFrames );
 	int64_t (*SofiaSyncGetLastGpuFrameNs)( void );
 	double  (*SofiaSyncGetRefreshHz)( void );
+
+	void ( *ProjectDecal )( qhandle_t hShader, int numPoints, vec3_t *points, vec4_t projection, vec4_t color, int lifeTime, int fadeTime );
+	void ( *ClearDecals )( void );
 } refexport_t;
 
 //

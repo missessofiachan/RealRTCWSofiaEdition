@@ -2875,4 +2875,35 @@ extern int drawskyboxportal;
 void *R_Hunk_Begin( void );
 void R_Hunk_End( void );
 
+/*
+============================================================
+
+PROJECTED DECALS (tr_decals.c)
+
+============================================================
+*/
+
+#define MAX_DECAL_PROJECTORS 512
+#define MAX_DECAL_PLANES     6
+
+typedef struct decalProjector_s {
+	shader_t *shader;
+	byte     color[4];
+	int      fadeStartTime;
+	int      fadeEndTime;
+	vec3_t   origin;
+	vec3_t   mins;
+	vec3_t   maxs;
+	vec4_t   planes[MAX_DECAL_PLANES];
+	vec4_t   texMat[2];
+	int      numPlanes;
+	qboolean omnidirectional;
+	int      lastUsedTime;
+} decalProjector_t;
+
+void RE_ProjectDecal( qhandle_t hShader, int numPoints, vec3_t *points, vec4_t projection, vec4_t color, int lifeTime, int fadeTime );
+void RE_ClearDecals( void );
+void R_AddDecalSurfaces( void );
+qboolean R_TestDecalBoundingBox( const decalProjector_t *dp, const vec3_t mins, const vec3_t maxs );
+
 #endif //TR_LOCAL_H (THIS MUST BE LAST!!)

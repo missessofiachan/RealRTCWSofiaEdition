@@ -1871,6 +1871,8 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	re.SofiaSyncWaitQueue = R_SofiaSync_WaitQueue;
 	re.SofiaSyncGetLastGpuFrameNs = R_SofiaSync_GetLastGpuFrameNs;
 	re.SofiaSyncGetRefreshHz = R_SofiaSync_GetRefreshHz;
+	re.ProjectDecal = RE_ProjectDecal;
+	re.ClearDecals = RE_ClearDecals;
 
 	return &re;
 }

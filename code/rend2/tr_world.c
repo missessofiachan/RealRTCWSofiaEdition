@@ -891,4 +891,8 @@ void R_AddWorldSurfaces( void ) {
 
 		tr.refdef.dlightMask = ~tr.refdef.dlightMask;
 	}
+
+	if ( !( tr.refdef.rdflags & RDF_NOWORLDMODEL ) ) {
+		R_AddDecalSurfaces();
+	}
 }
