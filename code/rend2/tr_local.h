@@ -1995,6 +1995,11 @@ extern  cvar_t  *r_cameraExposure;
 
 extern  cvar_t  *r_depthPrepass;
 extern  cvar_t  *r_ssao;
+extern  cvar_t  *r_smaa;
+
+void RB_SMAA_Apply( int vx, int vy, int vw, int vh );
+void RB_ApplySoftwareGamma( void );
+void R_SMAA_Shutdown( void );
 
 extern  cvar_t  *r_normalMapping;
 extern  cvar_t  *r_specularMapping;

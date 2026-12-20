@@ -1428,6 +1428,30 @@ void Field_KeyDownEvent( field_t *edit, int key ) {
 		return;
 	}
 
+	if ( keys[K_CTRL].down ) {
+		int lower = tolower( key );
+		if ( lower == 'v' ) {
+			Field_Paste( edit );
+			return;
+		}
+		if ( lower == 'l' && edit == &g_consoleField ) {
+			Cbuf_AddText( "clear\n" );
+			return;
+		}
+		if ( lower == 'r' && edit == &g_consoleField && edit->buffer[0] ) {
+			int i;
+			for ( i = historyLine - 1; i >= 0 && i >= nextHistoryLine - COMMAND_HISTORY; i-- ) {
+				const char *cand = historyEditLines[ i % COMMAND_HISTORY ].buffer;
+				if ( cand[0] && Q_stristr( cand, edit->buffer ) ) {
+					*edit = historyEditLines[ i % COMMAND_HISTORY ];
+					historyLine = i;
+					return;
+				}
+			}
+			return;
+		}
+	}
+
 	key = tolower( key );
 	len = strlen( edit->buffer );
 

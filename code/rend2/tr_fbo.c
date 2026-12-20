@@ -451,6 +451,8 @@ void FBO_Shutdown(void)
 
 	ri.Printf(PRINT_ALL, "------- FBO_Shutdown -------\n");
 
+	R_SMAA_Shutdown();
+
 	if(!glRefConfig.framebufferObject)
 		return;
 

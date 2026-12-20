@@ -953,6 +953,7 @@ static const sofiaCvarEntry_t s_sofiaCvars[] = {
 
 	// Input, Latency, Optimizations & Discord
 	{ "Input, Latency, Optimizations & Discord", "cl_subtickAim",           "1" },
+	{ "Input, Latency, Optimizations & Discord", "m_raw",                   "1" },
 	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLowLatency",      "1" },
 	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLatencyMarginUs", "600" },
 	{ "Input, Latency, Optimizations & Discord", "cl_sofiaVrrAutoCap",      "0" },
@@ -961,6 +962,8 @@ static const sofiaCvarEntry_t s_sofiaCvars[] = {
 	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLatencyDebug",    "0" },
 	{ "Input, Latency, Optimizations & Discord", "cl_sofiaDiscordRPC",      "1" },
 	{ "Input, Latency, Optimizations & Discord", "com_sofiaFramePacing",    "1" },
+	{ "Input, Latency, Optimizations & Discord", "com_maxfpsUnfocused",     "60" },
+	{ "Input, Latency, Optimizations & Discord", "com_maxfpsMinimized",     "15" },
 	{ "Input, Latency, Optimizations & Discord", "com_affinityMask",        "0" },
 	{ "Input, Latency, Optimizations & Discord", "fs_pk3Cache",             "1" },
 
@@ -993,6 +996,7 @@ static const sofiaCvarEntry_t s_sofiaCvars[] = {
 	{ "Renderer & Visuals", "r_hdr",                         "1" },
 	{ "Renderer & Visuals", "r_toneMap",                     "0" },
 	{ "Renderer & Visuals", "r_autoExposure",                "0" },
+	{ "Renderer & Visuals", "r_smaa",                        "1" },
 	{ "Renderer & Visuals", "r_mergeLightmaps",              "1" },
 	{ "Renderer & Visuals", "r_vbo",                         "1" },
 	{ "Renderer & Visuals", "r_sofiaFbo",                    "1" },

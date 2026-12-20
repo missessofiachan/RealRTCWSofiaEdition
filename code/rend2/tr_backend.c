@@ -1922,6 +1922,8 @@ const void  *RB_SwapBuffers( const void *data ) {
 
 	GLimp_LogComment( "***************** RB_SwapBuffers *****************\n\n\n" );
 
+	RB_ApplySoftwareGamma();
+
 	GLimp_EndFrame();
 
 	backEnd.framePostProcessed = qfalse;
@@ -2055,6 +2057,9 @@ const void *RB_PostProcess(const void *data)
 		RB_BokehBlur(NULL, srcBox, NULL, dstBox, backEnd.refdef.blurFactor);
 	else
 		RB_GaussianBlur(backEnd.refdef.blurFactor);
+
+	if (r_smaa->integer)
+		RB_SMAA_Apply(dstBox[0], dstBox[1], dstBox[2], dstBox[3]);
 
 #if 0
 	if (0)

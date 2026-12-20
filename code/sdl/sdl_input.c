@@ -348,10 +348,15 @@ static void IN_GobbleMotionEvents( void )
 IN_ActivateMouse
 ===============
 */
+static cvar_t *m_raw = NULL;
+
 static void IN_ActivateMouse( qboolean isFullscreen )
 {
 	if (!mouseAvailable || !SDL_WasInit( SDL_INIT_VIDEO ) )
 		return;
+
+	if ( m_raw )
+		SDL_SetHint( SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, m_raw->integer ? "0" : "1" );
 
 	if( !mouseActive )
 	{
@@ -1176,7 +1181,7 @@ static void IN_ProcessEvents( void )
 			case SDL_EVENT_WINDOW_MINIMIZED :    Cvar_SetValue( "com_minimized", 1 ); break;
 			case SDL_EVENT_WINDOW_RESTORED :
 			case SDL_EVENT_WINDOW_MAXIMIZED :    Cvar_SetValue( "com_minimized", 0 ); break;
-			case SDL_EVENT_WINDOW_FOCUS_LOST :   Cvar_SetValue( "com_unfocused", 1 ); break;
+			case SDL_EVENT_WINDOW_FOCUS_LOST :   Cvar_SetValue( "com_unfocused", 1 ); Key_ClearStates(); IN_DeactivateMouse( qfalse ); break;
 			case SDL_EVENT_WINDOW_FOCUS_GAINED : Cvar_SetValue( "com_unfocused", 0 ); break;
 
 			default:
@@ -1313,6 +1318,7 @@ void IN_Init( void *windowData )
 	// mouse variables
 	in_mouse = Cvar_Get( "in_mouse", "1", CVAR_ARCHIVE );
 	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE );
+	m_raw = Cvar_Get( "m_raw", "1", CVAR_ARCHIVE );
 
 	in_joystick = Cvar_Get( "in_joystick", "1", CVAR_ARCHIVE );
 	in_joystickThreshold = Cvar_Get( "joy_threshold", "0.15", CVAR_ARCHIVE );
