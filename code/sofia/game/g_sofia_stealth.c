@@ -470,6 +470,60 @@ static float G_SofiaStealth_ProbeSunExposure( const gentity_t *pl, int crouched 
 	return sunlit;
 }
 
+static float G_SofiaStealth_SampleDynamicLights( const gentity_t *pl ) {
+	int i;
+	float best = 0.0f;
+	vec3_t plCenter;
+
+	if ( !pl || !pl->client ) {
+		return 0.0f;
+	}
+	VectorCopy( pl->r.currentOrigin, plCenter );
+	plCenter[2] += ( pl->client->ps.pm_flags & PMF_DUCKED ) ? 18.0f : 32.0f;
+
+	for ( i = MAX_CLIENTS; i < level.num_entities; i++ ) {
+		const gentity_t *ent = &g_entities[i];
+		float radius = 0.0f;
+		float dist, falloff;
+		trace_t tr;
+
+		if ( !ent->inuse ) {
+			continue;
+		}
+		if ( ent->s.constantLight ) {
+			radius = (float)( ( ent->s.constantLight >> 24 ) & 0xff ) * 4.0f;
+		} else if ( ent->s.dl_intensity > 0 ) {
+			radius = (float)ent->s.dl_intensity;
+		} else {
+			continue;
+		}
+		if ( radius < 32.0f ) {
+			continue;
+		}
+		if ( radius > 512.0f ) {
+			radius = 512.0f;
+		}
+
+		dist = VectorDistance( ent->r.currentOrigin, plCenter );
+		if ( dist >= radius ) {
+			continue;
+		}
+
+		/* Line-of-sight gate so walls/sconces occlude dynamic lights */
+		trap_Trace( &tr, ent->r.currentOrigin, NULL, NULL, plCenter, ent->s.number, CONTENTS_SOLID );
+		if ( tr.fraction < 0.99f && tr.entityNum != pl->s.number ) {
+			continue;
+		}
+
+		falloff = 1.0f - ( dist / radius );
+		falloff = falloff * falloff;
+		if ( falloff > best ) {
+			best = falloff;
+		}
+	}
+	return best;
+}
+
 static float G_SofiaStealth_GetPlayerVisibility( gentity_t *pl ) {
 	int crouched;
 	int flashAge;
@@ -484,7 +538,11 @@ static float G_SofiaStealth_GetPlayerVisibility( gentity_t *pl ) {
 	}
 	crouched = ( pl->client->ps.pm_flags & PMF_DUCKED ) ? 1 : 0;
 	speed = VectorLength( pl->client->ps.velocity );
-	light = SofiaStealth_LightFactor( g_sofiaPlayerLight );
+	{
+		float dynLight = G_SofiaStealth_SampleDynamicLights( pl );
+		float combinedLight = SofiaStealth_ApplyDynamicLight( g_sofiaPlayerLight, dynLight );
+		light = SofiaStealth_LightFactor( combinedLight );
+	}
 	{
 		float sunExp = G_SofiaStealth_ProbeSunExposure( pl, crouched );
 		light = SofiaStealth_ApplySunShadow( light, sunExp, g_sunState.hasSun ? 1 : 0 );

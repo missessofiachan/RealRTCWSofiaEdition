@@ -14,6 +14,12 @@ static inline float SofiaStealth_LightFactor( float light01 ) {
 	return 0.30f + 0.70f * l;
 }
 
+static inline float SofiaStealth_ApplyDynamicLight( float baseLight01, float dynLight01 ) {
+	float b = SofiaStealth_Clamp01( baseLight01 );
+	float d = SofiaStealth_Clamp01( dynLight01 );
+	return SofiaStealth_Clamp01( b > d ? b : ( b + d * ( 1.0f - b ) ) );
+}
+
 static inline float SofiaStealth_CalcVisibility( float lightLevel, int isCrouched, float speed ) {
 	float l = lightLevel < 0.15f ? 0.15f : ( lightLevel > 1.0f ? 1.0f : lightLevel );
 	float stance = isCrouched ? 0.55f : 1.0f;
