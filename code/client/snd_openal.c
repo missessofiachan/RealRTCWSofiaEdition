@@ -1082,6 +1082,23 @@ static void _S_AL_SanitiseVector( vec3_t v, int line )
   }
 }
 
+static void S_AL_SanitiseVelocity( vec3_t v )
+{
+  float speedSq;
+
+  if( !isfinite( v[ 0 ] ) || !isfinite( v[ 1 ] ) || !isfinite( v[ 2 ] ) )
+  {
+    VectorClear( v );
+    return;
+  }
+
+  speedSq = VectorLengthSquared( v );
+  if( speedSq > 2000.0f * 2000.0f )
+  {
+    VectorScale( v, 2000.0f / sqrtf( speedSq ), v );
+  }
+}
+
 /*
    =================
    S_AL_Gain
@@ -2091,7 +2108,7 @@ static void S_AL_SrcLoop( alSrcPriority_t priority, sfxHandle_t sfx,
     if(velocity)
     {
       VectorCopy(velocity, svelocity);
-      S_AL_SanitiseVector(svelocity);
+      S_AL_SanitiseVelocity(svelocity);
     }
     else
       VectorClear(svelocity);
@@ -3213,6 +3230,21 @@ void S_AL_Respatialize( int entityNum, const vec3_t origin, vec3_t axis[3], int 
 void S_AL_Update( void )
 {
   int i;
+  static int lastDisconnectCheckMs = 0;
+  int nowMs = Sys_Milliseconds();
+
+  if( alDevice && ( nowMs - lastDisconnectCheckMs >= 500 ) )
+  {
+    ALCint connected = ALC_TRUE;
+    lastDisconnectCheckMs = nowMs;
+    qalcGetIntegerv( alDevice, 0x313, 1, &connected );
+    if( connected == ALC_FALSE )
+    {
+      Com_Printf( S_COLOR_YELLOW "OpenAL device disconnected, restarting sound...\n" );
+      Cbuf_AddText( "snd_restart\n" );
+      return;
+    }
+  }
 
   if(s_muted->modified)
   {

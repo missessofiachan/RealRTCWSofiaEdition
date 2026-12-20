@@ -668,6 +668,39 @@ void CM_TraceThroughBrush( traceWork_t *tw, cbrush_t *brush ) {
 	}
 }
 
+static void CM_CalcTraceBounds( traceWork_t *tw, qboolean expand ) {
+	int i;
+
+	if ( tw->sphere.use ) {
+		for ( i = 0; i < 3; i++ ) {
+			if ( tw->start[i] < tw->end[i] ) {
+				tw->bounds[0][i] = tw->start[i] - Q_fabs( tw->sphere.offset[i] ) - tw->sphere.radius;
+				tw->bounds[1][i] = tw->start[i] + tw->trace.fraction * ( tw->end[i] - tw->start[i] ) + Q_fabs( tw->sphere.offset[i] ) + tw->sphere.radius;
+			} else {
+				tw->bounds[0][i] = tw->start[i] + tw->trace.fraction * ( tw->end[i] - tw->start[i] ) - Q_fabs( tw->sphere.offset[i] ) - tw->sphere.radius;
+				tw->bounds[1][i] = tw->start[i] + Q_fabs( tw->sphere.offset[i] ) + tw->sphere.radius;
+			}
+		}
+	} else {
+		for ( i = 0; i < 3; i++ ) {
+			if ( tw->start[i] < tw->end[i] ) {
+				tw->bounds[0][i] = tw->start[i] + tw->size[0][i];
+				tw->bounds[1][i] = tw->start[i] + tw->trace.fraction * ( tw->end[i] - tw->start[i] ) + tw->size[1][i];
+			} else {
+				tw->bounds[0][i] = tw->start[i] + tw->trace.fraction * ( tw->end[i] - tw->start[i] ) + tw->size[0][i];
+				tw->bounds[1][i] = tw->start[i] + tw->size[1][i];
+			}
+		}
+	}
+
+	if ( expand ) {
+		for ( i = 0; i < 3; i++ ) {
+			tw->bounds[0][i] -= 1.0f;
+			tw->bounds[1][i] += 1.0f;
+		}
+	}
+}
+
 /*
 ================
 CM_TraceThroughLeaf
@@ -678,6 +711,7 @@ void CM_TraceThroughLeaf( traceWork_t *tw, cLeaf_t *leaf ) {
 	int brushnum;
 	cbrush_t    *b;
 	cPatch_t    *patch;
+	float fraction = tw->trace.fraction;
 
 	// trace line against all brushes in the leaf
 	for ( k = 0 ; k < leaf->numLeafBrushes ; k++ ) {
@@ -701,6 +735,10 @@ void CM_TraceThroughLeaf( traceWork_t *tw, cLeaf_t *leaf ) {
 		CM_TraceThroughBrush( tw, b );
 		if ( !tw->trace.fraction ) {
 			return;
+		}
+		if ( tw->trace.fraction < fraction ) {
+			fraction = tw->trace.fraction;
+			CM_CalcTraceBounds( tw, qtrue );
 		}
 	}
 
@@ -727,6 +765,10 @@ void CM_TraceThroughLeaf( traceWork_t *tw, cLeaf_t *leaf ) {
 			CM_TraceThroughPatch( tw, patch );
 			if ( !tw->trace.fraction ) {
 				return;
+			}
+			if ( tw->trace.fraction < fraction ) {
+				fraction = tw->trace.fraction;
+				CM_CalcTraceBounds( tw, qtrue );
 			}
 		}
 	}
@@ -1471,6 +1513,7 @@ caller-owned checkcount array. Never mutates cm.checkcount or cbrush_t.
 static void CM_TraceThroughLeafReadOnly( traceWork_t *tw, const cLeaf_t *leaf, int *brushCheck, int brushCheckCount, int checkVal ) {
 	int k;
 	int brushnum;
+	float fraction = tw->trace.fraction;
 	cbrush_t *b;
 
 	for ( k = 0; k < leaf->numLeafBrushes; k++ ) {
@@ -1491,6 +1534,10 @@ static void CM_TraceThroughLeafReadOnly( traceWork_t *tw, const cLeaf_t *leaf, i
 		CM_TraceThroughBrush( tw, b );
 		if ( !tw->trace.fraction ) {
 			return;
+		}
+		if ( tw->trace.fraction < fraction ) {
+			fraction = tw->trace.fraction;
+			CM_CalcTraceBounds( tw, qtrue );
 		}
 	}
 }

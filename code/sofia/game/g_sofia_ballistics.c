@@ -22,6 +22,17 @@ typedef struct {
 
 static sofiaBallisticRound_t g_rounds[SOFIA_MAX_BALLISTIC_ROUNDS];
 static int g_lastBallisticsTime = 0;
+static vmCvar_t g_sofiaBallistics;
+static qboolean g_sofiaBallisticsCvarInit = qfalse;
+
+static qboolean G_SofiaBallistics_Enabled( void ) {
+	if ( !g_sofiaBallisticsCvarInit ) {
+		trap_Cvar_Register( &g_sofiaBallistics, "g_sofiaBallistics", "1", CVAR_ARCHIVE );
+		g_sofiaBallisticsCvarInit = qtrue;
+	}
+	trap_Cvar_Update( &g_sofiaBallistics );
+	return ( g_realism.integer != 0 && g_sofiaBallistics.integer != 0 ) ? qtrue : qfalse;
+}
 
 extern qboolean Bullet_Fire_Extended( gentity_t *source, gentity_t *attacker, vec3_t start, vec3_t end, float spread, int damage, int recursion );
 
@@ -71,6 +82,9 @@ sofiaBallisticWeapon_t G_SofiaBallistics_MapWeapon( int weapon ) {
 }
 
 sofiaBallisticProfile_t G_SofiaBallistics_GetProfileForWeapon( int weapon ) {
+	if ( !G_SofiaBallistics_Enabled() ) {
+		return SofiaBallistics_GetWeaponProfile( SOFIA_BALLISTIC_NONE, 0 );
+	}
 	return SofiaBallistics_GetWeaponProfile( G_SofiaBallistics_MapWeapon( weapon ), 1 );
 }
 
@@ -96,6 +110,9 @@ qboolean G_SofiaBallistics_Fire( gentity_t *ent, const vec3_t muzzlePos, const v
 	sofiaBallisticRound_t *slot = NULL;
 
 	if ( !ent || !ent->inuse || !ent->client ) {
+		return qfalse;
+	}
+	if ( !G_SofiaBallistics_Enabled() ) {
 		return qfalse;
 	}
 
@@ -151,6 +168,11 @@ qboolean G_SofiaBallistics_Fire( gentity_t *ent, const vec3_t muzzlePos, const v
 void G_SofiaBallistics_Tick( void ) {
 	int i;
 	float dt;
+
+	if ( !G_SofiaBallistics_Enabled() ) {
+		G_SofiaBallistics_Init();
+		return;
+	}
 
 	if ( level.time < g_lastBallisticsTime ) {
 		G_SofiaBallistics_Init();

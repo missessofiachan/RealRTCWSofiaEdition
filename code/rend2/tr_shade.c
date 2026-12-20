@@ -1818,7 +1818,7 @@ void RB_StageIteratorGeneric( void )
 	}
 
 	// set polygon offset if necessary
-	if ( input->shader->polygonOffset )
+	if ( input->shader->polygonOffset || input->shader->sort == SS_DECAL )
 	{
 		qglEnable( GL_POLYGON_OFFSET_FILL );
 	}
@@ -1935,7 +1935,7 @@ void RB_StageIteratorGeneric( void )
 	//
 	// reset polygon offset
 	//
-	if ( input->shader->polygonOffset )
+	if ( input->shader->polygonOffset || input->shader->sort == SS_DECAL )
 	{
 		qglDisable( GL_POLYGON_OFFSET_FILL );
 	}

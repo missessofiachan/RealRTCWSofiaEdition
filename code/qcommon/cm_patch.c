@@ -137,11 +137,14 @@ static qboolean CM_PlaneFromPoints( vec4_t plane, vec3_t a, vec3_t b, vec3_t c )
 	VectorSubtract( b, a, d1 );
 	VectorSubtract( c, a, d2 );
 	CrossProduct( d2, d1, plane );
-	if ( VectorNormalize( plane ) == 0 ) {
+	if ( VectorLengthSquared( plane ) < 1e-10f || VectorNormalize( plane ) == 0 ) {
 		return qfalse;
 	}
 
 	plane[3] = DotProduct( a, plane );
+	if ( !isfinite( plane[3] ) ) {
+		return qfalse;
+	}
 	return qtrue;
 }
 
@@ -883,11 +886,16 @@ void CM_AddFacetBevels( facet_t *facet ) {
 			}
 
 			if ( i == facet->numBorders ) {
-				if ( facet->numBorders >= 4 + 6 + 16 ) {
+				int planeNum;
+				if ( facet->numBorders >= (int)( sizeof( facet->borderPlanes ) / sizeof( facet->borderPlanes[0] ) ) ) {
 					Com_Printf( "ERROR: too many bevels\n" );
 					continue;
 				}
-				facet->borderPlanes[facet->numBorders] = CM_FindPlane2( plane, &flipped );
+				planeNum = CM_FindPlane2( plane, &flipped );
+				if ( planeNum < 0 ) {
+					continue;
+				}
+				facet->borderPlanes[facet->numBorders] = planeNum;
 				facet->borderNoAdjust[facet->numBorders] = 0;
 				facet->borderInward[facet->numBorders] = flipped;
 				facet->numBorders++;
@@ -954,11 +962,16 @@ void CM_AddFacetBevels( facet_t *facet ) {
 				}
 
 				if ( i == facet->numBorders ) {
-					if ( facet->numBorders >= 4 + 6 + 16 ) {
+					int planeNum;
+					if ( facet->numBorders >= (int)( sizeof( facet->borderPlanes ) / sizeof( facet->borderPlanes[0] ) ) ) {
 						Com_Printf( "ERROR: too many bevels\n" );
 						continue;
 					}
-					facet->borderPlanes[facet->numBorders] = CM_FindPlane2( plane, &flipped );
+					planeNum = CM_FindPlane2( plane, &flipped );
+					if ( planeNum < 0 ) {
+						continue;
+					}
+					facet->borderPlanes[facet->numBorders] = planeNum;
 
 					for ( k = 0 ; k < facet->numBorders ; k++ ) {
 						if ( facet->borderPlanes[facet->numBorders] ==
@@ -995,7 +1008,7 @@ void CM_AddFacetBevels( facet_t *facet ) {
 
 #ifndef BSPC
 	//add opposite plane
-	if ( facet->numBorders >= 4 + 6 + 16 ) {
+	if ( facet->numBorders >= (int)( sizeof( facet->borderPlanes ) / sizeof( facet->borderPlanes[0] ) ) ) {
 		Com_Printf( "ERROR: too many bevels\n" );
 		return;
 	}
