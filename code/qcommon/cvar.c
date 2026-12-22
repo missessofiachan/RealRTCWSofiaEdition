@@ -946,6 +946,13 @@ static const sofiaCvarEntry_t s_sofiaCvars[] = {
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSecretOverlay",     "0",   "0/1: Show SECRET waypoints for unfound secrets" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaNavOverlay",        "1",   "0/1: Show ENTRY (green) and EXIT (orange) waypoints" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaObjectiveOverlay",  "0",   "0/1: Show OBJECTIVE (violet) waypoints" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaOverlayAlpha",      "1.0", "Global opacity multiplier for Sofia overlay (0.1 - 1.5)" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaOverlayScale",      "1.0", "Global size multiplier for Sofia overlay (0.5 - 2.5)" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaOverlayMaxDist",    "0",   "Max overlay distance in meters (0=unlimited)" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaOverlayShowDist",   "1",   "0/1: Show distance in meters on overlay pill" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaOverlayFocusOnly",  "1",   "1: Crosshair-focused pill only, 0: All on-screen markers" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaOverlayOffscreen",  "1",   "0/1: Show edge-clamped dots for off-screen markers" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaOverlayLOS",        "0",   "0/1: Hide markers occluded by world geometry" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaStealthHud",        "0",   "0/1: Radial crosshair stealth detection arc" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSmoothAnim",        "1",   "0=linear, 1=Hermite, 2+=Perlin animation smoothing" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayMaxDist",     "0",   "Max overlay distance in units (0=unlimited)" },
@@ -1005,7 +1012,7 @@ static const sofiaCvarEntry_t s_sofiaCvars[] = {
 	{ "Renderer & Visuals", "r_sofiaFbo",                    "1",       "0/1: Sofia FBO pipeline" },
 	{ "Renderer & Visuals", "r_sofiaBloom",                  "1",       "0/1: Sofia bloom pass" },
 	{ "Renderer & Visuals", "r_sofiaBloomStrength",          "0.25",    "0.0-2.0: Sofia bloom intensity (default 0.25)" },
-	{ "Renderer & Visuals", "r_sofiaRenderScale",            "2.0",     "0.5-2.0: Internal 3D render scale (1.5/2.0=SSAA); requires vid_restart" },
+	{ "Renderer & Visuals", "r_sofiaRenderScale",            "1.0",     "0.5-2.0: Internal 3D render scale (1.5/2.0=SSAA); requires vid_restart" },
 };
 
 static qboolean Cvar_IsInSofiaManifest( const char *name )

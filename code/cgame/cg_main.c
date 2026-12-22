@@ -127,6 +127,13 @@ vmCvar_t cg_sofiaTreasureOverlay;
 vmCvar_t cg_sofiaSecretOverlay;
 vmCvar_t cg_sofiaNavOverlay;
 vmCvar_t cg_sofiaObjectiveOverlay;
+vmCvar_t cg_sofiaOverlayAlpha;
+vmCvar_t cg_sofiaOverlayScale;
+vmCvar_t cg_sofiaOverlayMaxDist;
+vmCvar_t cg_sofiaOverlayShowDist;
+vmCvar_t cg_sofiaOverlayFocusOnly;
+vmCvar_t cg_sofiaOverlayOffscreen;
+vmCvar_t cg_sofiaOverlayLOS;
 vmCvar_t cg_sofiaStealthHud;
 vmCvar_t cg_sofiaSmoothAnim;
 vmCvar_t pm_sofiaSlide;
@@ -399,6 +406,13 @@ cvarTable_t cvarTable[] = {
 	{&cg_sofiaSecretOverlay, "cg_sofiaSecretOverlay", "0", CVAR_ARCHIVE},
 	{&cg_sofiaNavOverlay, "cg_sofiaNavOverlay", "0", CVAR_ARCHIVE},
 	{&cg_sofiaObjectiveOverlay, "cg_sofiaObjectiveOverlay", "0", CVAR_ARCHIVE},
+	{&cg_sofiaOverlayAlpha, "cg_sofiaOverlayAlpha", "1.0", CVAR_ARCHIVE},
+	{&cg_sofiaOverlayScale, "cg_sofiaOverlayScale", "1.0", CVAR_ARCHIVE},
+	{&cg_sofiaOverlayMaxDist, "cg_sofiaOverlayMaxDist", "0", CVAR_ARCHIVE},
+	{&cg_sofiaOverlayShowDist, "cg_sofiaOverlayShowDist", "1", CVAR_ARCHIVE},
+	{&cg_sofiaOverlayFocusOnly, "cg_sofiaOverlayFocusOnly", "1", CVAR_ARCHIVE},
+	{&cg_sofiaOverlayOffscreen, "cg_sofiaOverlayOffscreen", "1", CVAR_ARCHIVE},
+	{&cg_sofiaOverlayLOS, "cg_sofiaOverlayLOS", "0", CVAR_ARCHIVE},
 	{&cg_sofiaStealthHud, "cg_sofiaStealthHud", "0", CVAR_ARCHIVE},
 	{&cg_sofiaSmoothAnim, "cg_sofiaSmoothAnim", "1", CVAR_ARCHIVE},
 	{&pm_sofiaSlide, "pm_sofiaSlide", "1", CVAR_ARCHIVE},

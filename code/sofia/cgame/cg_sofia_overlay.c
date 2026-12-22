@@ -36,10 +36,28 @@ void CG_ParseSofiaMarkers( void ) {
 	}
 }
 
+typedef struct {
+	qboolean active;
+	qboolean offscreen;
+	float sx;
+	float sy;
+	float distM;
+} sofiaProjMarker_t;
+
+static qboolean CG_SofiaMarkerEnabled( char type ) {
+	if ( type == 'T' ) return cg_sofiaTreasureOverlay.integer != 0;
+	if ( type == 'S' ) return cg_sofiaSecretOverlay.integer != 0;
+	if ( type == 'N' || type == 'E' ) return cg_sofiaNavOverlay.integer != 0;
+	if ( type == 'O' ) return cg_sofiaObjectiveOverlay.integer != 0;
+	return qfalse;
+}
+
 void CG_DrawSofiaOverlay( void ) {
+	sofiaProjMarker_t proj[MAX_SOFIA_MARKERS];
 	int i, bestIdx = -1;
-	float bestDist = 24.0f;
+	float scale, alphaMult, maxDist, bestDist;
 	float tanHalfFovX, tanHalfFovY;
+	float dotOut, dotIn;
 
 	if ( !cg_sofiaTreasureOverlay.integer && !cg_sofiaSecretOverlay.integer && !cg_sofiaNavOverlay.integer && !cg_sofiaObjectiveOverlay.integer ) {
 		return;
@@ -54,52 +72,39 @@ void CG_DrawSofiaOverlay( void ) {
 		return;
 	}
 
-	for ( i = 0; i < cg_numSofiaMarkers; i++ ) {
-		sofiaMarker_t *m = &cg_sofiaMarkers[i];
-		vec3_t delta;
-		float fwd, right, up, sx, sy, cdist;
-		if ( m->type == 'T' && !cg_sofiaTreasureOverlay.integer ) continue;
-		if ( m->type == 'S' && !cg_sofiaSecretOverlay.integer ) continue;
-		if ( ( m->type == 'N' || m->type == 'E' ) && !cg_sofiaNavOverlay.integer ) continue;
-		if ( m->type == 'O' && !cg_sofiaObjectiveOverlay.integer ) continue;
-		VectorSubtract( m->origin, cg.refdef.vieworg, delta );
-		fwd = DotProduct( delta, cg.refdef.viewaxis[0] );
-		if ( fwd <= 1.0f ) continue;
-		right = -DotProduct( delta, cg.refdef.viewaxis[1] );
-		up = DotProduct( delta, cg.refdef.viewaxis[2] );
-		sx = 320.0f * ( 1.0f + ( right / ( fwd * tanHalfFovX ) ) );
-		sy = 240.0f * ( 1.0f - ( up / ( fwd * tanHalfFovY ) ) );
-		cdist = sqrtf( ( sx - 320.0f ) * ( sx - 320.0f ) + ( sy - 240.0f ) * ( sy - 240.0f ) );
-		if ( cdist < bestDist ) {
-			bestDist = cdist;
-			bestIdx = i;
-		}
-	}
+	scale = Com_Clamp( 0.5f, 2.5f, cg_sofiaOverlayScale.value );
+	alphaMult = Com_Clamp( 0.1f, 1.5f, cg_sofiaOverlayAlpha.value );
+	maxDist = cg_sofiaOverlayMaxDist.value;
+	bestDist = 24.0f * scale;
+	dotOut = 5.0f * scale;
+	dotIn = 3.0f * scale;
 
 	for ( i = 0; i < cg_numSofiaMarkers; i++ ) {
 		sofiaMarker_t *m = &cg_sofiaMarkers[i];
 		vec3_t delta;
-		float fwd, right, up;
-		float sx, sy, distM, alpha;
+		float fwd, right, up, sx, sy, distM, cdist;
 		qboolean offscreen = qfalse;
-		const char *tag, *distStr;
-		vec4_t bgColor, accentColor, textColor;
-		float tagW, distW, w, h = 9.0f, x0, y0;
 
-		if ( m->type == 'T' && !cg_sofiaTreasureOverlay.integer ) {
-			continue;
-		}
-		if ( m->type == 'S' && !cg_sofiaSecretOverlay.integer ) {
-			continue;
-		}
-		if ( ( m->type == 'N' || m->type == 'E' ) && !cg_sofiaNavOverlay.integer ) {
-			continue;
-		}
-		if ( m->type == 'O' && !cg_sofiaObjectiveOverlay.integer ) {
+		proj[i].active = qfalse;
+		if ( !CG_SofiaMarkerEnabled( m->type ) ) {
 			continue;
 		}
 
 		VectorSubtract( m->origin, cg.refdef.vieworg, delta );
+		distM = VectorLength( delta ) * 0.0254f;
+		if ( maxDist > 0.0f && distM > maxDist ) {
+			continue;
+		}
+
+		if ( cg_sofiaOverlayLOS.integer ) {
+			trace_t tr;
+			int skip = cg.snap ? cg.snap->ps.clientNum : ENTITYNUM_NONE;
+			CG_Trace( &tr, cg.refdef.vieworg, NULL, NULL, m->origin, skip, MASK_SOLID );
+			if ( tr.fraction < 0.99f ) {
+				continue;
+			}
+		}
+
 		fwd = DotProduct( delta, cg.refdef.viewaxis[0] );
 		right = -DotProduct( delta, cg.refdef.viewaxis[1] );
 		up = DotProduct( delta, cg.refdef.viewaxis[2] );
@@ -120,13 +125,50 @@ void CG_DrawSofiaOverlay( void ) {
 			}
 		}
 
-		distM = VectorLength( delta ) * 0.0254f;
+		if ( offscreen && !cg_sofiaOverlayOffscreen.integer ) {
+			continue;
+		}
+
+		proj[i].active = qtrue;
+		proj[i].offscreen = offscreen;
+		proj[i].sx = sx;
+		proj[i].sy = sy;
+		proj[i].distM = distM;
+
+		if ( !offscreen ) {
+			cdist = sqrtf( ( sx - 320.0f ) * ( sx - 320.0f ) + ( sy - 240.0f ) * ( sy - 240.0f ) );
+			if ( cdist < bestDist ) {
+				bestDist = cdist;
+				bestIdx = i;
+			}
+		}
+	}
+
+	for ( i = 0; i < cg_numSofiaMarkers; i++ ) {
+		sofiaMarker_t *m = &cg_sofiaMarkers[i];
+		float sx, sy, distM, alpha;
+		qboolean offscreen;
+		const char *tag, *distStr;
+		vec4_t bgColor, accentColor, textColor;
+		float tagW, distW, w, h, x0, y0;
+
+		if ( !proj[i].active ) {
+			continue;
+		}
+
+		sx = proj[i].sx;
+		sy = proj[i].sy;
+		distM = proj[i].distM;
+		offscreen = proj[i].offscreen;
+
 		alpha = offscreen ? 0.22f : 0.55f;
 		if ( !offscreen && distM > 15.0f ) {
 			float t = ( distM - 15.0f ) / 30.0f;
 			if ( t > 1.0f ) t = 1.0f;
 			alpha = 0.55f - 0.33f * t;
 		}
+		alpha *= alphaMult;
+		if ( alpha > 1.0f ) alpha = 1.0f;
 
 		if ( m->type == 'T' ) {
 			tag = "GOLD";
@@ -165,31 +207,41 @@ void CG_DrawSofiaOverlay( void ) {
 		bgColor[2] = 0.07f;
 		bgColor[3] = 0.55f * alpha;
 		if ( offscreen ) {
-			CG_FillRect( sx - 1.5f, sy - 1.5f, 3.0f, 3.0f, accentColor );
+			CG_FillRect( sx - dotIn * 0.5f, sy - dotIn * 0.5f, dotIn, dotIn, accentColor );
 			continue;
 		}
-		CG_FillRect( sx - 2.5f, sy - 2.5f, 5.0f, 5.0f, bgColor );
-		CG_FillRect( sx - 1.5f, sy - 1.5f, 3.0f, 3.0f, accentColor );
+		CG_FillRect( sx - dotOut * 0.5f, sy - dotOut * 0.5f, dotOut, dotOut, bgColor );
+		CG_FillRect( sx - dotIn * 0.5f, sy - dotIn * 0.5f, dotIn, dotIn, accentColor );
 
-		if ( i == bestIdx ) {
-			accentColor[3] = 0.85f;
-			bgColor[3] = 0.55f;
+		if ( !cg_sofiaOverlayFocusOnly.integer || i == bestIdx ) {
+			float pillAlpha = ( i == bestIdx ) ? 0.85f * alphaMult : alpha;
+			if ( pillAlpha > 1.0f ) pillAlpha = 1.0f;
+			accentColor[3] = pillAlpha;
+			bgColor[3] = 0.55f * pillAlpha;
 			textColor[0] = 0.92f;
 			textColor[1] = 0.94f;
 			textColor[2] = 0.96f;
-			textColor[3] = 0.80f;
-			distStr = va( " %dm", (int)( distM + 0.5f ) );
+			textColor[3] = 0.80f * pillAlpha;
 
-			tagW = (float)CG_Text_Width( tag, 0, 0.13f, 0 );
-			distW = (float)CG_Text_Width( distStr, 0, 0.12f, 0 );
-			w = tagW + distW + 8.0f;
-			x0 = sx - w * 0.5f;
-			y0 = sy + 5.0f;
+			h = 9.0f * scale;
+			tagW = (float)CG_Text_Width( tag, 0, 0.13f * scale, 0 );
+			if ( cg_sofiaOverlayShowDist.integer ) {
+				distStr = va( " %dm", (int)( distM + 0.5f ) );
+				distW = (float)CG_Text_Width( distStr, 0, 0.12f * scale, 0 );
+			} else {
+				distStr = "";
+				distW = 0.0f;
+			}
+			w = tagW + distW + 8.0f * scale;
+			x0 = Com_Clamp( 2.0f, 638.0f - w, sx - w * 0.5f );
+			y0 = Com_Clamp( 2.0f, 478.0f - h, sy + 5.0f * scale );
 
 			CG_FillRect( x0, y0, w, h, bgColor );
-			CG_FillRect( x0, y0, 1.5f, h, accentColor );
-			CG_Text_Paint( x0 + 4.0f, y0 + 7.0f, 0, 0.13f, accentColor, tag, 0, 0, ITEM_TEXTSTYLE_SHADOWED );
-			CG_Text_Paint( x0 + 4.0f + tagW, y0 + 7.0f, 0, 0.12f, textColor, distStr, 0, 0, ITEM_TEXTSTYLE_SHADOWED );
+			CG_FillRect( x0, y0, 1.5f * scale, h, accentColor );
+			CG_Text_Paint( x0 + 4.0f * scale, y0 + 7.0f * scale, 0, 0.13f * scale, accentColor, tag, 0, 0, ITEM_TEXTSTYLE_SHADOWED );
+			if ( distStr[0] ) {
+				CG_Text_Paint( x0 + 4.0f * scale + tagW, y0 + 7.0f * scale, 0, 0.12f * scale, textColor, distStr, 0, 0, ITEM_TEXTSTYLE_SHADOWED );
+			}
 		}
 	}
 }
