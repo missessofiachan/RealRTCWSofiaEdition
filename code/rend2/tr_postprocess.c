@@ -96,9 +96,11 @@ void RB_ToneMap(FBO_t *hdrFbo, ivec4_t hdrBox, FBO_t *ldrFbo, ivec4_t ldrBox, in
 	else
 		GL_BindToTMU(tr.fixedLevelsImage, TB_LEVELSMAP);
 
-	if (tr.bloomFbo[0] && tr.bloomFbo[3] && r_hdr->integer && r_postProcess->integer)
+	if (tr.bloomFbo[0] && tr.bloomFbo[3] && r_hdr->integer && r_postProcess->integer &&
+	    r_sofiaBloom->integer && r_sofiaBloomStrength->value > 0.0f)
 	{
-		vec4_t bloomColor = { 0.10f, 0.10f, 0.10f, 1.0f };
+		float s = r_sofiaBloomStrength->value;
+		vec4_t bloomColor = { s, s, s, 1.0f };
 		int b;
 		FBO_FastBlit(hdrFbo, hdrBox, tr.bloomFbo[0], NULL, GL_COLOR_BUFFER_BIT, GL_LINEAR);
 		for (b = 0; b < 3; b++)

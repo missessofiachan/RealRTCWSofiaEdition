@@ -19,7 +19,8 @@ RealRTCWSofiaEdition/
 │   ├── SOFIA_CVARS.md              # Sofia Edition console variables reference
 │   ├── SOFIA_EDITION_PORTING_GUIDE.md  # Architecture, math specs, and cross-engine porting guide
 │   ├── SURVIVAL_SPAWN_FIXES.md     # Survival wave spawn staggering and cap analysis
-│   └── UPSTREAM_MERGE_TOUCHPOINTS.md   # Non-Sofia files touched for upstream RealRTCW merges
+│   ├── UPSTREAM_MERGE_TOUCHPOINTS.md   # Non-Sofia files touched for upstream RealRTCW merges
+│   └── UZDOOM_ZSCRIPT_PORTING_GUIDE.md # Universal UZDoom ZScript 4.12+ porting guide
 ├── code/                           # Engine, Sofia modules, game logic, renderer, and bundled libs
 ├── main/                           # Base game assets, loadouts, and UI menus
 ├── main_custom_maps/               # Custom map assets and configs

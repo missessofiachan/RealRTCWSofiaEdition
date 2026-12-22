@@ -202,6 +202,9 @@ cvar_t  *r_depthbits;
 cvar_t  *r_colorbits;
 cvar_t  *r_texturebits;
 cvar_t  *r_ext_multisample;
+cvar_t  *r_sofiaRenderScale;
+cvar_t  *r_sofiaBloom;
+cvar_t  *r_sofiaBloomStrength;
 
 cvar_t  *r_drawBuffer;
 cvar_t  *r_glIgnoreWicked3D;
@@ -481,7 +484,9 @@ vidmode_t r_vidModes[] =
 	{ "Mode 26: 1920x1080  (16:9)",    1920,    1080,    1 },
 	{ "Mode 27: 1920x1200 (16:10)",    1920,    1200,    1 },
 	{ "Mode 28: 1920x1440   (4:3)",    1920,    1440,    1 },
-	{ "Mode 29: 2560x1600 (16:10)",    2560,    1600,    1 }
+	{ "Mode 29: 2560x1600 (16:10)",    2560,    1600,    1 },
+	{ "Mode 30: 2560x1440  (16:9)",    2560,    1440,    1 },
+	{ "Mode 31: 3840x2160  (16:9)",    3840,    2160,    1 }
 };
 static int	s_numVidModes = ARRAY_LEN( r_vidModes );
 
@@ -1374,6 +1379,11 @@ void R_Register( void ) {
 	r_depthbits = ri.Cvar_Get( "r_depthbits", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_ext_multisample = ri.Cvar_Get( "r_ext_multisample", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	ri.Cvar_CheckRange( r_ext_multisample, 0, 4, qtrue );
+	r_sofiaRenderScale = ri.Cvar_Get( "r_sofiaRenderScale", "1.0", CVAR_ARCHIVE | CVAR_LATCH );
+	ri.Cvar_CheckRange( r_sofiaRenderScale, 0.5f, 2.0f, qfalse );
+	r_sofiaBloom = ri.Cvar_Get( "r_sofiaBloom", "1", CVAR_ARCHIVE );
+	r_sofiaBloomStrength = ri.Cvar_Get( "r_sofiaBloomStrength", "0.25", CVAR_ARCHIVE );
+	ri.Cvar_CheckRange( r_sofiaBloomStrength, 0.0f, 2.0f, qfalse );
 	r_overBrightBits = ri.Cvar_Get( "r_overBrightBits", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_ignorehwgamma = ri.Cvar_Get( "r_ignorehwgamma", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_mode = ri.Cvar_Get( "r_mode", "-2", CVAR_ARCHIVE | CVAR_LATCH );

@@ -296,19 +296,29 @@ static void RB_Hyperspace( void ) {
 
 
 static void SetViewportAndScissor( void ) {
+	int vx = backEnd.viewParms.viewportX;
+	int vy = backEnd.viewParms.viewportY;
+	int vw = backEnd.viewParms.viewportWidth;
+	int vh = backEnd.viewParms.viewportHeight;
+
+	if ( glState.currentFBO && glState.currentFBO == tr.renderFbo &&
+	     (tr.renderFbo->width != glConfig.vidWidth || tr.renderFbo->height != glConfig.vidHeight) )
+	{
+		float sx = tr.renderFbo->width / (float)glConfig.vidWidth;
+		float sy = tr.renderFbo->height / (float)glConfig.vidHeight;
+		vx = (int)(vx * sx + 0.5f);
+		vy = (int)(vy * sy + 0.5f);
+		vw = (int)(vw * sx + 0.5f);
+		vh = (int)(vh * sy + 0.5f);
+	}
+
 	GL_SetProjectionMatrix( backEnd.viewParms.projectionMatrix );
 
 	// set the window clipping
-	qglViewport(    backEnd.viewParms.viewportX,
-					backEnd.viewParms.viewportY,
-					backEnd.viewParms.viewportWidth,
-					backEnd.viewParms.viewportHeight );
+	qglViewport( vx, vy, vw, vh );
 
 // TODO: insert handling for widescreen?  (when looking through camera)
-	qglScissor(     backEnd.viewParms.viewportX,
-					backEnd.viewParms.viewportY,
-					backEnd.viewParms.viewportWidth,
-					backEnd.viewParms.viewportHeight );
+	qglScissor( vx, vy, vw, vh );
 }
 
 /*
@@ -1066,7 +1076,14 @@ void    RB_SetGL2D( void ) {
 	qglViewport( 0, 0, width, height );
 	qglScissor( 0, 0, width, height );
 
-	Mat4Ortho(0, width, height, 0, 0, 1, matrix);
+	if (glState.currentFBO && glState.currentFBO == tr.renderFbo)
+	{
+		Mat4Ortho(0, glConfig.vidWidth, glConfig.vidHeight, 0, 0, 1, matrix);
+	}
+	else
+	{
+		Mat4Ortho(0, width, height, 0, 0, 1, matrix);
+	}
 	GL_SetProjectionMatrix(matrix);
 	Mat4Identity(matrix);
 	GL_SetModelviewMatrix(matrix);
@@ -1140,6 +1157,7 @@ void RE_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *
 		FBO_Bind(backEnd.framePostProcessed ? NULL : tr.renderFbo);
 	}
 
+	backEnd.projection2D = qfalse;
 	RB_SetGL2D();
 
 	VectorSet4(quadVerts[0], x,     y,     0.0f, 1.0f);
@@ -1151,6 +1169,10 @@ void RE_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *
 	VectorSet2(texCoords[1], (cols - 0.5f) / cols, 0.5f / rows);
 	VectorSet2(texCoords[2], (cols - 0.5f) / cols, (rows - 0.5f) / rows);
 	VectorSet2(texCoords[3], 0.5f / cols,          (rows - 0.5f) / rows);
+
+	GL_State( GLS_DEPTHTEST_DISABLE );
+	GL_Cull( CT_TWO_SIDED );
+	GL_BindToTMU( tr.scratchImage[client], TB_COLORMAP );
 
 	GLSL_BindProgram(&tr.textureColorShader);
 
@@ -1905,13 +1927,15 @@ const void  *RB_SwapBuffers( const void *data ) {
 		{
 			if (tr.msaaResolveFbo && r_hdr->integer)
 			{
+				GLenum resolveFilter = (tr.msaaResolveFbo->width != glConfig.vidWidth || tr.msaaResolveFbo->height != glConfig.vidHeight) ? GL_LINEAR : GL_NEAREST;
 				// Resolving an RGB16F MSAA FBO to the screen messes with the brightness, so resolve to an RGB16F FBO first
 				FBO_FastBlit(tr.renderFbo, NULL, tr.msaaResolveFbo, NULL, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-				FBO_FastBlit(tr.msaaResolveFbo, NULL, NULL, NULL, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+				FBO_FastBlit(tr.msaaResolveFbo, NULL, NULL, NULL, GL_COLOR_BUFFER_BIT, resolveFilter);
 			}
 			else if (tr.renderFbo)
 			{
-				FBO_FastBlit(tr.renderFbo, NULL, NULL, NULL, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+				GLenum resolveFilter = (tr.renderFbo->width != glConfig.vidWidth || tr.renderFbo->height != glConfig.vidHeight) ? GL_LINEAR : GL_NEAREST;
+				FBO_FastBlit(tr.renderFbo, NULL, NULL, NULL, GL_COLOR_BUFFER_BIT, resolveFilter);
 			}
 		}
 	}
@@ -2006,10 +2030,31 @@ const void *RB_PostProcess(const void *data)
 		srcFbo = tr.msaaResolveFbo;
 	}
 
+	ivec4_t fboBox;
+	GLenum resolveFilter = GL_NEAREST;
+
 	dstBox[0] = backEnd.viewParms.viewportX;
 	dstBox[1] = backEnd.viewParms.viewportY;
 	dstBox[2] = backEnd.viewParms.viewportWidth;
 	dstBox[3] = backEnd.viewParms.viewportHeight;
+
+	if (srcFbo && (srcFbo->width != glConfig.vidWidth || srcFbo->height != glConfig.vidHeight))
+	{
+		float sx = srcFbo->width / (float)glConfig.vidWidth;
+		float sy = srcFbo->height / (float)glConfig.vidHeight;
+		fboBox[0] = (int)(backEnd.viewParms.viewportX * sx + 0.5f);
+		fboBox[1] = (int)(backEnd.viewParms.viewportY * sy + 0.5f);
+		fboBox[2] = (int)(backEnd.viewParms.viewportWidth * sx + 0.5f);
+		fboBox[3] = (int)(backEnd.viewParms.viewportHeight * sy + 0.5f);
+		resolveFilter = GL_LINEAR;
+	}
+	else
+	{
+		fboBox[0] = dstBox[0];
+		fboBox[1] = dstBox[1];
+		fboBox[2] = dstBox[2];
+		fboBox[3] = dstBox[3];
+	}
 
 	if (r_ssao->integer)
 	{
@@ -2018,13 +2063,13 @@ const void *RB_PostProcess(const void *data)
 		srcBox[2] = backEnd.viewParms.viewportWidth  * tr.screenSsaoImage->width  / (float)glConfig.vidWidth;
 		srcBox[3] = backEnd.viewParms.viewportHeight * tr.screenSsaoImage->height / (float)glConfig.vidHeight;
 
-		FBO_Blit(tr.screenSsaoFbo, srcBox, NULL, srcFbo, dstBox, NULL, NULL, GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO);
+		FBO_Blit(tr.screenSsaoFbo, srcBox, NULL, srcFbo, fboBox, NULL, NULL, GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO);
 	}
 
-	srcBox[0] = backEnd.viewParms.viewportX;
-	srcBox[1] = backEnd.viewParms.viewportY;
-	srcBox[2] = backEnd.viewParms.viewportWidth;
-	srcBox[3] = backEnd.viewParms.viewportHeight;
+	srcBox[0] = fboBox[0];
+	srcBox[1] = fboBox[1];
+	srcBox[2] = fboBox[2];
+	srcBox[3] = fboBox[3];
 
 	if (srcFbo)
 	{
@@ -2035,7 +2080,7 @@ const void *RB_PostProcess(const void *data)
 		}
 		else if (r_cameraExposure->value == 0.0f)
 		{
-			FBO_FastBlit(srcFbo, srcBox, NULL, dstBox, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+			FBO_FastBlit(srcFbo, srcBox, NULL, dstBox, GL_COLOR_BUFFER_BIT, resolveFilter);
 		}
 		else
 		{

@@ -2864,8 +2864,14 @@ void R_CreateBuiltinImages( void ) {
 	{
 		int width, height, hdrFormat, rgbFormat;
 
-		width = glConfig.vidWidth;
-		height = glConfig.vidHeight;
+		float renderScale = (r_sofiaRenderScale && r_sofiaRenderScale->value > 0.0f) ? r_sofiaRenderScale->value : 1.0f;
+		if (renderScale < 0.5f) renderScale = 0.5f;
+		if (renderScale > 2.0f) renderScale = 2.0f;
+
+		width = (int)(glConfig.vidWidth * renderScale + 0.5f);
+		height = (int)(glConfig.vidHeight * renderScale + 0.5f);
+		if (width < 16) width = 16;
+		if (height < 16) height = 16;
 
 		hdrFormat = GL_RGBA8;
 		if (r_hdr->integer && glRefConfig.textureFloat)

@@ -10,6 +10,7 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 | `cg_sofiaSecretOverlay` | `0` | `0` / `1` | Shows **SECRET** waypoints (`<dist>m`) for unfound secrets; disappears when triggered. |
 | `cg_sofiaNavOverlay` | `0` | `0` / `1` | Shows **ENTRY** (green) and **EXIT** (orange) waypoints. |
 | `cg_sofiaObjectiveOverlay` | `0` | `0` / `1` | Shows **OBJECTIVE** (violet) waypoints. |
+| `r_sofiaRenderScale` | `1.0` | `0.5` – `2.0` | Internal 3D render resolution scale in `rend2` (e.g. `1.5` = supersampling; requires `/vid_restart`). |
 
 ```text
 /seta cg_sofiaTreasureOverlay 1

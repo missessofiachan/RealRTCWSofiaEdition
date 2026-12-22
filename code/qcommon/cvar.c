@@ -917,91 +917,95 @@ typedef struct {
 	const char *section;
 	const char *name;
 	const char *def;
+	const char *desc;
 } sofiaCvarEntry_t;
 
 static const sofiaCvarEntry_t s_sofiaCvars[] = {
 	// Gameplay, AI, Stealth & Parkour
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAI",               "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAiHardcore",       "4" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAiCallouts",       "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaDynamicScripting", "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaDirector",         "-1" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaMorale",           "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaRoomPlanner",      "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAiTelemetry",      "0" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaSurvivalHunt",     "0" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaStealth",          "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaExemptBosses",     "0" },
-	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaBallistics",       "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaParkour",         "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaSlide",           "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaSprintFlow",      "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaVault",           "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaLandRoll",        "1" },
-	{ "Gameplay, AI, Stealth & Parkour", "cg_sofiaQuickTurn",       "1" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAI",               "1",   "0/1: Tactical AI (suppression, flanking, bounding, cover)" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAiHardcore",       "4",   "0-4: AI scaling tier (0=off, 4=hardcore accuracy/reactions)" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAiCallouts",       "1",   "0/1: Audible squad tactical voice callouts" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaDynamicScripting", "1",   "0/1: Dynamic AI behavior scripting" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaDirector",         "1",   "-1=auto, 0=off, 1=on: 1D AI pacing director" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaMorale",           "1",   "0/1: OCC morale & fear appraisal" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaRoomPlanner",      "1",   "0/1: Room-level symbolic portal planner" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaAiTelemetry",      "0",   "0/1: Write JSONL combat telemetry log" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaSurvivalHunt",     "0",   "0/1: Map-wide coordinated LKP pack search" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaStealth",          "1",   "0/1: Overhauled stealth, dynamic light & acoustic detection" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaExemptBosses",     "0",   "0/1: Exempt bosses/super-soldiers from tactical AI" },
+	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaBallistics",       "1",   "0/1: Enhanced weapon ballistics" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaParkour",         "1",   "0/1: Parkour movement (ledge/wall maneuvers)" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaSlide",           "1",   "0/1: Crouch-slide while sprinting" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaSprintFlow",      "1",   "0/1: Momentum-preserving sprint transitions" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaVault",           "1",   "0/1: Obstacle vaulting" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaLandRoll",        "1",   "0/1: Fall-damage-mitigating landing roll" },
+	{ "Gameplay, AI, Stealth & Parkour", "cg_sofiaQuickTurn",       "1",   "0/1: 180-degree quick-turn bind support" },
 
 	// World-Space Overlay, HUD & Visual Smoothing
-	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaTreasureOverlay",   "0" },
-	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSecretOverlay",     "0" },
-	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaNavOverlay",        "0" },
-	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaObjectiveOverlay",  "0" },
-	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaStealthHud",        "0" },
-	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSmoothAnim",        "1" },
-	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayMaxDist",     "0" },
-	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayLowHp",       "35" },
-	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlaySurvTrack",   "3" },
-	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayTrackBosses", "1" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaTreasureOverlay",   "0",   "0/1: Show GOLD waypoints for uncollected treasures" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSecretOverlay",     "0",   "0/1: Show SECRET waypoints for unfound secrets" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaNavOverlay",        "1",   "0/1: Show ENTRY (green) and EXIT (orange) waypoints" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaObjectiveOverlay",  "0",   "0/1: Show OBJECTIVE (violet) waypoints" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaStealthHud",        "0",   "0/1: Radial crosshair stealth detection arc" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSmoothAnim",        "1",   "0=linear, 1=Hermite, 2+=Perlin animation smoothing" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayMaxDist",     "0",   "Max overlay distance in units (0=unlimited)" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayLowHp",       "35",  "Low-HP overlay threshold" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlaySurvTrack",   "3",   "Survival wave enemy tracking count" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayTrackBosses", "1",   "0/1: Track bosses on overlay" },
 
 	// Input, Latency, Optimizations & Discord
-	{ "Input, Latency, Optimizations & Discord", "cl_subtickAim",           "1" },
-	{ "Input, Latency, Optimizations & Discord", "m_raw",                   "1" },
-	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLowLatency",      "1" },
-	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLatencyMarginUs", "600" },
-	{ "Input, Latency, Optimizations & Discord", "cl_sofiaVrrAutoCap",      "0" },
-	{ "Input, Latency, Optimizations & Discord", "cl_sofiaSpZeroLag",       "1" },
-	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLateLatch",       "0" },
-	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLatencyDebug",    "0" },
-	{ "Input, Latency, Optimizations & Discord", "cl_sofiaDiscordRPC",      "1" },
-	{ "Input, Latency, Optimizations & Discord", "com_sofiaFramePacing",    "1" },
-	{ "Input, Latency, Optimizations & Discord", "com_maxfpsUnfocused",     "60" },
-	{ "Input, Latency, Optimizations & Discord", "com_maxfpsMinimized",     "15" },
-	{ "Input, Latency, Optimizations & Discord", "com_affinityMask",        "0" },
-	{ "Input, Latency, Optimizations & Discord", "fs_pk3Cache",             "1" },
+	{ "Input, Latency, Optimizations & Discord", "cl_subtickAim",           "1",   "0/1: Bypass m_filter lag & flush attack-edge packets" },
+	{ "Input, Latency, Optimizations & Discord", "m_raw",                   "1",   "0/1: Raw mouse input" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLowLatency",      "1",   "0=off, 1=JIT+depth 1, 2=Ultra (depth 0) Reflex-style pacing" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLatencyMarginUs", "600", "100-4000: Safety headroom (us) for JIT pre-input sleep" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaVrrAutoCap",      "0",   "0/1: Auto-cap FPS slightly below monitor refresh for VRR/G-Sync" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaSpZeroLag",       "1",   "0/1: Single-player zero-lag input path" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLateLatch",       "0",   "0/1: Late-latch view angles before render" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaLatencyDebug",    "0",   "0/1: Show latency pacing debug HUD" },
+	{ "Input, Latency, Optimizations & Discord", "cl_sofiaDiscordRPC",      "1",   "0/1: Background Discord Rich Presence client" },
+	{ "Input, Latency, Optimizations & Discord", "com_sofiaFramePacing",    "1",   "0/1: High-precision frame pacing" },
+	{ "Input, Latency, Optimizations & Discord", "com_maxfps",              "144", "Max FPS cap (e.g. 143 for 144Hz G-Sync/VRR, 0=uncapped)" },
+	{ "Input, Latency, Optimizations & Discord", "com_maxfpsUnfocused",     "144", "Max FPS when window is unfocused" },
+	{ "Input, Latency, Optimizations & Discord", "com_maxfpsMinimized",     "144", "Max FPS when window is minimized" },
+	{ "Input, Latency, Optimizations & Discord", "com_affinityMask",        "0",   "CPU core affinity bitmask (0=OS default)" },
+	{ "Input, Latency, Optimizations & Discord", "fs_pk3Cache",             "1",   "0/1: Cache .pk3 directory index for faster startup" },
 
 	// Sound & OpenAL EFX Acoustics
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusion",         "1" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusionStrength", "0.25" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusionDoors",    "1" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaHRTF",              "1" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusionDebug",    "0" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaReverb",            "1" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaReverbStrength",    "1.0" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaReverbDebug",       "0" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaAirAbsorption",     "1" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaDiffraction",       "1" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaMicroVar",          "1" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaSourceRadius",      "1" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaLimiter",           "1" },
-	{ "Sound & OpenAL EFX Acoustics", "s_sofiaBlastDuck",         "1" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusion",         "1",    "0/1: 5-ray EFX geometry sound occlusion" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusionStrength", "0.25", "0.0-1.0: Occlusion low-pass damping strength" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusionDoors",    "1",    "0/1: Include dynamic doors in occlusion traces" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaHRTF",              "1",    "0/1: OpenAL Soft HRTF binaural spatialization" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaOcclusionDebug",    "0",    "0/1: Show occlusion debug overlay" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaReverb",            "1",    "0/1: 14-ray EAXREVERB geometry reverb" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaReverbStrength",    "1.0",  "0.0-2.0: Reverb wet gain multiplier" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaReverbDebug",       "0",    "0/1: Show reverb debug overlay" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaAirAbsorption",     "1",    "0/1: Distance high-frequency air absorption" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaDiffraction",       "1",    "0/1: Doorway/corner sound diffraction" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaMicroVar",          "1",    "0/1: Anti-repetition pitch/gain micro-variation" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaSourceRadius",      "1",    "0/1: Volumetric sound source radius" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaLimiter",           "1",    "0/1: Output peak limiter" },
+	{ "Sound & OpenAL EFX Acoustics", "s_sofiaBlastDuck",         "1",    "0/1: Duck ambient loops on explosions & voice callouts" },
 
 	// Renderer & Visuals
-	{ "Renderer & Visuals", "cl_renderer",                   "opengl2" },
-	{ "Renderer & Visuals", "r_ssao",                        "0" },
-	{ "Renderer & Visuals", "r_sunShadows",                  "1" },
-	{ "Renderer & Visuals", "r_shadowMapSize",               "2048" },
-	{ "Renderer & Visuals", "r_shadowFilter",                "2" },
-	{ "Renderer & Visuals", "r_shadowBlur",                  "0" },
-	{ "Renderer & Visuals", "r_dlightMode",                  "1" },
-	{ "Renderer & Visuals", "r_pshadowDist",                 "512" },
-	{ "Renderer & Visuals", "r_ext_framebuffer_multisample", "4" },
-	{ "Renderer & Visuals", "r_hdr",                         "1" },
-	{ "Renderer & Visuals", "r_toneMap",                     "0" },
-	{ "Renderer & Visuals", "r_autoExposure",                "0" },
-	{ "Renderer & Visuals", "r_smaa",                        "1" },
-	{ "Renderer & Visuals", "r_mergeLightmaps",              "1" },
-	{ "Renderer & Visuals", "r_vbo",                         "1" },
-	{ "Renderer & Visuals", "r_sofiaFbo",                    "1" },
-	{ "Renderer & Visuals", "r_sofiaBloom",                  "1" },
+	{ "Renderer & Visuals", "cl_renderer",                   "opengl2", "opengl1 or opengl2 (rend2); requires vid_restart" },
+	{ "Renderer & Visuals", "r_ssao",                        "0",       "0/1: Screen-space ambient occlusion (rend2); requires vid_restart" },
+	{ "Renderer & Visuals", "r_sunShadows",                  "0",       "0/1: Cascaded dynamic sun shadows (rend2); requires vid_restart" },
+	{ "Renderer & Visuals", "r_shadowMapSize",               "4096",    "512-4096: Sun shadow map resolution; requires vid_restart" },
+	{ "Renderer & Visuals", "r_shadowFilter",                "2",       "0=none, 1=PCF, 2=PCF+rotated Poisson; requires vid_restart" },
+	{ "Renderer & Visuals", "r_shadowBlur",                  "0",       "0/1: Extra shadow blur pass; requires vid_restart" },
+	{ "Renderer & Visuals", "r_dlightMode",                  "1",       "0=additive, 1=deferred, 2=deferred+shadows; requires vid_restart" },
+	{ "Renderer & Visuals", "r_pshadowDist",                 "512",     "Dynamic entity/player shadow fade distance" },
+	{ "Renderer & Visuals", "r_ext_framebuffer_multisample", "0",       "0/2/4/8: MSAA samples in rend2 FBO; requires vid_restart" },
+	{ "Renderer & Visuals", "r_hdr",                         "0",       "0/1: 16-bit float HDR rendering (rend2); requires vid_restart" },
+	{ "Renderer & Visuals", "r_toneMap",                     "0",       "0/1: Filmic tone mapping (requires r_hdr 1); requires vid_restart" },
+	{ "Renderer & Visuals", "r_autoExposure",                "0",       "0/1: Eye-adaptation auto-exposure (requires r_toneMap 1)" },
+	{ "Renderer & Visuals", "r_smaa",                        "0",       "0/1: Subpixel Morphological Anti-Aliasing; requires vid_restart" },
+	{ "Renderer & Visuals", "r_mergeLightmaps",              "0",       "0/1: Merge BSP lightmaps into atlases; requires vid_restart" },
+	{ "Renderer & Visuals", "r_vbo",                         "1",       "0/1: Static world VBO batching; requires vid_restart" },
+	{ "Renderer & Visuals", "r_sofiaFbo",                    "1",       "0/1: Sofia FBO pipeline" },
+	{ "Renderer & Visuals", "r_sofiaBloom",                  "1",       "0/1: Sofia bloom pass" },
+	{ "Renderer & Visuals", "r_sofiaBloomStrength",          "0.25",    "0.0-2.0: Sofia bloom intensity (default 0.25)" },
+	{ "Renderer & Visuals", "r_sofiaRenderScale",            "2.0",     "0.5-2.0: Internal 3D render scale (1.5/2.0=SSAA); requires vid_restart" },
 };
 
 static qboolean Cvar_IsInSofiaManifest( const char *name )
@@ -1087,11 +1091,17 @@ void Cvar_WriteSofiaVariables( fileHandle_t f )
 
 		var = Cvar_FindVar( e->name );
 		val = ( var && var->latchedString ) ? var->latchedString : ( var ? var->string : e->def );
-		if ( strlen( e->name ) + strlen( val ) + 10 > sizeof( buffer ) ) {
+		if ( strlen( e->name ) + strlen( val ) + ( e->desc ? strlen( e->desc ) : 0 ) + 64 > sizeof( buffer ) ) {
 			Com_Printf( S_COLOR_YELLOW "WARNING: value of variable \"%s\" too long to write to file\n", e->name );
 			continue;
 		}
-		Com_sprintf( buffer, sizeof( buffer ), "seta %s \"%s\"\n", e->name, val );
+		if ( e->desc && e->desc[0] ) {
+			char left[256];
+			Com_sprintf( left, sizeof( left ), "seta %s \"%s\"", e->name, val );
+			Com_sprintf( buffer, sizeof( buffer ), "%-44s // %s\n", left, e->desc );
+		} else {
+			Com_sprintf( buffer, sizeof( buffer ), "seta %s \"%s\"\n", e->name, val );
+		}
 		FS_Write( buffer, strlen( buffer ), f );
 	}
 

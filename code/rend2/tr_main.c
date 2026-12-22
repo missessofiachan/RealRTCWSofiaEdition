@@ -2506,7 +2506,7 @@ void R_RenderSunShadowMaps(const refdef_t *fd, int level)
 	float splitZNear, splitZFar, splitBias;
 	float viewZNear, viewZFar;
 	vec3_t lightviewBounds[2];
-	qboolean lightViewIndependentOfCameraView = qfalse;
+	qboolean lightViewIndependentOfCameraView = qtrue;
 
 	if (r_forceSun->integer == 2)
 	{
@@ -2569,7 +2569,12 @@ void R_RenderSunShadowMaps(const refdef_t *fd, int level)
 	}
 			
 	if (level != 3)
-		VectorCopy(fd->vieworg, lightOrigin);
+	{
+		if (lightViewIndependentOfCameraView)
+			VectorClear(lightOrigin);
+		else
+			VectorCopy(fd->vieworg, lightOrigin);
+	}
 	else
 		VectorCopy(tr.world->lightGridOrigin, lightOrigin);
 

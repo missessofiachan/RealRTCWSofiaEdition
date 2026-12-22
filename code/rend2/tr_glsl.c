@@ -339,8 +339,10 @@ static void GLSL_GetShaderHeader( GLenum shaderType, const GLchar *extra, char *
 								AGEN_PORTAL,
 								AGEN_NORMALZFADE));
 
-	fbufWidthScale = 1.0f / ((float)glConfig.vidWidth);
-	fbufHeightScale = 1.0f / ((float)glConfig.vidHeight);
+	int fbufW = tr.renderFbo ? tr.renderFbo->width : (tr.renderImage ? tr.renderImage->width : glConfig.vidWidth);
+	int fbufH = tr.renderFbo ? tr.renderFbo->height : (tr.renderImage ? tr.renderImage->height : glConfig.vidHeight);
+	fbufWidthScale = 1.0f / ((float)fbufW);
+	fbufHeightScale = 1.0f / ((float)fbufH);
 	Q_strcat(dest, size,
 			 va("#ifndef r_FBufScale\n#define r_FBufScale vec2(%f, %f)\n#endif\n", fbufWidthScale, fbufHeightScale));
 

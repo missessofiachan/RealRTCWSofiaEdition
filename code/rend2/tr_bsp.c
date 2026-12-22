@@ -512,6 +512,9 @@ static float FatPackU(float input, int lightmapnum)
 
 	if (tr.fatLightmapCols > 0)
 	{
+		float halfTexel = 0.5f / (float)tr.lightmapSize;
+		if (input < halfTexel) input = halfTexel;
+		else if (input > 1.0f - halfTexel) input = 1.0f - halfTexel;
 		lightmapnum %= (tr.fatLightmapCols * tr.fatLightmapRows);
 		return (input + (lightmapnum % tr.fatLightmapCols)) / (float)(tr.fatLightmapCols);
 	}
@@ -529,6 +532,9 @@ static float FatPackV(float input, int lightmapnum)
 
 	if (tr.fatLightmapCols > 0)
 	{
+		float halfTexel = 0.5f / (float)tr.lightmapSize;
+		if (input < halfTexel) input = halfTexel;
+		else if (input > 1.0f - halfTexel) input = 1.0f - halfTexel;
 		lightmapnum %= (tr.fatLightmapCols * tr.fatLightmapRows);
 		return (input + (lightmapnum / tr.fatLightmapCols)) / (float)(tr.fatLightmapRows);
 	}
