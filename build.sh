@@ -28,7 +28,7 @@ NO_STAGE=0
 USE_PGO="${REALRTCW_PGO:-1}"
 PGO_EXPLICIT=0
 PGO_PHASE=""
-PGO_DURATION="${REALRTCW_PGO_DURATION:-20}"
+PGO_DURATION="${REALRTCW_PGO_DURATION:-60}"
 PGO_MAP="${REALRTCW_PGO_MAP:-escape1}"
 PGO_DIR="${SCRIPT_DIR}/.deps/pgo-data"
 ERR_LOG_DEST="${SCRIPT_DIR}/.deps/last-error.log"
@@ -742,7 +742,7 @@ usage() {
   printf "  %sREALRTCW_CLANG%s          Set to 1 to build with clang/clang++\n" "${C_YELLOW}" "${C_RESET}"
   printf "  %sREALRTCW_STEAM_API_SRC%s  Fallback path to libsteam_api.so\n" "${C_YELLOW}" "${C_RESET}"
   printf "  %sREALRTCW_PGO%s            Set to 0 to disable 2-pass PGO %s(default: 1)%s\n" "${C_YELLOW}" "${C_RESET}" "${C_MUTED}" "${C_RESET}"
-  printf "  %sREALRTCW_PGO_DURATION%s   Seconds to run the PGO training map %s(default: 20)%s\n" "${C_YELLOW}" "${C_RESET}" "${C_MUTED}" "${C_RESET}"
+  printf "  %sREALRTCW_PGO_DURATION%s   Seconds to run the PGO training map %s(default: 60)%s\n" "${C_YELLOW}" "${C_RESET}" "${C_MUTED}" "${C_RESET}"
   printf "  %sREALRTCW_PGO_MAP%s        Map to load for PGO training %s(default: escape1)%s\n" "${C_YELLOW}" "${C_RESET}" "${C_MUTED}" "${C_RESET}"
   printf "  %sREALRTCW_VERBOSE%s        Set to 1 to stream raw command output\n" "${C_YELLOW}" "${C_RESET}"
   printf "  %sNO_COLOR / FORCE_COLOR%s  Disable or force ANSI colors\n\n" "${C_YELLOW}" "${C_RESET}"
@@ -962,8 +962,9 @@ if ! in_container; then
 
   if [[ "${USE_PGO}" -eq 1 ]]; then
     STEP_TOTAL=4
-    rm -rf "${PGO_DIR}"
     mkdir -p "${PGO_DIR}"
+    find "${PGO_DIR}" -maxdepth 1 \( -name '*.gcda' -o -name '*.profraw' -o -name 'default.profdata' \) -delete 2>/dev/null || true
+    find "${PGO_DIR}" -mindepth 2 -name '*.gcda' -delete 2>/dev/null || true
 
     step_header "PGO Pass 1/2: Instrumented Build" "$(badge "${BG_YELLOW}" "PGO-GEN")"
     t_pgo1="$(now_ms)"
@@ -979,6 +980,7 @@ if ! in_container; then
         ./RealRTCW.x86_64 \
           +set fs_homepath "${PGO_DIR}/home" \
           +set cl_skipBriefing 1 \
+          +set r_sofiaRenderScale 1.0 \
           +set sv_pure 0 \
           +set r_fullscreen 0 \
           +set r_mode 4 \
