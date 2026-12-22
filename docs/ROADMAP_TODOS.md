@@ -458,7 +458,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **74. Dormant / Inactive Entity Fast-Skip in `G_RunFrame`**
   - **Files:** `code/game/g_main.c`, `code/game/g_active.c`, `code/sofia/game/`
   - **Goal:** Skip `G_RunEntity` think/physics for far, non-visible, non-moving script entities and idle AI outside `g_sofiaOverlayMaxDist`/PVS (while preserving script-trigger correctness) to cut server tick CPU in large Survival waves.
-  - **Status:** Unused entity slots are skipped; active but dormant entities are not.
+  - **Status:** Unused slots and redundant runs for unlinked `neverFree` entities are skipped; event and attachment processing remains active. General off-screen AI/script throttling is not implemented.
 
 ### AI & Gameplay Systems
 

@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include "../code/sofia/game/g_sofia_entity_math.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -68,6 +69,15 @@ static int should_promote_alert_on_near_miss( int currentState, int alertState )
 
 int main( void ) {
 	float sep[2];
+
+	/* Dormant entities retain pending event and unlink processing. */
+	assert( SofiaEntity_CanSkipDormantRun( 0, 1, 0, 0, 1, 1 ) );
+	assert( SofiaEntity_CanSkipDormantRun( 0, 1, 0, 1, 0, 0 ) );
+	assert( !SofiaEntity_CanSkipDormantRun( 1, 1, 0, 1, 0, 0 ) );
+	assert( !SofiaEntity_CanSkipDormantRun( 0, 0, 0, 1, 0, 0 ) );
+	assert( !SofiaEntity_CanSkipDormantRun( 0, 1, 1, 0, 0, 0 ) );
+	assert( !SofiaEntity_CanSkipDormantRun( 0, 1, 0, 1, 1, 0 ) );
+	assert( !SofiaEntity_CanSkipDormantRun( 0, 1, 0, 1, 0, 1 ) );
 
 	/* 1. Special wave requires at least one AICHAR_LOPER_SPECIAL entity */
 	assert( should_activate_special_wave( 1, 0 ) == 0 );

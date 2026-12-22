@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "g_local.h"
+#include "../sofia/game/g_sofia_entity_math.h"
 #include "g_survival.h"
 #include "../steam/steam.h"
 
@@ -2770,7 +2771,14 @@ void G_RunFrame( int levelTime ) {
 		if ( !ent->inuse ) {
 			continue;
 		}
-		G_RunEntity( ent, msec );
+		if ( !ent->r.linked && ent->neverFree &&
+				SofiaEntity_CanSkipDormantRun( ent->r.linked, ent->neverFree,
+				ent->freeAfterEvent, level.time - ent->eventTime > EVENT_VALID_MSEC,
+				ent->s.event, ent->unlinkAfterEvent ) ) {
+			ent->runthisframe = qtrue;
+		} else {
+			G_RunEntity( ent, msec );
+		}
 		if ( !ent->inuse ) {
 			continue;
 		}
