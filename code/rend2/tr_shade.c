@@ -39,7 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 
 void R_DrawElements( int numIndexes, int firstIndex )
 {
-	qglDrawElements(GL_TRIANGLES, numIndexes, GL_INDEX_TYPE, BUFFER_OFFSET(firstIndex * sizeof(glIndex_t)));
+	RB_TessStreamDrawElements(numIndexes, firstIndex);
 }
 
 

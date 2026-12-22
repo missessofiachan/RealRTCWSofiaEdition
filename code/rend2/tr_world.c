@@ -741,6 +741,12 @@ cluster
 ===============
 */
 static void R_MarkLeaves( void ) {
+	static mnode_t *cachedLeaf;
+	static mnode_t *cachedRoot;
+	static const byte *cachedVis;
+	static char cachedMap[MAX_QPATH];
+	static vec3_t cachedPvsOrigin;
+	static qboolean cachedLeafValid;
 	const byte  *vis;
 	mnode_t *leaf, *parent;
 	int i;
@@ -753,7 +759,21 @@ static void R_MarkLeaves( void ) {
 	}
 
 	// current viewcluster
-	leaf = R_PointInLeaf( tr.viewParms.pvsOrigin );
+	if (cachedLeafValid && cachedRoot == tr.world->nodes && cachedVis == tr.world->vis &&
+		!Q_stricmp(cachedMap, tr.world->name) && VectorCompare(cachedPvsOrigin, tr.viewParms.pvsOrigin))
+	{
+		leaf = cachedLeaf;
+	}
+	else
+	{
+		leaf = R_PointInLeaf( tr.viewParms.pvsOrigin );
+		cachedLeaf = leaf;
+		cachedRoot = tr.world->nodes;
+		cachedVis = tr.world->vis;
+		Q_strncpyz(cachedMap, tr.world->name, sizeof(cachedMap));
+		VectorCopy(tr.viewParms.pvsOrigin, cachedPvsOrigin);
+		cachedLeafValid = qtrue;
+	}
 	cluster = leaf->cluster;
 
 	// if the cluster is the same and the area visibility matrix

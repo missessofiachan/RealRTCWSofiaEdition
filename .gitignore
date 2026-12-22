@@ -50,3 +50,6 @@ main/maps/map sources/sp/malta_1.prt
 main/maps/map sources/sp/malta_1.srf
 main/maps/map sources/sp/malta_1.autosave.map
 .deps/mimalloc
+.deps/pgo-data/
+steamshim.log
+code/PostSwap

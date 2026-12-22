@@ -378,28 +378,29 @@ int R_CullLocalBox(vec3_t localBounds[2]) {
 
 	return CULL_CLIP;       // partially clipped
 #else
-	int             j;
-	vec3_t          transformed;
-	vec3_t          v;
 	vec3_t          worldBounds[2];
+	int             axis, component;
 
 	if(r_nocull->integer)
 	{
 		return CULL_CLIP;
 	}
 
-	// transform into world space
-	ClearBounds(worldBounds[0], worldBounds[1]);
-
-	for(j = 0; j < 8; j++)
+	for (component = 0; component < 3; component++)
 	{
-		v[0] = localBounds[j & 1][0];
-		v[1] = localBounds[(j >> 1) & 1][1];
-		v[2] = localBounds[(j >> 2) & 1][2];
+		float minimum = tr.or.origin[component];
+		float maximum = tr.or.origin[component];
 
-		R_LocalPointToWorld(v, transformed);
+		for (axis = 0; axis < 3; axis++)
+		{
+			float a = tr.or.axis[axis][component] * localBounds[0][axis];
+			float b = tr.or.axis[axis][component] * localBounds[1][axis];
+			minimum += a < b ? a : b;
+			maximum += a > b ? a : b;
+		}
 
-		AddPointToBounds(transformed, worldBounds[0], worldBounds[1]);
+		worldBounds[0][component] = minimum;
+		worldBounds[1][component] = maximum;
 	}
 
 	return R_CullBox(worldBounds);

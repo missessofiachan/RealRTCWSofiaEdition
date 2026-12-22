@@ -36,9 +36,13 @@ void GLimp_InitExtraExtensions(void)
 	const char* result[3] = { "...ignoring %s\n", "...using %s\n", "...%s not found\n" };
 	qboolean q_gl_version_at_least_3_0;
 	qboolean q_gl_version_at_least_3_2;
+	qboolean q_gl_version_at_least_4_4;
+	qboolean q_gl_version_at_least_4_1;
 
 	q_gl_version_at_least_3_0 = QGL_VERSION_ATLEAST( 3, 0 );
 	q_gl_version_at_least_3_2 = QGL_VERSION_ATLEAST( 3, 2 );
+	q_gl_version_at_least_4_1 = QGL_VERSION_ATLEAST( 4, 1 );
+	q_gl_version_at_least_4_4 = QGL_VERSION_ATLEAST( 4, 4 );
 
 	// Check if we need Intel graphics specific fixes.
 	glRefConfig.intelGraphics = qfalse;
@@ -140,6 +144,46 @@ void GLimp_InitExtraExtensions(void)
 		glRefConfig.seamlessCubeMap = !!r_arb_seamless_cube_map->integer;
 
 		ri.Printf(PRINT_ALL, result[glRefConfig.seamlessCubeMap], extension);
+	}
+	else
+	{
+		ri.Printf(PRINT_ALL, result[2], extension);
+	}
+
+	extension = "GL_ARB_sync";
+	glRefConfig.syncObjects = qfalse;
+	if (q_gl_version_at_least_3_2 || SDL_GL_ExtensionSupported(extension))
+	{
+		QGL_ARB_sync_PROCS;
+		glRefConfig.syncObjects = qglFenceSync && qglClientWaitSync && qglDeleteSync;
+		ri.Printf(PRINT_ALL, result[glRefConfig.syncObjects], extension);
+	}
+	else
+	{
+		ri.Printf(PRINT_ALL, result[2], extension);
+	}
+
+	extension = "GL_ARB_buffer_storage";
+	glRefConfig.bufferStorage = qfalse;
+	if (r_persistentMapping->integer &&
+		(q_gl_version_at_least_4_4 || SDL_GL_ExtensionSupported(extension)))
+	{
+		QGL_ARB_buffer_storage_PROCS;
+		glRefConfig.bufferStorage = qglBufferStorage && qglMapBufferRange && qglUnmapBuffer;
+		ri.Printf(PRINT_ALL, result[glRefConfig.bufferStorage], extension);
+	}
+	else
+	{
+		ri.Printf(PRINT_ALL, result[2], extension);
+	}
+
+	extension = "GL_ARB_get_program_binary";
+	glRefConfig.programBinary = qfalse;
+	if (q_gl_version_at_least_4_1 || SDL_GL_ExtensionSupported(extension))
+	{
+		QGL_ARB_get_program_binary_PROCS;
+		glRefConfig.programBinary = qglGetProgramBinary && qglProgramBinary && qglProgramParameteri;
+		ri.Printf(PRINT_ALL, result[glRefConfig.programBinary], extension);
 	}
 	else
 	{

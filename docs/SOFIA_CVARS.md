@@ -161,6 +161,7 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | :--- | :---: | :--- | :--- |
 | `cl_renderer` | `"opengl2"` | `"opengl2"` / `"opengl1"` | Selects `renderer_sp_opengl2_x86_64.so` (default) or `renderer_sp_opengl1_x86_64.so` (`vid_restart` to switch). |
 | `r_sunShadows` | `1` | `0` / `1` | Cascaded Sun Shadows (CSM) on outdoor maps with sky sun. |
+| `r_persistentMapping` | `1` | `0` / `1` | Enables synchronized persistent-mapped dynamic tessellation buffers when `GL_ARB_buffer_storage` and sync objects are supported; otherwise uses the existing streaming fallback. (`vid_restart` to toggle.) |
 | `r_shadowMapSize` | `2048` | `512` – `4096` | CSM shadow-map resolution per cascade. |
 | `r_shadowFilter` | `2` | `0` / `1` / `2` | PCF shadow filtering (`2` = 9-tap IGN-rotated Poisson). |
 | `r_shadowBlur` | `1` | `0` / `1` | Depth-aware shadow softening pass. |

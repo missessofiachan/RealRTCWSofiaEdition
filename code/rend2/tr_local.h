@@ -44,6 +44,9 @@ QGL_1_1_PROCS;
 QGL_DESKTOP_1_1_PROCS;
 QGL_1_3_PROCS;
 QGL_1_5_PROCS;
+QGL_ARB_buffer_storage_PROCS;
+QGL_ARB_sync_PROCS;
+QGL_ARB_get_program_binary_PROCS;
 QGL_2_0_PROCS;
 QGL_3_0_PROCS;
 QGL_ARB_occlusion_query_PROCS;
@@ -1565,6 +1568,9 @@ typedef struct {
 
 	qboolean vertexArrayObject;
 	qboolean directStateAccess;
+	qboolean bufferStorage;
+	qboolean syncObjects;
+	qboolean programBinary;
 } glRefConfig_t;
 
 typedef struct {
@@ -1922,6 +1928,7 @@ extern cvar_t   *r_nv_fogdist_mode;
 //----(SA)	end
 
 extern  cvar_t  *r_ext_framebuffer_object;
+extern cvar_t  *r_persistentMapping;
 extern  cvar_t  *r_ext_texture_float;
 extern  cvar_t  *r_ext_framebuffer_multisample;
 extern  cvar_t  *r_arb_seamless_cube_map;
@@ -2349,6 +2356,7 @@ void RB_CheckOverflow( int verts, int indexes );
 #define RB_CHECKOVERFLOW( v,i ) if ( tess.numVertexes + ( v ) >= SHADER_MAX_VERTEXES || tess.numIndexes + ( i ) >= SHADER_MAX_INDEXES ) {RB_CheckOverflow( v,i );}
 
 void R_DrawElements( int numIndexes, int firstIndex );
+void RB_TessStreamDrawElements(int numIndexes, int firstIndex);
 void RB_StageIteratorGeneric( void );
 void RB_StageIteratorSky( void );
 void RB_StageIteratorVertexLitTexture( void );

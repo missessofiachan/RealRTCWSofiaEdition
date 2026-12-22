@@ -62,6 +62,16 @@ void R_VaoUnpackNormal(vec3_t v, int16_t *pack)
 	v[2] = pack[2] / 32767.0f;
 }
 
+#define TESS_STREAM_SLOTS 3
+
+static byte *tessVertexMap;
+static byte *tessIndexMap;
+static int tessStreamSlot = -1;
+static GLsync tessStreamFences[TESS_STREAM_SLOTS];
+static qboolean tessStreamFenceMissing[TESS_STREAM_SLOTS];
+
+static void RB_TessStreamWait(int slot);
+
 void Vao_SetVertexPointers(vao_t *vao)
 {
 	int attribIndex;
@@ -495,6 +505,56 @@ void R_InitVaos(void)
 	tess.attribPointers[ATTR_INDEX_COLOR]          = tess.color;
 	tess.attribPointers[ATTR_INDEX_LIGHTDIRECTION] = tess.lightdir;
 
+	if (r_persistentMapping->integer && glRefConfig.bufferStorage && glRefConfig.syncObjects)
+	{
+		const GLbitfield storageFlags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+		GLuint vertexBuffer, indexBuffer;
+		byte *vertexMap;
+		byte *indexMap;
+
+		qglGenBuffers(1, &vertexBuffer);
+		qglBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+		qglBufferStorage(GL_ARRAY_BUFFER, (GLsizeiptr)tess.vao->vertexesSize * 3, NULL, storageFlags);
+		vertexMap = qglMapBufferRange(GL_ARRAY_BUFFER, 0, (GLsizeiptr)tess.vao->vertexesSize * 3, storageFlags);
+
+		qglGenBuffers(1, &indexBuffer);
+		qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
+		qglBufferStorage(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)tess.vao->indexesSize * 3, NULL, storageFlags);
+		indexMap = qglMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, 0, (GLsizeiptr)tess.vao->indexesSize * 3, storageFlags);
+
+		if (vertexMap && indexMap)
+		{
+			qglDeleteBuffers(1, &tess.vao->vertexesVBO);
+			qglDeleteBuffers(1, &tess.vao->indexesIBO);
+			tess.vao->vertexesVBO = vertexBuffer;
+			tess.vao->indexesIBO = indexBuffer;
+			tessVertexMap = vertexMap;
+			tessIndexMap = indexMap;
+			tessStreamSlot = -1;
+			Com_Memset(tessStreamFences, 0, sizeof(tessStreamFences));
+			Com_Memset(tessStreamFenceMissing, 0, sizeof(tessStreamFenceMissing));
+			ri.Printf(PRINT_ALL, "...using persistent-mapped tessellation buffers\n");
+		}
+		else
+		{
+			if (vertexMap)
+			{
+				qglBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+				qglUnmapBuffer(GL_ARRAY_BUFFER);
+			}
+			if (indexMap)
+			{
+				qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
+				qglUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER);
+			}
+			qglDeleteBuffers(1, &vertexBuffer);
+			qglDeleteBuffers(1, &indexBuffer);
+			qglBindBuffer(GL_ARRAY_BUFFER, tess.vao->vertexesVBO);
+			qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, tess.vao->indexesIBO);
+			ri.Printf(PRINT_WARNING, "...persistent-mapped buffers unavailable; using streaming fallback\n");
+		}
+	}
+
 	Vao_SetVertexPointers(tess.vao);
 
 	R_BindNullVao();
@@ -502,6 +562,53 @@ void R_InitVaos(void)
 	VaoCache_Init();
 
 	GL_CheckErrors();
+}
+
+static void RB_TessStreamWait(int slot)
+{
+	if (tessStreamFences[slot])
+	{
+		GLenum result;
+
+		do
+		{
+			result = qglClientWaitSync(tessStreamFences[slot], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000);
+		}
+		while (result == GL_TIMEOUT_EXPIRED);
+
+		if (result == GL_WAIT_FAILED)
+		{
+			qglFinish();
+		}
+		qglDeleteSync(tessStreamFences[slot]);
+		tessStreamFences[slot] = NULL;
+	}
+	else if (tessStreamFenceMissing[slot])
+	{
+		qglFinish();
+		tessStreamFenceMissing[slot] = qfalse;
+	}
+}
+
+void RB_TessStreamDrawElements(int numIndexes, int firstIndex)
+{
+	if (tessVertexMap && glState.currentVao == tess.vao && tessStreamSlot >= 0)
+	{
+		GLintptr indexOffset = (GLintptr)tessStreamSlot * tess.vao->indexesSize +
+			(GLintptr)firstIndex * sizeof(glIndex_t);
+
+		qglDrawElements(GL_TRIANGLES, numIndexes, GL_INDEX_TYPE, BUFFER_OFFSET(indexOffset));
+		if (tessStreamFences[tessStreamSlot])
+		{
+			qglDeleteSync(tessStreamFences[tessStreamSlot]);
+		}
+		tessStreamFences[tessStreamSlot] = qglFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+		tessStreamFenceMissing[tessStreamSlot] = tessStreamFences[tessStreamSlot] == NULL;
+	}
+	else
+	{
+		qglDrawElements(GL_TRIANGLES, numIndexes, GL_INDEX_TYPE, BUFFER_OFFSET(firstIndex * sizeof(glIndex_t)));
+	}
 }
 
 /*
@@ -518,9 +625,35 @@ void R_ShutdownVaos(void)
 
 	R_BindNullVao();
 
+	if (tessVertexMap)
+	{
+		for (i = 0; i < TESS_STREAM_SLOTS; i++)
+			RB_TessStreamWait(i);
+	}
+
+	for (i = 0; i < TESS_STREAM_SLOTS; i++)
+	{
+		if (tessStreamFences[i])
+		{
+			qglDeleteSync(tessStreamFences[i]);
+			tessStreamFences[i] = NULL;
+		}
+	}
+
 	for(i = 0; i < tr.numVaos; i++)
 	{
 		vao = tr.vaos[i];
+
+		if (vao == tess.vao && tessVertexMap)
+		{
+			qglBindBuffer(GL_ARRAY_BUFFER, vao->vertexesVBO);
+			qglUnmapBuffer(GL_ARRAY_BUFFER);
+			qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vao->indexesIBO);
+			qglUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER);
+			tessVertexMap = NULL;
+			tessIndexMap = NULL;
+			tessStreamSlot = -1;
+		}
 
 		if(vao->vao)
 			qglDeleteVertexArrays(1, &vao->vao);
@@ -602,11 +735,24 @@ void RB_UpdateTessVao(unsigned int attribBits)
 	{
 		int attribIndex;
 		int attribUpload;
+		GLintptr vertexOffset = 0;
+		GLintptr indexOffset = 0;
 
 		R_BindVao(tess.vao);
 
-		// orphan old vertex buffer so we don't stall on it
-		qglBufferData(GL_ARRAY_BUFFER, tess.vao->vertexesSize, NULL, GL_STREAM_DRAW);
+		if (tessVertexMap)
+		{
+			tessStreamSlot = (tessStreamSlot + 1) % TESS_STREAM_SLOTS;
+			RB_TessStreamWait(tessStreamSlot);
+			vertexOffset = (GLintptr)tessStreamSlot * tess.vao->vertexesSize;
+			indexOffset = (GLintptr)tessStreamSlot * tess.vao->indexesSize;
+		}
+		else
+		{
+			// orphan old vertex buffer so we don't stall on it
+			qglBufferData(GL_ARRAY_BUFFER, tess.vao->vertexesSize, NULL, GL_STREAM_DRAW);
+			qglBufferData(GL_ELEMENT_ARRAY_BUFFER, tess.vao->indexesSize, NULL, GL_STREAM_DRAW);
+		}
 
 		// if nothing to set, set everything
 		if(!(attribBits & ATTR_BITS))
@@ -622,13 +768,16 @@ void RB_UpdateTessVao(unsigned int attribBits)
 			if (attribUpload & attribBit)
 			{
 				// note: tess has a VBO where stride == size
-				qglBufferSubData(GL_ARRAY_BUFFER, vAtb->offset, tess.numVertexes * vAtb->stride, tess.attribPointers[attribIndex]);
+				if (tessVertexMap)
+					Com_Memcpy(tessVertexMap + vertexOffset + vAtb->offset, tess.attribPointers[attribIndex], tess.numVertexes * vAtb->stride);
+				else
+					qglBufferSubData(GL_ARRAY_BUFFER, vAtb->offset, tess.numVertexes * vAtb->stride, tess.attribPointers[attribIndex]);
 			}
 
 			if (attribBits & attribBit)
 			{
-				if (!glRefConfig.vertexArrayObject)
-					qglVertexAttribPointer(attribIndex, vAtb->count, vAtb->type, vAtb->normalized, vAtb->stride, BUFFER_OFFSET(vAtb->offset));
+				if (!glRefConfig.vertexArrayObject || tessVertexMap)
+					qglVertexAttribPointer(attribIndex, vAtb->count, vAtb->type, vAtb->normalized, vAtb->stride, BUFFER_OFFSET(vertexOffset + vAtb->offset));
 
 				if (!(glState.vertexAttribsEnabled & attribBit))
 				{
@@ -646,10 +795,10 @@ void RB_UpdateTessVao(unsigned int attribBits)
 			}
 		}
 
-		// orphan old index buffer so we don't stall on it
-		qglBufferData(GL_ELEMENT_ARRAY_BUFFER, tess.vao->indexesSize, NULL, GL_STREAM_DRAW);
-
-		qglBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, tess.numIndexes * sizeof(tess.indexes[0]), tess.indexes);
+		if (tessVertexMap)
+			Com_Memcpy(tessIndexMap + indexOffset, tess.indexes, tess.numIndexes * sizeof(tess.indexes[0]));
+		else
+			qglBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, tess.numIndexes * sizeof(tess.indexes[0]), tess.indexes);
 	}
 }
 
