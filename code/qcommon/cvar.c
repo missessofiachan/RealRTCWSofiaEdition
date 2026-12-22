@@ -996,24 +996,12 @@ static const sofiaCvarEntry_t s_sofiaCvars[] = {
 
 	// Renderer & Visuals
 	{ "Renderer & Visuals", "cl_renderer",                   "opengl1", "opengl1 (rend1); requires vid_restart" },
-	{ "Renderer & Visuals", "r_ssao",                        "0",       "0/1: Screen-space ambient occlusion (rend2); requires vid_restart" },
-	{ "Renderer & Visuals", "r_sunShadows",                  "0",       "0/1: Cascaded dynamic sun shadows (rend2); requires vid_restart" },
-	{ "Renderer & Visuals", "r_shadowMapSize",               "4096",    "512-4096: Sun shadow map resolution; requires vid_restart" },
-	{ "Renderer & Visuals", "r_shadowFilter",                "2",       "0=none, 1=PCF, 2=PCF+rotated Poisson; requires vid_restart" },
-	{ "Renderer & Visuals", "r_shadowBlur",                  "0",       "0/1: Extra shadow blur pass; requires vid_restart" },
-	{ "Renderer & Visuals", "r_dlightMode",                  "1",       "0=additive, 1=deferred, 2=deferred+shadows; requires vid_restart" },
-	{ "Renderer & Visuals", "r_pshadowDist",                 "512",     "Dynamic entity/player shadow fade distance" },
-	{ "Renderer & Visuals", "r_ext_framebuffer_multisample", "0",       "0/2/4/8: MSAA samples in rend2 FBO; requires vid_restart" },
-	{ "Renderer & Visuals", "r_hdr",                         "0",       "0/1: 16-bit float HDR rendering (rend2); requires vid_restart" },
-	{ "Renderer & Visuals", "r_toneMap",                     "0",       "0/1: Filmic tone mapping (requires r_hdr 1); requires vid_restart" },
-	{ "Renderer & Visuals", "r_autoExposure",                "0",       "0/1: Eye-adaptation auto-exposure (requires r_toneMap 1)" },
-	{ "Renderer & Visuals", "r_smaa",                        "0",       "0/1: Subpixel Morphological Anti-Aliasing; requires vid_restart" },
-	{ "Renderer & Visuals", "r_mergeLightmaps",              "0",       "0/1: Merge BSP lightmaps into atlases; requires vid_restart" },
-	{ "Renderer & Visuals", "r_vbo",                         "1",       "0/1: Static world VBO batching; requires vid_restart" },
-	{ "Renderer & Visuals", "r_sofiaFbo",                    "1",       "0/1: Sofia FBO pipeline" },
-	{ "Renderer & Visuals", "r_sofiaBloom",                  "1",       "0/1: Sofia bloom pass" },
-	{ "Renderer & Visuals", "r_sofiaBloomStrength",          "0.25",    "0.0-2.0: Sofia bloom intensity (default 0.25)" },
-	{ "Renderer & Visuals", "r_sofiaRenderScale",            "1.0",     "0.5-2.0: Internal 3D render scale (1.5/2.0=SSAA); requires vid_restart" },
+
+	// Profiler & Diagnostics
+	{ "Profiler & Diagnostics", "sofia_profiler",            "1",       "0/1: Default-on CPU/GPU/memory/storage profiler" },
+	{ "Profiler & Diagnostics", "sofia_profiler_log",        "1",       "0/1: Auto-append SESSION/STALL/SUMMARY lines to sofia_perf.log" },
+	{ "Profiler & Diagnostics", "sofia_profiler_stall_ms",   "16.6",    "Frame CPU time threshold (ms) to capture stall records" },
+	{ "Profiler & Diagnostics", "sofia_profiler_stall_log",  "0",       "0/1: Print immediate SOFIA_STALL alerts to console" },
 };
 
 static qboolean Cvar_IsInSofiaManifest( const char *name )
