@@ -10,6 +10,13 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 | `cg_sofiaSecretOverlay` | `0` | `0` / `1` | Shows **SECRET** waypoints (`<dist>m`) for unfound secrets; disappears when triggered. |
 | `cg_sofiaNavOverlay` | `0` | `0` / `1` | Shows **ENTRY** (green) and **EXIT** (orange) waypoints. |
 | `cg_sofiaObjectiveOverlay` | `0` | `0` / `1` | Shows **OBJECTIVE** (violet) waypoints. |
+| `cg_sofiaOverlayAlpha` | `1.0` | `0.1` – `1.5` | Global opacity multiplier for the Sofia overlay. |
+| `cg_sofiaOverlayScale` | `1.0` | `0.5` – `2.5` | Global size multiplier for the Sofia overlay. |
+| `cg_sofiaOverlayMaxDist` | `0` | `0`+ (meters) | Max overlay distance in meters (`0` = unlimited). |
+| `cg_sofiaOverlayShowDist` | `1` | `0` / `1` | Show distance in meters on the overlay pill. |
+| `cg_sofiaOverlayFocusOnly` | `1` | `0` / `1` | `1`: crosshair-focused pill only, `0`: all on-screen markers. |
+| `cg_sofiaOverlayOffscreen` | `1` | `0` / `1` | Show edge-clamped dots for off-screen markers. |
+| `cg_sofiaOverlayLOS` | `0` | `0` / `1` | Hide markers occluded by world geometry. |
 | `r_sofiaRenderScale` | `1.0` | `0.5` – `2.0` | Internal 3D render resolution scale in `rend2` (e.g. `1.5` = supersampling; requires `/vid_restart`). |
 
 ```text
