@@ -309,6 +309,7 @@ CDIR=$(MOUNT_DIR)/client
 SDIR=$(MOUNT_DIR)/server
 RDIR=$(MOUNT_DIR)/renderer
 R2DIR=$(MOUNT_DIR)/rend2
+RCOMMONDIR=$(MOUNT_DIR)/renderercommon
 CMDIR=$(MOUNT_DIR)/qcommon
 SDLDIR=$(MOUNT_DIR)/sdl
 ASMDIR=$(MOUNT_DIR)/asm
@@ -1638,6 +1639,7 @@ makedirs:
 	@$(MKDIR) $(B)/client/opus
 	@$(MKDIR) $(B)/client/vorbis
 	@$(MKDIR) $(B)/renderer
+	@$(MKDIR) $(B)/renderercommon
 	@$(MKDIR) $(B)/rend2
 	@$(MKDIR) $(B)/rend2/glsl
 	@$(MKDIR) $(B)/ded
@@ -2054,6 +2056,15 @@ else
     $(B)/client/con_tty.o
 endif
 
+Q3RCOMMONOBJ = \
+  $(B)/renderercommon/tr_font.o \
+  $(B)/renderercommon/tr_image_bmp.o \
+  $(B)/renderercommon/tr_image_jpg.o \
+  $(B)/renderercommon/tr_image_pcx.o \
+  $(B)/renderercommon/tr_image_png.o \
+  $(B)/renderercommon/tr_image_tga.o \
+  $(B)/renderercommon/tr_noise.o
+
 Q3R2OBJ = \
   $(B)/rend2/tr_animation.o \
   $(B)/rend2/tr_backend.o \
@@ -2065,14 +2076,8 @@ Q3R2OBJ = \
   $(B)/rend2/tr_extensions.o \
   $(B)/rend2/tr_fbo.o \
   $(B)/rend2/tr_flares.o \
-  $(B)/rend2/tr_font.o \
   $(B)/rend2/tr_glsl.o \
   $(B)/rend2/tr_image.o \
-  $(B)/rend2/tr_image_bmp.o \
-  $(B)/rend2/tr_image_jpg.o \
-  $(B)/rend2/tr_image_pcx.o \
-  $(B)/rend2/tr_image_png.o \
-  $(B)/rend2/tr_image_tga.o \
   $(B)/rend2/tr_image_dds.o \
   $(B)/rend2/tr_init.o \
   $(B)/rend2/tr_light.o \
@@ -2082,7 +2087,6 @@ Q3R2OBJ = \
   $(B)/rend2/tr_mesh.o \
   $(B)/rend2/tr_model.o \
   $(B)/rend2/tr_model_iqm.o \
-  $(B)/rend2/tr_noise.o \
   $(B)/rend2/tr_postprocess.o \
   $(B)/rend2/tr_smaa.o \
   $(B)/rend2/tr_scene.o \
@@ -2094,6 +2098,7 @@ Q3R2OBJ = \
   $(B)/rend2/tr_surface.o \
   $(B)/rend2/tr_vbo.o \
   $(B)/rend2/tr_world.o \
+  $(Q3RCOMMONOBJ) \
   $(B)/renderer/tr_sofia_sync.o \
   $(B)/renderer/tr_sofia_texpool.o \
   \
@@ -2142,13 +2147,7 @@ Q3ROBJ = \
   $(B)/renderer/tr_extensions.o \
   $(B)/renderer/tr_fbo.o \
   $(B)/renderer/tr_flares.o \
-  $(B)/renderer/tr_font.o \
   $(B)/renderer/tr_image.o \
-  $(B)/renderer/tr_image_bmp.o \
-  $(B)/renderer/tr_image_jpg.o \
-  $(B)/renderer/tr_image_pcx.o \
-  $(B)/renderer/tr_image_png.o \
-  $(B)/renderer/tr_image_tga.o \
   $(B)/renderer/tr_init.o \
   $(B)/renderer/tr_light.o \
   $(B)/renderer/tr_main.o \
@@ -2156,7 +2155,6 @@ Q3ROBJ = \
   $(B)/renderer/tr_mesh.o \
   $(B)/renderer/tr_model.o \
   $(B)/renderer/tr_model_iqm.o \
-  $(B)/renderer/tr_noise.o \
   $(B)/renderer/tr_scene.o \
   $(B)/renderer/tr_shade.o \
   $(B)/renderer/tr_shade_calc.o \
@@ -2165,6 +2163,7 @@ Q3ROBJ = \
   $(B)/renderer/tr_sky.o \
   $(B)/renderer/tr_surface.o \
   $(B)/renderer/tr_world.o \
+  $(Q3RCOMMONOBJ) \
 
 ifeq ($(USE_BLOOM),1)
   Q3ROBJ += $(B)/renderer/tr_bloom.o $(B)/renderer/tr_sofia_vbo.o $(B)/renderer/tr_sofia_fbo.o $(B)/renderer/tr_sofia_sync.o 
@@ -3024,6 +3023,9 @@ $(B)/renderer/%.o: $(JPDIR)/%.c
 	$(DO_REF_CC)
 
 $(B)/renderer/%.o: $(RDIR)/%.c
+	$(DO_REF_CC)
+
+$(B)/renderercommon/%.o: $(RCOMMONDIR)/%.c
 	$(DO_REF_CC)
 
 $(B)/rend2/%.o: $(R2DIR)/%.c

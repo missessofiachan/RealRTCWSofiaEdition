@@ -9,8 +9,8 @@
 | Tier | Category | Completed | Open | Total |
 | :--- | :--- | :---: | :---: | :---: |
 | **Tier 0** | Reverted Fixes Ready to Re-Apply | `5` | `8` | `13` |
-| **Tier 1** | Quick, High-Impact Engine & QoL Chores | `3` | `3` | `6` |
-| **Tier 2** | `rend2` Visual Polish, MSAA & Stability | `0` | `5` | `5` |
+| **Tier 1** | Quick, High-Impact Engine & QoL Chores | `4` | `2` | `6` |
+| **Tier 2** | `rend2` Visual Polish, MSAA & Stability | `1` | `4` | `5` |
 | **Tier 3** | Audio, Immersion & AAA Gameplay Feel | `0` | `5` | `5` |
 | **Tier 4** | Long-Term Architecture Projects | `0` | `3` | `3` |
 | **Tier 5** | AAA Sound & Tactical Gameplay Polish | `0` | `12` | `12` |
@@ -19,7 +19,8 @@
 | **Tier 8** | Stealth & Next-Gen AI Immersion | `0` | `5` | `5` |
 | **Tier 9** | ET: Legacy `renderer2` Audit Improvements | `0` | `11` | `11` |
 | **Tier 10** | Build, CI, Testing & Handheld / Steam Deck UX | `0` | `5` | `5` |
-| **Total** | | **`8`** | **`67`** | **`75`** |
+| **Tier 11** | Performance & Optimization Sweep *(New)* | `0` | `20` | `20` |
+| **Total** | | **`10`** | **`85`** | **`95`** |
 
 ### Legend & Conventions
 - `[x]` — Completed and integrated in `main`.
@@ -107,7 +108,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
   - **Files:** `code/sdl/sdl_input.c`, `code/client/cl_input.c`, `code/cgame/cg_view.c`
   - **Goal:** Add `m_raw` / verify SDL3 `SDL_SetWindowRelativeMouseMode` bypasses desktop acceleration on Wayland/X11, and add `cg_zoomSensitivity` ADS/scope FOV-scaling mode (`atan(tan(fov/2))` monitor-distance focal-length scaling) so iron sights and sniper scopes feel 1:1 with hipfire muscle memory.
 
-- [ ] **4. Shared `code/renderercommon/` Deduplication** *(ET: Legacy / ioq3)*
+- [x] **4. Shared `code/renderercommon/` Deduplication** *(ET: Legacy / ioq3)*
   - **Files:** `Makefile`, `code/renderer/`, `code/rend2/`, `code/renderervk/`
   - **Goal:** Move `tr_image_*.c` (`bmp`, `jpg`, `pcx`, `png`, `tga`), `tr_font.c`, and `tr_noise.c` into `code/renderercommon/` so bugfixes and codec upgrades apply once across all three renderers and compile times drop.
 
@@ -129,7 +130,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
   - **Files:** `code/rend2/tr_fbo.c`, `code/rend2/tr_backend.c`, `code/rend2/tr_postprocess.c`
   - **Goal:** Remove the temporary `multisample = 0` clamp in `tr_fbo.c` once `msaaResolveFbo` resolves cleanly into the single-sampled `RGBA16F` buffer ahead of `r_smaa`, `r_hdr`, bloom, and `r_postProcess` without producing black-world frames.
 
-- [ ] **8. Always-FBO Pipeline Simplification (`tr.renderFbo`)**
+- [x] **8. Always-FBO Pipeline Simplification (`tr.renderFbo`)**
   - **Files:** `code/rend2/tr_fbo.c`, `code/rend2/tr_backend.c`
   - **Goal:** Always allocate `tr.renderFbo` (`GL_RGBA8` when `r_hdr 0`, `GL_RGBA16F` when `r_hdr 1`) when `glRefConfig.framebufferObject` is true, and delete the legacy `tr.renderFbo == NULL` fallback branches (`qglCopyTextureSubImage2DEXT` from backbuffer 0).
 
@@ -184,7 +185,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
   - **Files:** `docs/VULKAN_TODO.md`, `code/renderervk/` *(ref: `etlegacy/src/renderer_vk/`)*
   - **Goal:** Port/align with ET: Legacy's `renderer_vk` (same Wolfenstein/RTCW engine lineage with MDS/MDC models, `r_wolffog`, foliage, and skybox portals) milestone by milestone: first 2D/UI/cinematics + unlit BSP stability, then MDS/MDC skeletal models, then CSM + SSAO + SMAA.
 
-- [ ] **18. Asynchronous `GL_ARB_get_program_binary` Shader Disk Cache**
+- [ ] **18. Asynchronous `GL_ARB_get_program_binary` Shader Disk Cache** *(High priority — see Tier 11 for the rest of the perf sweep)*
   - **Files:** `code/rend2/tr_glsl.c`, `code/sofia/renderer/tr_sofia_texpool.c`
   - **Goal:** Cache compiled OpenGL programs into `~/.realrtcw/main/glsl_cache/` (keyed by driver string + shader hash) so `vid_restart` and cold boot skip compiling `lightall` permutations.
 
@@ -391,3 +392,102 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **62. Upstream RealRTCW Merge Dry-Run Checklist**
   - **Files:** `docs/UPSTREAM_MERGE_TOUCHPOINTS.md`
   - **Goal:** Keep the `60` non-`rend2` upstream touchpoints synchronized with `wolfetplayer/RealRTCW` by documenting any new hook files immediately when added and running `git diff --stat upstream/main...HEAD -- . ':!code/sofia' ':!tests' ':!docs' ':!code/rend2'` periodically.
+
+
+---
+
+## Tier 11 — Performance & Optimization Sweep *(New)*
+
+> Optimization-first tier. Shader disk cache (`GL_ARB_get_program_binary`) is tracked as **Item 18**; per-cluster BSP merging as **Item 52**; GPU skinning/foliage/light scissors/CHC++ as **Items 47–51**. Items below are additional. Measure every change with Item 82 (frame-time logger) before/after.
+
+### Renderer CPU / GPU
+
+- [ ] **63. Persistent-Mapped Ring Buffer for Dynamic Geometry (`GL_ARB_buffer_storage`)** *(Quake3e / modern GL)*
+  - **Files:** `code/rend2/tr_vbo.c`, `code/rend2/tr_extensions.c`, `code/rend2/tr_local.h`
+  - **Goal:** Replace per-draw `glBufferData(NULL)` + `glBufferSubData()` in `RB_UpdateTessVao()` (HUD, particles, decals, models, sprites) with a triple-buffered `GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT` ring (fence-synced via `glFenceSync`). Fall back to current `GL_STREAM_DRAW` orphaning when the extension is missing. **Verify:** `r_speeds` dynamic-VAO draw time + Item 82 frame-time percentiles.
+
+- [ ] **64. Multi-Draw Batching (`glMultiDrawElements` / `r_mergeMultidraws`)** *(ET: Legacy / ioq3)*
+  - **Files:** `code/rend2/tr_shade.c`, `code/rend2/tr_vbo.c`, `code/rend2/tr_surface.c`
+  - **Goal:** Coalesce consecutive static-VBO surfaces sharing shader + lightmap + fog into one `glMultiDrawElements`/`glMultiDrawElementsBaseVertex` call instead of one draw per surface. Pairs with Item 52.
+
+- [ ] **65. PVS / Frustum Culling Fast-Paths** *(Quake3e)*
+  - **Files:** `code/rend2/tr_main.c`, `code/rend2/tr_world.c`, `code/qcommon/q_math.c`
+  - **Goal:** (a) SSE/AVX `R_CullLocalBox` / `R_CullPointAndRadius` / `BoxOnPlaneSide` (4 planes per op); (b) cache `R_MarkLeaves` result when `viewcluster` and `areamask` are unchanged (stationary player / cutscenes) so BSP cluster marking is skipped; (c) early-out entity culling using cached per-frame frustum planes.
+
+- [ ] **66. UBO / Per-Frame Uniform Blocks & Bindless-Friendly State**
+  - **Files:** `code/rend2/tr_glsl.c`, `code/rend2/glsl/*.glsl`
+  - **Goal:** Move per-frame/per-view constants (view/projection matrices, fog, sun, dlight arrays, `u_Time`) into a single `std140` UBO uploaded once per view so `GLSL_SetUniform*` traffic drops on the already-cached path.
+
+- [ ] **67. Hardware Instancing for Repeated Geometry (Foliage, Decals, Particles, Gibs)**
+  - **Files:** `code/rend2/tr_surface.c`, `code/rend2/tr_decals.c`, `code/rend2/tr_vbo.c`
+  - **Goal:** Draw repeated small meshes with `glDrawElementsInstanced` + per-instance attribute buffer (model matrix/color) instead of rebuilding vertices on the CPU each frame.
+
+- [ ] **68. Immutable Textures & Async PBO Uploads (`GL_ARB_texture_storage` + `GL_ARB_pixel_buffer_object`)**
+  - **Files:** `code/rend2/tr_image.c`, `code/rend2/tr_backend.c` (`RE_UploadCinematic`)
+  - **Goal:** Allocate world textures with `glTexStorage2D` (lower driver validation cost) and stream cinematic/video frames (`wolfintro.webm`) and level-load uploads through double-buffered PBOs so uploads don't stall the render thread.
+
+- [ ] **69. Texture Compression & VRAM Budgeting (`r_ext_compressed_textures`, BC7/BC1 offline pack)**
+  - **Files:** `code/rend2/tr_image.c`, `code/rend2/tr_image_dds.c`, `tools/` script
+  - **Goal:** Loader support for pre-compressed DDS (BC1/BC3/BC5/BC7) HD packs + an optional offline conversion script, plus an `r_vramBudgetMB` LRU that evicts least-recently-used mip levels (`image->frameUsed`) so 4K + `r_sofiaRenderScale 2.0` stays inside VRAM on 8–12 GB GPUs.
+
+- [ ] **70. Front-End / Back-End Render Thread Split (`r_smp`)** *(Quake3 SMP / Quake3e)*
+  - **Files:** `code/rend2/tr_cmds.c`, `code/sdl/sdl_glimp.c`, `code/client/cl_main.c`
+  - **Goal:** Run the GL backend (`RB_ExecuteRenderCommands`) on a dedicated context thread while the main thread builds the next frame's command buffer, hiding CPU-bound frontend cost in heavy firefights. Long-term; needs careful `ri.*` thread safety audit.
+
+### Math, Collision & Server
+
+- [ ] **71. Hardware `sqrt` / SIMD Math Core (`q_math.c`)**
+  - **Files:** `code/qcommon/q_math.c`, `code/qcommon/q_shared.h`
+  - **Goal:** Replace the legacy `Q_rsqrt` integer bit-hack with `1.0f / sqrtf(x)` (compiles to `sqrtss`/`rsqrtss + Newton`, avoids int/float store-forward stall); add SSE/AVX paths for `VectorNormalize`, `MatrixMultiply`, `Mat4Multiply`, `AngleVectors`, and bone-matrix transforms. **Verify:** `tests/` micro-bench + NaN/precision unit test.
+
+- [ ] **72. Collision Trace Early-Outs (`CM_TraceThroughBrush` / `CM_TraceThroughLeaf`)** *(Quake3e)*
+  - **Files:** `code/qcommon/cm_trace.c`
+  - **Goal:** Add swept-AABB vs. brush-bounds rejection before the per-plane loop, skip already-tested brushes via `checkcount`, and add a fast `CM_BoxTrace` path for axis-aligned short moves. Speeds up player physics, hitscan, AI LOS, **and** the acoustics worker `CM_RayTraceReadOnly`.
+
+- [ ] **73. Snapshot Build Optimization (`SV_BuildClientSnapshot`)**
+  - **Files:** `code/server/sv_snapshot.c`, `code/server/sv_world.c`
+  - **Goal:** Replace the `qsort` of entity numbers (`sv_snapshot.c:628`) with insertion/radix sort (list is already near-sorted), cache `SV_AreaEntities` results per client frame, and skip dormant/non-networked entities early in `SV_AddEntitiesVisibleFromPoint`.
+
+- [ ] **74. Dormant / Inactive Entity Fast-Skip in `G_RunFrame`**
+  - **Files:** `code/game/g_main.c`, `code/game/g_active.c`, `code/sofia/game/`
+  - **Goal:** Skip `G_RunEntity` think/physics for far, non-visible, non-moving script entities and idle AI outside `g_sofiaOverlayMaxDist`/PVS (while preserving script-trigger correctness) to cut server tick CPU in large Survival waves.
+
+### AI & Gameplay Systems
+
+- [ ] **75. Uniform-Grid Spatial Hash for AI Neighbor Queries**
+  - **Files:** `code/sofia/game/g_sofia_ai.c`, `code/sofia/game/ai_sofia_squad_math.h`
+  - **Goal:** Replace $O(N^2)$ pairwise loops (squad separation steering, friendly-fire line-of-fire checks, role-slot assignment, ally/fallen-body checks) with a per-frame uniform grid keyed by `origin >> 7`, rebuilt once per `G_RunFrame`.
+
+- [ ] **76. Frame-Level Visibility / Trace Cache for AI & Stealth**
+  - **Files:** `code/sofia/game/g_sofia_stealth.c`, `code/sofia/game/g_sofia_ai.c`
+  - **Goal:** Cache guard→player and guard→guard `trap_Trace`/PVS visibility results for the current server frame (keyed by entity pair, invalidated on movement thresholds) so multiple subsystems (stealth, callouts, utility scorer, LOF) share one trace instead of re-tracing.
+
+### Audio
+
+- [ ] **77. OpenAL Source Pool, Priority Scoring & Async Sound Decode**
+  - **Files:** `code/client/snd_openal.c`, `code/client/snd_codec_*.c`
+  - **Goal:** Pre-allocate/reuse `alGenSources` handles (no per-sound create/delete churn), apply ET: Legacy channel-stealing priority scoring (Item 12), and decode `.ogg`/`.opus`/`.wav` on a worker thread during map load/streaming so `S_RegisterSound` never hitches gameplay.
+
+### Loading, Memory & Filesystem
+
+- [ ] **78. Parallel Map-Load Pipeline (Threaded Image Decode)**
+  - **Files:** `code/rend2/tr_image.c`, `code/renderercommon/tr_image_*.c`, `code/sofia/renderer/tr_sofia_texpool.c`
+  - **Goal:** Decode JPG/PNG/TGA/DDS on a worker pool (decode-only, upload on GL thread) while the BSP/shader scripts parse, cutting map-load time (`CL_InitCGame` ~15 s on `escape2`) several-fold.
+
+- [ ] **79. Filesystem Hash Index & Huge-Page Hunk (`FS_FOpenFileRead`, `MAP_HUGETLB`/`madvise`)**
+  - **Files:** `code/qcommon/files.c`, `code/qcommon/common.c`
+  - **Goal:** Ensure pk3 lookups use an open-addressing hash of lowercase paths (no linear directory scans on shader/model registration) and back the hunk/zone with `madvise(MADV_HUGEPAGE)` / `MAP_HUGETLB` to cut TLB misses on large maps (pairs with Item 35).
+
+### Build, PGO & Profiling
+
+- [ ] **80. PGO Hardening & Broader Training Workload**
+  - **Files:** `build.sh`, `docs/BUILD_AND_PGO.md`
+  - **Goal:** (a) Add `-fprofile-update=atomic` (acoustics worker/discord threads corrupt non-atomic `.gcda` counters); (b) train on multiple scenarios (`escape1` + menu + a combat/Survival map + a cinematic) and merge profiles; (c) add `-ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-O2 -Wl,--hash-style=gnu` and evaluate `-fprofile-partial-training`; (d) optional `--bolt` post-link layout pass when `llvm-bolt` is present.
+
+- [ ] **81. Link-Time Size & Startup Trim**
+  - **Files:** `build.sh`, `Makefile`
+  - **Goal:** Strip unused sections, ensure `-fvisibility=hidden` on renderer/game modules (only export `GetRefAPI`/`vmMain`/`dllEntry`), and use `-Wl,-z,now -Wl,-z,relro` only where it doesn't hurt startup; measure cold-start time before/after.
+
+- [ ] **82. Built-In Frame-Time Logger & Perf Regression Harness (`com_sofiaFrameLog`)**
+  - **Files:** `code/qcommon/common.c`, `code/sofia/client/`, `tests/`
+  - **Goal:** Optional CSV capture of per-frame CPU/GPU ms (`GL_TIMESTAMP` queries) with avg / 1% low / 0.1% low / max summary on exit, and a `timedemo`-driven `./build.sh --bench` mode so every item above can be validated with hard numbers.

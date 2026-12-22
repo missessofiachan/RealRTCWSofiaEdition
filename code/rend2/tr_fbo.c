@@ -270,8 +270,7 @@ void FBO_Init(void)
 	if (multisample != r_ext_framebuffer_multisample->integer)
 		ri.Cvar_SetValue("r_ext_framebuffer_multisample", (float)multisample);
 	
-	// only create a render FBO if we need to resolve MSAA or do HDR
-	// otherwise just render straight to the screen (tr.renderFbo = NULL)
+	// Always allocate tr.renderFbo when FBOs are supported (GL_RGBA8 when r_hdr 0, GL_RGBA16F_ARB when r_hdr 1)
 	if (multisample && glRefConfig.framebufferMultisample)
 	{
 		tr.renderFbo = FBO_Create("_render", tr.renderDepthImage->width, tr.renderDepthImage->height);
@@ -284,7 +283,7 @@ void FBO_Init(void)
 		FBO_AttachImage(tr.msaaResolveFbo, tr.renderDepthImage, GL_DEPTH_ATTACHMENT, 0);
 		R_CheckFBO(tr.msaaResolveFbo);
 	}
-	else if (r_hdr->integer || (tr.renderImage && (tr.renderImage->width != glConfig.vidWidth || tr.renderImage->height != glConfig.vidHeight)))
+	else
 	{
 		tr.renderFbo = FBO_Create("_render", tr.renderDepthImage->width, tr.renderDepthImage->height);
 		FBO_AttachImage(tr.renderFbo, tr.renderImage, GL_COLOR_ATTACHMENT0, 0);
@@ -333,10 +332,16 @@ void FBO_Init(void)
 		for (i = 0; i < 4; i++)
 		{
 			tr.sunShadowFbo[i] = FBO_Create("_sunshadowmap", tr.sunShadowDepthImage[i]->width, tr.sunShadowDepthImage[i]->height);
-			// FIXME: this next line wastes 16mb with 4x1024x1024 sun shadow maps, skip if OpenGL 4.3+ or ARB_framebuffer_no_attachments
-			// This at least gets sun shadows working on older GPUs (Intel)
-			FBO_CreateBuffer(tr.sunShadowFbo[i], GL_RGBA8, 0, 0);
+			if (glRefConfig.intelGraphics)
+			{
+				FBO_CreateBuffer(tr.sunShadowFbo[i], GL_RGBA8, 0, 0);
+			}
 			FBO_AttachImage(tr.sunShadowFbo[i], tr.sunShadowDepthImage[i], GL_DEPTH_ATTACHMENT, 0);
+			if (!glRefConfig.intelGraphics)
+			{
+				FBO_Bind(tr.sunShadowFbo[i]);
+				qglDrawBuffer(GL_NONE);
+			}
 			R_CheckFBO(tr.sunShadowFbo[i]);
 		}
 	}

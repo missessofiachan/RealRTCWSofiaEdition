@@ -13,6 +13,7 @@ Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine
 | [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) | Repository layout and `code/sofia/` module breakdown |
 | [docs/UPSTREAM_MERGE_TOUCHPOINTS.md](docs/UPSTREAM_MERGE_TOUCHPOINTS.md) | Non-Sofia upstream files touched for rebases |
 | [docs/ROADMAP_TODOS.md](docs/ROADMAP_TODOS.md) | Prioritized manual TODO checklist (reverted fixes, ET: Legacy, Quake3e & AAA roadmap) |
+| [docs/BUILD_AND_PGO.md](docs/BUILD_AND_PGO.md) | Native Linux Distrobox build pipeline, 2-pass PGO workflow, and `build.sh` reference |
 
 ## Sofia Edition Changes
 
@@ -27,9 +28,10 @@ Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine
 - **Single-writer async disk I/O (`sys_sofia_asyncio`):** Offloads atomic writes, file appends, and screenshot encoding to a 32-slot FIFO background thread with synchronous `Com_Shutdown` / `Com_Error` flush.
 - **Linux crash backtraces (`Sys_SigHandler`):** Captures up to 64 glibc stack frames (`backtrace()` / `backtrace_symbols()`) on fatal signals (e.g., Signal 11) and persists them into `crashlog.txt` and `stderr`.
 - **Dual-backend OpenGL renderer (`cl_renderer`):** Defaults to **`opengl2`** (`renderer_sp_opengl2_x86_64.so`, `code/rend2/`) with automatic fallback to **`opengl1`** (`renderer_sp_opengl1_x86_64.so`).
-  - **`opengl2` lighting & shadows:** Outdoor-gated Cascaded Sun Shadows (`r_sunShadows 1`, `r_shadowMapSize 2048`, `r_shadowFilter 2`, `r_shadowBlur 0` default, texel-snapped cascades) activating automatically on stock `q3map_sun`/`q3map_sunExt` sky shaders as well as `q3gl2_sun`, with full NPC (`MDS`/`MDC`), prop (`MD3`), `SOLID_BMODEL`, and first-person player (`RF_THIRD_PERSON`) shadow casting/receiving; grounded indoor projected shadows (`r_pshadowDist 512`); and windowed inverse-square per-pixel dynamic lights (`r_dlightMode 1`) with real-time omnidirectional point-light shadows for the 1–2 highest-priority dynamic lights (torches, flames, explosions), wall/sconce clearance, and VRR-clamped flicker stabilization.
-  - **`opengl2` HDR, AA & surface polish:** Single-sampled linear HDR FBO (MSAA TODO), SMAA 1x morphological anti-aliasing (`r_smaa 1`, `tr_smaa.c`), ET: Legacy-inspired bounding-box projected decal ring buffer (`tr_decals.c`, `512` slots with age-based fade-out), opt-in PBR Neutral tonemapping (`r_toneMap 0` / `r_autoExposure 0` by default) with Wayland software gamma, 4-level `RGBA16F` Dual-Kawase HDR bloom, `SS_DECAL` polygon-offset z-fighting fix (`tr_shade.c`), depth-faded soft particles, upgraded water (depth-faded shorelines, procedural ripples, Fresnel), restrained weapon/metal Fresnel reflections, and `r_wolffog` horizon/sun-inscattering polish (`r_ssao` disabled by default as a TODO).
-- **Dedicated `sofia.cfg`:** All Sofia Edition CVars (gameplay, AI, stealth, parkour, overlays, sound/OpenAL EFX, optimizations, latency, and renderer) are pre-registered on startup and saved in 5 organized sections inside `sofia.cfg`, keeping `wolfconfig.cfg` clean.
+  - **`opengl2` lighting & shadows:** Outdoor-gated Cascaded Sun Shadows (`r_shadowMapSize 4096`, `r_shadowFilter 2`, `r_shadowBlur 0`, world-space locked light-view basis/origin for texel-snapped anti-swimming cascades, and depth-only `GL_NONE` shadow FBOs saving up to 256 MB VRAM on non-Intel GPUs) activating automatically on stock `q3map_sun`/`q3map_sunExt` sky shaders as well as `q3gl2_sun`, with full NPC (`MDS`/`MDC`), prop (`MD3`), `SOLID_BMODEL`, and first-person player (`RF_THIRD_PERSON`) shadow casting/receiving; grounded indoor projected shadows (`r_pshadowDist 512`); and windowed inverse-square per-pixel dynamic lights (`r_dlightMode 1`) with real-time omnidirectional point-light shadows for the 1–2 highest-priority dynamic lights (torches, flames, explosions), wall/sconce clearance, and VRR-clamped flicker stabilization.
+  - **`opengl2` HDR, AA, FBO & performance polish:** Always-FBO `tr.renderFbo` pipeline (`GL_RGBA8`/`GL_RGBA16F`, removing legacy backbuffer-0 depth copies), `GL_STREAM_DRAW` dynamic VBO/IBO orphaning (`RB_UpdateTessVao`), unconditional `qglFinish()` GPU stall removal (`RB_SwapBuffers`/`RE_StretchRaw`), SMAA 1x morphological anti-aliasing (`r_smaa`, `tr_smaa.c`), ET: Legacy-inspired bounding-box projected decal ring buffer (`tr_decals.c`, `512` slots with age-based fade-out), half-texel-clamped `r_mergeLightmaps` (`FatPackU`/`FatPackV`) preventing cross-tile atlas bleed, configurable `r_sofiaBloomStrength` (`0.25` default) on 4-level `RGBA16F` Dual-Kawase bloom, opt-in PBR Neutral tonemapping (`r_toneMap 0` / `r_autoExposure 0`) with Wayland software gamma, `SS_DECAL` polygon-offset z-fighting fix (`tr_shade.c`), depth-faded soft particles, upgraded water (depth-faded shorelines, procedural ripples, Fresnel), restrained weapon/metal Fresnel reflections, and `r_wolffog` horizon/sun-inscattering polish.
+- **Shared `code/renderercommon/` & LTO cleanliness:** Deduplicated `tr_font.c`, `tr_noise.c`, and `tr_image_{bmp,jpg,pcx,png,tga}.c` into `code/renderercommon/` (`tr_common.h`) shared by both `opengl1` and `opengl2`, and fixed `-Wlto-type-mismatch` declarations in `g_func_decs.h`.
+- **Self-documenting `sofia.cfg`:** All Sofia Edition CVars (gameplay, AI, stealth, parkour, overlays, `com_maxfps`, sound/OpenAL EFX, optimizations, latency, and renderer including `r_sofiaRenderScale` and `r_sofiaBloomStrength`) are pre-registered on startup and written into 5 organized sections in `sofia.cfg` with aligned inline `// ...` descriptions, keeping `wolfconfig.cfg` clean.
 - **OpenGL 1 upgrades:** Merged lightmap atlases (`r_mergeLightmaps`), `O(1)` hash-indexed static world VBO caching (`r_vbo`, reused across `map_restart`), and an offscreen HDR/MSAA FBO pipeline (`r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`) with shadow FBO-bind elision for per-window Wayland/OBS gamma and reduced banding.
 - **Client-side animation smoothing (`cg_sofiaSmoothAnim`):** Hermite smoothstep and Perlin smootherstep `backlerp` easing with frame-rate-independent delta clamping, velocity/stance-scaled curves, eased ADS/reload/swap hand transitions (`60ms` ADS / `75ms` reload-swap / `55ms` interrupt handoff), and critically-damped muzzle blast punch on heavy weapons (zero impact on server hitboxes or fire rates).
 - **Core fast-paths, RAM auto-sizing, collision hardening & filesystem limits:** `sqrtf`/`fabsf` math replacements in `q_math.c`, startup RAM auto-sizing for `com_hunkMegs` (`0` = auto, `size_t` overflow-safe `s_hunkTotal` in `common.c`), ET: Legacy collision hardening (`cm_patch.c` NaN/bevel guards and `cm_trace.c` dynamic `CM_CalcTraceBounds`), and raised `.pk3` hash/directory limits in `files.c` (`MAX_FILEHASH_SIZE 4096`, `MAX_FOUND_FILES 0x4000`, plus atomic `pk3cache.dat` v2 with FNV-1a integrity verification via `fs_pk3Cache`).
@@ -68,17 +70,24 @@ Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine
 
 ### Navigation, HUD & Social
 - **World-space waypoints:** Subtle pip-by-default, single-focus hover-to-reveal markers for Treasures (`cg_sofiaTreasureOverlay`), Secrets (`cg_sofiaSecretOverlay`), Level Entry/Exit (`cg_sofiaNavOverlay`), and Objectives (`cg_sofiaObjectiveOverlay`).
+- **4K / Native Resolution & Render Scaling:** `rend2` defaults to native desktop resolution (`r_mode -2`), `2560x1440 (16:9)` and `3840x2160 (16:9)` are selectable directly in the Resolution menu, and `r_sofiaRenderScale` (`0.5`–`2.0`, default `1.0`) scales internal 3D FBO rendering (e.g. `1.5` for supersampling) while keeping the 2D HUD/UI at native resolution.
 - **Off-thread Discord Rich Presence (`cl_sofiaDiscordRPC`):** Lock-free / `trylock` background `pthread` Unix-socket IPC client with main-thread `fs_game`/`description.txt` mod detection, `g_gameskill`/`g_realism` difficulty badges, full historical WW2 weapon-name formatting across the RealRTCW arsenal, themed UTF-8 emojis, `assets` tooltips, UTF-8-safe JSON escaping, immediate `"activity":null` clear on disable, and map/wave formatting across Base, *Cursed Sands*, ET SP, *The Dark Army*, and Survival.
 
 ### Linux Build & Steam Integration
-- **Native Linux build script (`build.sh`):** Immutable-OS-friendly build pipeline (`Bazzite` / `Distrobox`), linking with `mold` and statically linked `mimalloc`, compiled with `-O3 -march=native -flto=auto`, `$ORIGIN/lib` `DT_RPATH` bundling, and Wayland HiDPI 4K scaling.
+- **Native Linux build script (`build.sh`):** Immutable-OS-friendly build pipeline (`Bazzite` / `Distrobox`) with **2-pass PGO enabled by default** (instrumented build → isolated 20s `escape1` 360° camera-sweep training run with `cl_skipBriefing 1` → profile-guided rebuild), linking with `mold` and statically linked `mimalloc`, compiled with `-O3 -march=native -flto=auto -fno-semantic-interposition -fno-plt`, `$ORIGIN/lib` `DT_RPATH` bundling, host `ldd` verification, and Wayland HiDPI 4K scaling. See [docs/BUILD_AND_PGO.md](docs/BUILD_AND_PGO.md) for full details.
 - **Steam Workshop & zero-SDK Steamshim:** Resolves Linux `steamapps/workshop/content/1379630` directly and launches via `./launcher # %command%` for native Steam Achievements and Rich Presence.
 
 ## Building & Running
 
 ```bash
-# Build and stage to Steam (runs inside Distrobox, verifies ldd on host)
+# Full 2-pass PGO build + Steam staging + host ldd verification (default)
 ./build.sh
+
+# Fast incremental build without PGO
+./build.sh --no-pgo
+
+# Clang + ThinLTO + 2-pass PGO build
+./build.sh --clang
 
 # Build and run standalone Sofia math unit tests (tests/test_sofia_*.c)
 ./build.sh --test

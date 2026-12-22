@@ -76,7 +76,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 
-#include "tr_local.h"
+#include "tr_common.h"
 #include "../qcommon/qcommon.h"
 
 #ifdef BUILD_FREETYPE
