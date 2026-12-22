@@ -20,6 +20,7 @@ static int64_t s_zoneStartNs[SOFIA_PROF_ZONE_COUNT];
 static int s_lastFrameNumber = 0;
 static long s_prevMinFlt = 0;
 static long s_prevMajFlt = 0;
+static uint32_t s_prevRssKb = 0;
 static qboolean s_havePrevRusage = qfalse;
 static fileHandle_t s_logFile = 0;
 static char s_lastMapName[SOFIA_PROF_NAME_LEN];
@@ -40,6 +41,32 @@ static const char *Com_SofiaProfiler_CvarOr( const char *name, const char *fallb
 		return fallback;
 	}
 	return val;
+}
+
+static void Com_SofiaProfiler_FormatZones( const sofiaProfStallRecord_t *rec, char *buf, size_t bufSize ) {
+	int z;
+	size_t pos = 0;
+
+	if ( !buf || bufSize == 0 ) {
+		return;
+	}
+	buf[0] = '\0';
+	if ( !rec ) {
+		return;
+	}
+
+	for ( z = 1; z < SOFIA_PROF_ZONE_COUNT; z++ ) {
+		if ( rec->sample.zoneUs[z] >= 100 ) {
+			int n = Com_sprintf( buf + pos, (int)( bufSize - pos ), "%s%s=%.2fms",
+				pos > 0 ? " " : "",
+				SofiaProf_ZoneName( z ),
+				(double)rec->sample.zoneUs[z] / 1000.0 );
+			if ( n <= 0 || pos + (size_t)n >= bufSize ) {
+				break;
+			}
+			pos += (size_t)n;
+		}
+	}
 }
 
 static void Com_SofiaProfiler_LogWrite( const char *line ) {
@@ -387,9 +414,14 @@ void Com_SofiaProfiler_EndFrame( int frameNumber ) {
 		const sofiaProfStallRecord_t *rec = &s_profState.stallRing[idx];
 		const char *cause = SofiaProf_ClassifyStall( rec );
 		double fps = wallUs > 0 ? ( 1000000.0 / (double)wallUs ) : 0.0;
+		double rssMb = (double)rssKb / 1024.0;
+		double rssDeltaMb = s_prevRssKb > 0 ? ( (double)rssKb - (double)s_prevRssKb ) / 1024.0 : 0.0;
+		char zonesBuf[256];
+
+		Com_SofiaProfiler_FormatZones( rec, zonesBuf, sizeof( zonesBuf ) );
 
 		if ( sofia_profiler_stall_log && sofia_profiler_stall_log->integer ) {
-			Com_Printf( "SOFIA_STALL frame=%d fps=%.1f cause=%s map=%s total=%.2fms wall=%.2fms gpu=%.2fms io=%.1fKB majflt=%u%s%s\n",
+			Com_Printf( "SOFIA_STALL frame=%d fps=%.1f cause=%s map=%s total=%.2fms wall=%.2fms gpu=%.2fms rss=%.1fMB(%+.1fMB) io=%.1fKB majflt=%u zones(%s)%s%s\n",
 				rec->frameNumber,
 				fps,
 				cause,
@@ -397,15 +429,18 @@ void Com_SofiaProfiler_EndFrame( int frameNumber ) {
 				(double)rec->totalUs / 1000.0,
 				(double)wallUs / 1000.0,
 				(double)rec->sample.gpuUs / 1000.0,
+				rssMb,
+				rssDeltaMb,
 				(double)rec->sample.storageReadBytes / 1024.0,
 				rec->sample.pageFaultsMajor,
+				zonesBuf,
 				rec->sample.slowestFile[0] ? " file=" : "",
 				rec->sample.slowestFile[0] ? rec->sample.slowestFile : "" );
 		}
 
 		if ( sofia_profiler_log && sofia_profiler_log->integer ) {
 			Com_SofiaProfiler_LogWrite( va(
-				"STALL frame=%d fps=%.1f cause=%s map=%s total=%.2fms wall=%.2fms gpu=%.2fms io=%.1fKB majflt=%u%s%s\n",
+				"STALL frame=%d fps=%.1f cause=%s map=%s total=%.2fms wall=%.2fms gpu=%.2fms rss=%.1fMB(%+.1fMB) io=%.1fKB majflt=%u zones(%s)%s%s\n",
 				rec->frameNumber,
 				fps,
 				cause,
@@ -413,14 +448,21 @@ void Com_SofiaProfiler_EndFrame( int frameNumber ) {
 				(double)rec->totalUs / 1000.0,
 				(double)wallUs / 1000.0,
 				(double)rec->sample.gpuUs / 1000.0,
+				rssMb,
+				rssDeltaMb,
 				(double)rec->sample.storageReadBytes / 1024.0,
 				rec->sample.pageFaultsMajor,
+				zonesBuf,
 				rec->sample.slowestFile[0] ? " file=" : "",
 				rec->sample.slowestFile[0] ? rec->sample.slowestFile : "" ) );
 			if ( s_logFile ) {
 				FS_Flush( s_logFile );
 			}
 		}
+	}
+
+	if ( rssKb > 0 ) {
+		s_prevRssKb = rssKb;
 	}
 
 	if ( sofia_profiler_log && sofia_profiler_log->integer &&
