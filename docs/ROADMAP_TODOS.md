@@ -115,7 +115,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **5. Fix Unit Test Drift & `-Wlto-type-mismatch` Warnings**
   - **Files:** `tests/test_sofia_*.c`, `code/client/cl_main.c`, `code/client/client.h`, `code/rend2/tr_main.c`
   - **Goal:**
-    - Run `./build.sh --test` and fix the 3 drifting standalone tests (`test_sofia_ai`, `test_sofia_asyncio`, `test_sofia_discord`) so all 23 suites are 100% green.
+    - Done: fixed `test_sofia_ai`, `test_sofia_asyncio`, and `test_sofia_discord`; all 23 standalone suites pass in the instrumented container build.
     - Fix the `-Wlto-type-mismatch` warning on `extern refexport_t re;` / `refimport_t ri;` (`renderer` vs `rend2` header mismatch).
 
 - [ ] **6. Reconcile `docs/SOFIA_CVARS.md` Defaults with Code & `sofia.cfg`** *(New)*
@@ -155,9 +155,9 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 
 ## Tier 3 — Audio, Immersion & AAA Gameplay Feel
 
-- [ ] **12. OpenAL Device Picker & Loop Priority** *(ET: Legacy `snd_openal.c`)*
+- [x] **12. OpenAL Device Picker & Loop Priority**
   - **Files:** `code/client/snd_openal.c`
-  - **Goal:** Expose `s_alAvailableDevices` (`ALC_ALL_DEVICES_SPECIFIER`) and `s_alDevice` so PipeWire/headset outputs can be chosen in-game, and port ET: Legacy's channel-stealing priority scoring so player weapons, AI callouts, and footsteps never get starved by distant ambient loops.
+  - **Implemented:** Select an output with `s_alDevice` and inspect the refreshed `s_alAvailableDevices` list. Priority-based stealing prefers lower-priority sounds and, within a priority, less audible sources; locked and equal-priority playing sources are retained.
 
 - [ ] **13. AAA Hit Feedback, Spring-Damper Weapon Sway & Material Ricochet Acoustics**
   - **Files:** `code/cgame/cg_weapons.c`, `code/cgame/cg_view.c`, `code/sofia/`
@@ -188,6 +188,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **18. Asynchronous `GL_ARB_get_program_binary` Shader Disk Cache** *(High priority — see Tier 11 for the rest of the perf sweep)*
   - **Files:** `code/rend2/tr_glsl.c`, `code/sofia/renderer/tr_sofia_texpool.c`
   - **Goal:** Cache compiled OpenGL programs into `~/.realrtcw/main/glsl_cache/` (keyed by driver string + shader hash) so `vid_restart` and cold boot skip compiling `lightall` permutations.
+  - **Status:** A synchronous program-binary cache is implemented; asynchronous operation remains.
 
 - [ ] **19. Cross-Engine `sofia_core` Header Packaging** *(New)*
   - **Files:** `code/sofia/*/*_math.h`, `docs/SOFIA_EDITION_PORTING_GUIDE.md`
@@ -405,14 +406,17 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **63. Persistent-Mapped Ring Buffer for Dynamic Geometry (`GL_ARB_buffer_storage`)** *(Quake3e / modern GL)*
   - **Files:** `code/rend2/tr_vbo.c`, `code/rend2/tr_extensions.c`, `code/rend2/tr_local.h`
   - **Goal:** Replace per-draw `glBufferData(NULL)` + `glBufferSubData()` in `RB_UpdateTessVao()` (HUD, particles, decals, models, sprites) with a triple-buffered `GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT` ring (fence-synced via `glFenceSync`). Fall back to current `GL_STREAM_DRAW` orphaning when the extension is missing. **Verify:** `r_speeds` dynamic-VAO draw time + Item 82 frame-time percentiles.
+  - **Status:** Implemented for tessellation buffers with fallback; hardware performance verification remains.
 
 - [ ] **64. Multi-Draw Batching (`glMultiDrawElements` / `r_mergeMultidraws`)** *(ET: Legacy / ioq3)*
   - **Files:** `code/rend2/tr_shade.c`, `code/rend2/tr_vbo.c`, `code/rend2/tr_surface.c`
   - **Goal:** Coalesce consecutive static-VBO surfaces sharing shader + lightmap + fog into one `glMultiDrawElements`/`glMultiDrawElementsBaseVertex` call instead of one draw per surface. Pairs with Item 52.
+  - **Status:** Existing same-shader VBO batching is retained; multi-draw is not implemented.
 
 - [ ] **65. PVS / Frustum Culling Fast-Paths** *(Quake3e)*
   - **Files:** `code/rend2/tr_main.c`, `code/rend2/tr_world.c`, `code/qcommon/q_math.c`
   - **Goal:** (a) SSE/AVX `R_CullLocalBox` / `R_CullPointAndRadius` / `BoxOnPlaneSide` (4 planes per op); (b) cache `R_MarkLeaves` result when `viewcluster` and `areamask` are unchanged (stationary player / cutscenes) so BSP cluster marking is skipped; (c) early-out entity culling using cached per-frame frustum planes.
+  - **Status:** Stationary-view leaf lookup and transformed-box bound calculations have fast paths; SIMD and further culling work remain.
 
 - [ ] **66. UBO / Per-Frame Uniform Blocks & Bindless-Friendly State**
   - **Files:** `code/rend2/tr_glsl.c`, `code/rend2/glsl/*.glsl`
@@ -439,18 +443,22 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **71. Hardware `sqrt` / SIMD Math Core (`q_math.c`)**
   - **Files:** `code/qcommon/q_math.c`, `code/qcommon/q_shared.h`
   - **Goal:** Replace the legacy `Q_rsqrt` integer bit-hack with `1.0f / sqrtf(x)` (compiles to `sqrtss`/`rsqrtss + Newton`, avoids int/float store-forward stall); add SSE/AVX paths for `VectorNormalize`, `MatrixMultiply`, `Mat4Multiply`, `AngleVectors`, and bone-matrix transforms. **Verify:** `tests/` micro-bench + NaN/precision unit test.
+  - **Status:** `Q_rsqrt` already uses `sqrtf`; the wider SIMD and benchmark work remains.
 
 - [ ] **72. Collision Trace Early-Outs (`CM_TraceThroughBrush` / `CM_TraceThroughLeaf`)** *(Quake3e)*
   - **Files:** `code/qcommon/cm_trace.c`
   - **Goal:** Add swept-AABB vs. brush-bounds rejection before the per-plane loop, skip already-tested brushes via `checkcount`, and add a fast `CM_BoxTrace` path for axis-aligned short moves. Speeds up player physics, hitscan, AI LOS, **and** the acoustics worker `CM_RayTraceReadOnly`.
+  - **Status:** Swept-bound rejection and duplicate-brush checks cover normal and read-only traces; the short-move path remains.
 
 - [ ] **73. Snapshot Build Optimization (`SV_BuildClientSnapshot`)**
   - **Files:** `code/server/sv_snapshot.c`, `code/server/sv_world.c`
   - **Goal:** Replace the `qsort` of entity numbers (`sv_snapshot.c:628`) with insertion/radix sort (list is already near-sorted), cache `SV_AreaEntities` results per client frame, and skip dormant/non-networked entities early in `SV_AddEntitiesVisibleFromPoint`.
+  - **Status:** Area-query recursion stops after detecting result overflow; snapshot sorting and caching remain.
 
 - [ ] **74. Dormant / Inactive Entity Fast-Skip in `G_RunFrame`**
   - **Files:** `code/game/g_main.c`, `code/game/g_active.c`, `code/sofia/game/`
   - **Goal:** Skip `G_RunEntity` think/physics for far, non-visible, non-moving script entities and idle AI outside `g_sofiaOverlayMaxDist`/PVS (while preserving script-trigger correctness) to cut server tick CPU in large Survival waves.
+  - **Status:** Unused entity slots are skipped; active but dormant entities are not.
 
 ### AI & Gameplay Systems
 

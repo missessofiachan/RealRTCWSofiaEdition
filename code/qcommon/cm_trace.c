@@ -1531,6 +1531,10 @@ static void CM_TraceThroughLeafReadOnly( traceWork_t *tw, const cLeaf_t *leaf, i
 		if ( !( b->contents & tw->contents ) ) {
 			continue;
 		}
+		if ( !CM_BoundsIntersect( tw->bounds[0], tw->bounds[1],
+					b->bounds[0], b->bounds[1] ) ) {
+			continue;
+		}
 		CM_TraceThroughBrush( tw, b );
 		if ( !tw->trace.fraction ) {
 			return;
@@ -1629,6 +1633,7 @@ void CM_RayTraceReadOnly( trace_t *results, const vec3_t start, const vec3_t end
 	tw.isPoint = qtrue;
 	VectorCopy( start, tw.start );
 	VectorCopy( end, tw.end );
+	CM_CalcTraceBounds( &tw, qtrue );
 
 	if ( !cm.numNodes ) {
 		*results = tw.trace;

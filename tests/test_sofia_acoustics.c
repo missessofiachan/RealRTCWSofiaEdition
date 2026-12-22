@@ -86,6 +86,9 @@ static void test_radius_and_concussion( void ) {
 }
 
 int main( void ) {
+	assert( SofiaAudio_SourceAudibility( 1.0f, 64.0f, 256.0f, 1.0f ) == 1.0f );
+	assert( fabsf( SofiaAudio_SourceAudibility( 1.0f, 512.0f, 256.0f, 1.0f ) - 0.5f ) < 0.0001f );
+	assert( SofiaAudio_SourceAudibility( 0.5f, 1000.0f, 256.0f, 0.0f ) == 0.5f );
 	test_air_absorption();
 	test_diffraction();
 	test_micro_variation();

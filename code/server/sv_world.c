@@ -390,6 +390,7 @@ typedef struct {
 	const float *maxs;
 	int         *list;
 	int count, maxcount;
+	qboolean overflowed;
 } areaParms_t;
 
 
@@ -419,6 +420,7 @@ static void SV_AreaEntities_r( worldSector_t *node, areaParms_t *ap ) {
 
 		if ( ap->count == ap->maxcount ) {
 			Com_DPrintf( "SV_AreaEntities: MAXCOUNT\n" );
+			ap->overflowed = qtrue;
 			return;
 		}
 
@@ -433,6 +435,9 @@ static void SV_AreaEntities_r( worldSector_t *node, areaParms_t *ap ) {
 	// recurse down both sides
 	if ( ap->maxs[node->axis] > node->dist ) {
 		SV_AreaEntities_r( node->children[0], ap );
+		if ( ap->overflowed ) {
+			return;
+		}
 	}
 	if ( ap->mins[node->axis] < node->dist ) {
 		SV_AreaEntities_r( node->children[1], ap );
@@ -452,6 +457,7 @@ int SV_AreaEntities( const vec3_t mins, const vec3_t maxs, int *entityList, int 
 	ap.list = entityList;
 	ap.count = 0;
 	ap.maxcount = maxcount;
+	ap.overflowed = qfalse;
 
 	SV_AreaEntities_r( sv_worldSectors, &ap );
 

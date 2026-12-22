@@ -2767,7 +2767,10 @@ void G_RunFrame( int levelTime ) {
 	//
 	ent = &g_entities[0];
 	for ( i = 0 ; i < level.num_entities ; i++, ent++ ) {
-		G_RunEntity( &g_entities[ i ], msec );
+		if ( !ent->inuse ) {
+			continue;
+		}
+		G_RunEntity( ent, msec );
 		if ( !ent->inuse ) {
 			continue;
 		}

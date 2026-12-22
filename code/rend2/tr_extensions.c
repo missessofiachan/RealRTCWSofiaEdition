@@ -30,6 +30,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "tr_local.h"
 #include "tr_dsa.h"
 
+#define GLE(ret, name, ...) name##proc *qgl##name = NULL;
+QGL_ARB_buffer_storage_PROCS;
+QGL_ARB_sync_PROCS;
+QGL_ARB_get_program_binary_PROCS;
+#undef GLE
+
 void GLimp_InitExtraExtensions(void)
 {
 	char *extension;

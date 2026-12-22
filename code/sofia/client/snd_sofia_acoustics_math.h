@@ -42,6 +42,13 @@ static inline float SofiaAudio_Clamp01( float v ) {
 	return SofiaAudio_Clamp( v, 0.0f, 1.0f );
 }
 
+static inline float SofiaAudio_SourceAudibility( float gain, float distance, float reference, float rolloff ) {
+	if ( reference <= 0.0f || distance <= reference || rolloff <= 0.0f ) {
+		return gain;
+	}
+	return gain * reference / ( reference + rolloff * ( distance - reference ) );
+}
+
 static inline float SofiaAudio_ExpAlpha( float dt, float tau ) {
 	if ( !SofiaAudio_IsFinite( dt ) || dt <= 0.0f ) {
 		return 0.0f;

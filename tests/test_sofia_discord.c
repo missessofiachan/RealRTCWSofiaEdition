@@ -51,19 +51,19 @@ static void test_format_map_name( void ) {
 	char out[96];
 
 	SofiaDiscord_FormatMapName( "escape1", out, sizeof( out ) );
-	assert( strcmp( out, "Escape! - Part 1" ) == 0 );
+	assert( strcmp( out, "Ominous Rumors: Escape!" ) == 0 );
 
 	SofiaDiscord_FormatMapName( "ee2", out, sizeof( out ) );
-	assert( strcmp( out, "Cursed Sands" ) == 0 );
+	assert( strcmp( out, "Cursed Sands: Inner City" ) == 0 );
 
 	SofiaDiscord_FormatMapName( "oasis", out, sizeof( out ) );
 	assert( strcmp( out, "Siwa Oasis" ) == 0 );
 
 	SofiaDiscord_FormatMapName( "sv_castle", out, sizeof( out ) );
-	assert( strcmp( out, "Survival: Castle" ) == 0 );
+	assert( strcmp( out, "Survival: Castle Wolfenstein" ) == 0 );
 
 	SofiaDiscord_FormatMapName( "realm3", out, sizeof( out ) );
-	assert( strcmp( out, "The Dark Army: Realm 3" ) == 0 );
+	assert( strcmp( out, "The Dark Army: Dark Realm 3" ) == 0 );
 
 	SofiaDiscord_FormatMapName( "custom_bunker_01", out, sizeof( out ) );
 	assert( strcmp( out, "Custom Bunker 01" ) == 0 );

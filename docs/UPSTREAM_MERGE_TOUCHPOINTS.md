@@ -42,7 +42,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 
 | File | Hooks & Changes |
 | :--- | :--- |
-| `Makefile` | Object lists (`Q3OBJ`, `Q3R2OBJ` including `tr_smaa.o` and `tr_decals.o`, `Q3R2STRINGOBJ`, `GAMEOBJ`, `CGAMEOBJ`, `REFOBJ`), `renderer_sp_opengl2_$(SHLIBNAME)` target, and pattern rules for `code/sofia/{client,game,cgame,renderer}/%.c` and `code/rend2/%.c`. |
+| `Makefile` | Object lists (`Q3OBJ`, `Q3R2OBJ` including `tr_smaa.o` and `tr_decals.o`, `Q3R2STRINGOBJ`, `GAMEOBJ`, `CGAMEOBJ`, `REFOBJ`), `renderer_sp_opengl2_$(SHLIBNAME)` target with Linux `-z defs`, and pattern rules for `code/sofia/{client,game,cgame,renderer}/%.c` and `code/rend2/%.c`. |
 | `build.sh` | Distrobox/Fedora native Linux build, static `mimalloc` + `mold` linking, `$ORIGIN/lib` bundling, and Steam staging (both `renderer_sp_opengl1_x86_64.so` and `renderer_sp_opengl2_x86_64.so`). |
 | `README.md` | Sofia Edition feature overview, CVar/doc links, and build/launch instructions. |
 | `.deps/mimalloc` | Local allocator dependency reference (keep out of upstream PRs; verify `.gitignore` if untracked). |
@@ -60,7 +60,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/client/cl_keys.c` | — | Console `Ctrl+V` clipboard paste (`Sys_GetClipboardData`) and `Ctrl+L` clear in `Field_KeyDownEvent`. |
 | `code/client/cl_main.c` | `../sofia/client/cl_sofia_discord.h`, `cl_sofia_latency.h` | Initializes, ticks, and shuts down background Discord RPC; resets latency tracker on `vid_restart` / disconnect. |
 | `code/client/qal.c` | — | Exposes `qalSource3i` (`alSource3i`) under `USE_OPENAL_DLOPEN` for OpenAL EFX auxiliary sends. |
-| `code/client/snd_openal.c` | `../sofia/client/snd_sofia_occlusion.h`, `snd_sofia_reverb.h`, `snd_sofia_acoustics.h` | Hooks 5-ray EFX occlusion, OpenAL Soft HRTF, 14-ray geometry-driven EFX reverb, air absorption, diffraction, micro-variation, limiter, blast ducking, `ALC_EXT_disconnect` (`0x313`) 500ms recovery poll (`snd_restart`), and `S_AL_SanitiseVelocity` clamping/NaN sanitization. |
+| `code/client/snd_openal.c` | `../sofia/client/snd_sofia_occlusion.h`, `snd_sofia_reverb.h`, `snd_sofia_acoustics.h` | Hooks 5-ray EFX occlusion, OpenAL Soft HRTF, 14-ray geometry-driven EFX reverb, air absorption, diffraction, micro-variation, limiter, blast ducking, device enumeration refresh, priority/audibility source stealing, `ALC_EXT_disconnect` (`0x313`) 500ms recovery, and `S_AL_SanitiseVelocity`. |
 
 ---
 
@@ -77,10 +77,12 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/qcommon/q_math.c` | — | Standard `sqrtf` / `fabsf` fast-paths in `Q_rsqrt`, `Q_fabs`, `VectorNormalize`, and `VectorNormalize2`. |
 | `code/qcommon/cm_public.h` | — | Declares `CM_RayTraceReadOnly()` and `CM_RegisterMapLifecycleHooks()`. |
 | `code/qcommon/cm_load.c` | — | Calls `CM_RegisterMapLifecycleHooks()` (`Pause`/`Resume` around `CM_ClearMap`/`CM_LoadMap`). |
-| `code/qcommon/cm_trace.c` | — | `CM_RayTraceReadOnly()` (caller-owned `checkcount`) + ET: Legacy `CM_CalcTraceBounds()` dynamic `tw->bounds` shrinking. |
+| `code/qcommon/cm_trace.c` | — | `CM_RayTraceReadOnly()` (caller-owned `checkcount`) and swept-bound brush rejection for normal and read-only traces, with dynamic trace-bounds shrinking. |
 | `code/qcommon/cm_patch.c` | — | ET: Legacy collision hardening (`CM_PlaneFromPoints` degenerate/NaN guard and `CM_AddFacetBevels` `sizeof(borderPlanes)` / `planeNum < 0` bounds guards). |
 
 ---
+
+`code/server/sv_world.c` stops area-query recursion once an overflow is detected.
 
 ## 4. Platform, SDL & Steamshim (`code/sdl/`, `code/sys/`, `code/steamshim/` — `5` files)
 
@@ -114,6 +116,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 
 | File(s) | Includes | Hooks & Changes |
 | :--- | :--- | :--- |
+| `tr_extensions.c`, `tr_vbo.c`, `tr_glsl.c`, `tr_world.c` | — | Extension pointer definitions, persistent tessellation streaming, GLSL program-binary cache, and stationary-view PVS leaf lookup. |
 | `tr_local.h`, `tr_init.c`, `tr_fbo.c`, `tr_bsp.c`, `tr_image.c` | `../sofia/renderer/tr_sofia_texpool.h` | `R_SofiaTexPool_*` parallel map-load decode hooks, single-sampled HDR FBO (`multisample = 0`, MSAA TODO), and `r_pshadowDist 512`, `r_autoExposure 0`, `r_shadowBlur 0`, `r_toneMap`, `r_smaa` defaults/CVars. |
 | `tr_main.c` | `../sofia/renderer/tr_sofia_vbo_math.h` | `SofiaVBO_ShouldCullDetailEntity()` distance-scaled detail culling on `RT_MODEL`. |
 | `tr_light.c` | `../sofia/renderer/tr_sofia_rend2_math.h` | `SofiaRend2_CalcContactAO()` in `R_SetupEntityLightingGrid()`. |
@@ -128,7 +131,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | File | Includes | Hooks & Changes |
 | :--- | :--- | :--- |
 | `code/game/g_local.h` | `../sofia/game/g_sofia_overlay.h`, `g_sofia_stealth.h`, `g_sofia_ai.h`, `g_sofia_ballistics.h` | Shared server-side Sofia declarations. |
-| `code/game/g_main.c` | — | Initializes, ticks, and shuts down `G_SofiaStealth_Tick()`, `G_SofiaAI_Tick()`, `G_SofiaAI_Shutdown()`, and `G_SofiaBallistics_Tick()`. |
+| `code/game/g_main.c` | — | Initializes, ticks, and shuts down Sofia game systems; skips unused entity slots in the frame loop. |
 | `code/game/g_cmds.c` | — | Receives `sofia_light` client commands (`G_SofiaStealth_SetPlayerLight`). |
 | `code/game/g_combat.c` | — | Snap-turn retaliation and combat awareness hooks (`G_SofiaAI_OnDamaged`); same-team AI-to-AI friendly-fire damage guard in `G_Damage()`. |
 | `code/game/g_weapon.c` | — | Muzzle-flash visibility spike (`G_SofiaStealth_OnPlayerFire`), gunfire acoustic alerts (`G_SofiaStealth_OnGunfire`), bullet near-miss suppression & alert promotion (`G_SofiaAI_OnBulletTrace`), expectation-scaled reaction gating (`G_SofiaAI_IsReacting`), spring-damped aim tracking (`G_SofiaAI_ApplyAimTracking`), and ballistic round dispatch (`G_SofiaBallistics_Fire`). |

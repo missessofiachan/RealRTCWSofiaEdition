@@ -1579,40 +1579,48 @@ srcHandle_t S_AL_SrcAlloc( sfxHandle_t sfx, alSrcPriority_t priority, int entnum
     {
       if (empty == -1)
         empty = i;
-      break;
+      continue;
     }
 
-    if(curSource->isPlaying)
+    if(empty == -1 && curSource->isPlaying && weakest_isplaying && curSource->priority < priority)
     {
-      if(weakest_isplaying && curSource->priority < priority &&
-          (curSource->priority < weakest_pri ||
-           (!curSource->isLooping && (curSource->scaleGain < weakest_gain || curSource->lastUsedTime < weakest_time))))
+      float gain = curSource->scaleGain;
+      if (!curSource->local)
       {
-        // If it has lower priority, is fainter or older, flag it as weak
-        // the last two values are only compared if it's not a looping sound, because we want to prevent two
-        // loops (loops are added EVERY frame) fighting for a slot
+        const float *origin = curSource->isLooping ? curSource->loopSpeakerPos : curSource->curOrigin;
+        gain = SofiaAudio_SourceAudibility(gain, Distance(origin, lastListenerOrigin),
+                                          s_alMinDistance->value, s_alRolloff->value);
+      }
+
+      if(curSource->priority < weakest_pri ||
+           (curSource->priority == weakest_pri &&
+            (gain < weakest_gain || (gain == weakest_gain && curSource->lastUsedTime < weakest_time))))
+      {
         weakest_pri = curSource->priority;
         weakest_time = curSource->lastUsedTime;
-        weakest_gain = curSource->scaleGain;
+        weakest_gain = gain;
         weakest = i;
       }
     }
-    else
+    else if (empty == -1 && !curSource->isPlaying)
     {
-      weakest_isplaying = qfalse;
+      int numloops = (curSource->sfx >= 0 && curSource->sfx < numSfx) ?
+                     knownSfx[curSource->sfx].loopCnt : 0;
 
-      if(weakest < 0 ||
-          knownSfx[curSource->sfx].loopCnt > weakest_numloops ||
-          curSource->priority < weakest_pri ||
-          curSource->lastUsedTime < weakest_time)
+      if(weakest_isplaying || weakest < 0 ||
+          numloops > weakest_numloops ||
+          (numloops == weakest_numloops &&
+           (curSource->priority < weakest_pri ||
+            (curSource->priority == weakest_pri && curSource->lastUsedTime < weakest_time))))
       {
         // Sources currently not playing of course have lowest priority
         // also try to always keep at least one loop master for every loop sound
         weakest_pri = curSource->priority;
         weakest_time = curSource->lastUsedTime;
-        weakest_numloops = knownSfx[curSource->sfx].loopCnt;
+        weakest_numloops = numloops;
         weakest = i;
       }
+      weakest_isplaying = qfalse;
     }
 
     // shut off other sounds on this channel if necessary
@@ -3568,8 +3576,14 @@ qboolean S_AL_Init( soundInterface_t *si )
           }
         }
 
-        s_alAvailableDevices = Cvar_Get("s_alAvailableDevices", devicenames, CVAR_ROM | CVAR_NORESTART);
+        s_alAvailableDevices = Cvar_Get("s_alAvailableDevices", "", CVAR_ROM | CVAR_NORESTART);
+        Cvar_Set("s_alAvailableDevices", devicenames);
       }
+
+      if ( !s_alAvailableDevices )
+        s_alAvailableDevices = Cvar_Get("s_alAvailableDevices", "", CVAR_ROM | CVAR_NORESTART);
+      if ( !(enumeration_ext || enumeration_all_ext) )
+        Cvar_Set("s_alAvailableDevices", "");
 
       alDevice = qalcOpenDevice(device);
       if( !alDevice && device )

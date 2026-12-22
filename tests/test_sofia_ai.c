@@ -6,12 +6,20 @@ int main( void ) {
 	// 1. Suppression buildup, spread multiplier & pinning
 	float supp = 0.0f;
 	supp = SofiaAI_AddSuppression( supp, 10.0f, 96.0f );
-	assert( supp > 0.25f && SofiaAI_IsPinned( supp ) == 0 );
-	assert( SofiaAI_SpreadMultiplier( supp ) > 1.3f );
+	assert( supp > 0.15f && supp < 0.18f && SofiaAI_IsPinned( supp ) == 0 );
+	assert( SofiaAI_SpreadMultiplier( supp ) > 1.11f && SofiaAI_SpreadMultiplier( supp ) < 1.14f );
+	assert( SofiaAI_AddSuppression( 0.0f, 90.0f, 96.0f ) < supp );
+	assert( SofiaAI_AddSuppression( 0.0f, 96.0f, 96.0f ) == 0.0f );
 
 	supp = SofiaAI_AddSuppression( supp, 5.0f, 96.0f );
 	supp = SofiaAI_AddSuppression( supp, 5.0f, 96.0f );
+	assert( SofiaAI_IsPinned( supp ) == 0 );
+	supp = SofiaAI_AddSuppression( supp, 5.0f, 96.0f );
+	supp = SofiaAI_AddSuppression( supp, 5.0f, 96.0f );
 	assert( supp >= 0.75f && SofiaAI_IsPinned( supp ) == 1 );
+	assert( SofiaAI_IsPinnedHysteresis( 0.6f, 1 ) == 1 );
+	assert( SofiaAI_IsPinnedHysteresis( 0.6f, 0 ) == 0 );
+	assert( SofiaAI_IsPinnedHysteresis( 0.49f, 1 ) == 0 );
 
 	// 2. Suppression decay
 	float decayed = SofiaAI_DecaySuppression( supp, 2.0f );
@@ -47,7 +55,9 @@ int main( void ) {
 	assert( SofiaAI_ShouldFlushGrenade( 4000, 150.0f, 12000 ) == 0 ); // too close
 	assert( SofiaAI_ShouldFlushGrenade( 4000, 500.0f, 5000 ) == 0 );  // squad cooldown active
 	assert( SofiaAI_ShouldBoundAdvance( 0, 0, 0 ) == 1 );
-	assert( SofiaAI_ShouldBoundAdvance( 1, 0, 0 ) == 0 );
+	assert( SofiaAI_ShouldBoundAdvance( 1, 0, 0 ) == 1 );
+	assert( SofiaAI_ShouldBoundAdvance( 2, 0, 0 ) == 0 );
+	assert( SofiaAI_ShouldBoundAdvance( 2, 2500, 0 ) == 1 );
 	assert( SofiaAI_ShouldBoundAdvance( 0, 0, 1 ) == 0 ); // pinned units don't bound
 
 	// 7. Dynamic Squad Slots

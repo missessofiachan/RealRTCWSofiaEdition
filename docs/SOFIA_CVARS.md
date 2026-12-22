@@ -124,6 +124,8 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 ### OpenAL EFX Sound Occlusion & HRTF
 | CVar | Default | Values | Description |
 | :--- | :---: | :--- | :--- |
+| `s_alDevice` | empty | OpenAL output device name | Selects an output device; run `snd_restart` to apply. Empty uses the default device. |
+| `s_alAvailableDevices` | empty | Read-only device list | Available OpenAL output devices, refreshed on sound initialization when enumeration is supported. |
 | `s_sofiaOcclusion` | `1` | `0` = disabled, `1` = enabled | Real-time 5-ray OpenAL EFX low-pass sound occlusion through walls and doors. |
 | `s_sofiaOcclusionStrength` | `0.25` | `0.0` – `1.5` | Scales low-pass and gain attenuation intensity. |
 | `s_sofiaOcclusionDoors` | `1` | `0` = world BSP only, `1` = include `SOLID_BMODEL` doors | Traces dynamic `SOLID_BMODEL` doors/elevators from the client snapshot. |

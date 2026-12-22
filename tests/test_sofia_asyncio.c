@@ -1,3 +1,7 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,18 +11,17 @@
 #include "../code/sofia/qcommon/sys_sofia_asyncio.c"
 
 int main( void ) {
-	const char *tmpAtomic = "/tmp/sofia_asyncio_test.tmp";
-	const char *dstAtomic = "/tmp/sofia_asyncio_test.dat";
-	const char *dstAppend = "/tmp/sofia_asyncio_append.log";
-	const char *dstTga = "/tmp/sofia_asyncio_shot.tga";
+	char tmpDir[] = "/tmp/sofia_asyncio_test.XXXXXX";
+	char tmpAtomic[128], dstAtomic[128], dstAppend[128], dstTga[128];
 	FILE *f;
 	char readBuf[128];
 	size_t n;
 
-	(void)remove( tmpAtomic );
-	(void)remove( dstAtomic );
-	(void)remove( dstAppend );
-	(void)remove( dstTga );
+	assert( mkdtemp( tmpDir ) != NULL );
+	snprintf( tmpAtomic, sizeof( tmpAtomic ), "%s/atomic.tmp", tmpDir );
+	snprintf( dstAtomic, sizeof( dstAtomic ), "%s/atomic.dat", tmpDir );
+	snprintf( dstAppend, sizeof( dstAppend ), "%s/append.log", tmpDir );
+	snprintf( dstTga, sizeof( dstTga ), "%s/shot.tga", tmpDir );
 
 	/* 1. Atomic write */
 	{
@@ -80,6 +83,7 @@ int main( void ) {
 	(void)remove( dstAtomic );
 	(void)remove( dstAppend );
 	(void)remove( dstTga );
+	assert( rmdir( tmpDir ) == 0 );
 
 	printf( "ALL ASYNCIO TESTS PASSED\n" );
 	return 0;

@@ -24,10 +24,13 @@
 
 By default (`USE_PGO=1`), `./build.sh` performs a full 2-pass PGO build:
 
+> **Warning:** The default PGO workflow deletes `.deps/pgo-data` before building. Back up any files there that you need to keep before running it.
+
 1. **Pass 1 — Instrumented Build (`--pgo-gen`)**
    - Forces `make STEAM=1 clean` and compiles with `-fprofile-generate=.deps/pgo-data`.
    - Bypasses `sccache`/`ccache` so every translation unit emits fresh instrumentation.
    - Stages the instrumented binaries to `INSTALL_DIR`.
+   - On Linux, the OpenGL 2 renderer is linked with `-z defs` so unresolved renderer symbols fail at build time instead of during loading.
 
 2. **Host Training Run (`escape1` for `20s`)**
    - Launches `RealRTCW.x86_64` on the host with:
