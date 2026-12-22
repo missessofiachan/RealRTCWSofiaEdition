@@ -144,7 +144,7 @@ Reference checklist of every file outside `code/sofia/` and `tests/` that carrie
 | `code/game/ai_cast_script_actions.c` | — | Script action hooks for `foundsecret` and objective state tracking. |
 | `code/game/g_script.c` | — | Entity script trigger hooks for multi-hop secret/exit overlay resolution. |
 | `code/game/bg_public.h` | — | Declares `BG_SofiaSlide_IsActive()` and `BG_SofiaSlide_GetVisualState()`. |
-| `code/game/bg_pmove.c` | `../sofia/bg_sofia_slide_math.h`, `../sofia/bg_sofia_parkour_math.h` | Transient `s_sofiaSlideState`/`s_sofiaParkourState` side-tables, sprint-slide, sprint flow, 2-trace vault/mantle, & timed land-roll. |
+| `code/game/bg_pmove.c` | `../sofia/bg_sofia_slide_math.h`, `../sofia/bg_sofia_parkour_math.h`, `../sofia/bg_sofia_input_buffer_math.h` | Transient `s_sofiaSlideState`/`s_sofiaParkourState`/`s_sofiaInputBuffer` side-tables, sprint-slide, sprint flow, 2-trace vault/mantle, timed land-roll, & `120ms` input buffering (`pm_sofiaInputBuffer`). |
 | `code/game/g_active.c` | `../sofia/bg_sofia_parkour_math.h` | Scales `AICast_AudibleEvent` range on slide/parkour footsteps and applies `45%` non-lethal fall damage cushion (`pm_sofiaLandRoll`). |
 
 ---

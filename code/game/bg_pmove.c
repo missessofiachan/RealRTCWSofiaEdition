@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "bg_local.h"
 #include "../sofia/bg_sofia_slide_math.h"
 #include "../sofia/bg_sofia_parkour_math.h"
+#include "../sofia/bg_sofia_input_buffer_math.h"
 
 // Rafael gameskill
 int bg_pmove_gameskill_integer;
@@ -58,9 +59,55 @@ extern vmCvar_t pm_sofiaParkour;
 extern vmCvar_t pm_sofiaSprintFlow;
 extern vmCvar_t pm_sofiaVault;
 extern vmCvar_t pm_sofiaLandRoll;
+extern vmCvar_t pm_sofiaInputBuffer;
 static int PM_FootstepForSurface( void );
 static sofiaSlideState_t s_sofiaSlideState[MAX_CLIENTS];
 static sofiaParkourState_t s_sofiaParkourState[MAX_CLIENTS];
+static sofiaInputBufferState_t s_sofiaInputBuffer[MAX_CLIENTS];
+
+static sofiaInputBufferState_t *PM_SofiaInputBuffer_GetState( int clientNum ) {
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return NULL;
+	}
+	return &s_sofiaInputBuffer[clientNum];
+}
+
+static qboolean PM_SofiaInputBuffer_ShouldBufferFire( int weapon ) {
+	switch ( weapon ) {
+	case WP_LUGER:
+	case WP_COLT:
+	case WP_SILENCER:
+	case WP_TT33:
+	case WP_HDM:
+	case WP_REVOLVER:
+	case WP_AKIMBO:
+	case WP_DUAL_TT33:
+	case WP_MAUSER:
+	case WP_SNIPERRIFLE:
+	case WP_GARAND:
+	case WP_SNOOPERSCOPE:
+	case WP_DELISLE:
+	case WP_DELISLESCOPE:
+	case WP_MOSIN:
+	case WP_G43:
+	case WP_M1GARAND:
+	case WP_M1941:
+	case WP_M1941SCOPE:
+	case WP_M7:
+	case WP_M97:
+	case WP_AUTO5:
+	case WP_M30:
+	case WP_PANZERFAUST:
+	case WP_KNIFE:
+	case WP_GRENADE_LAUNCHER:
+	case WP_GRENADE_PINEAPPLE:
+	case WP_DYNAMITE:
+	case WP_DYNAMITE_ENG:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
 
 static int PM_SofiaParkour_WeaponWeight( int weapon ) {
 	switch ( weapon ) {
@@ -1011,7 +1058,9 @@ static qboolean PM_CheckJump( void ) {
 		return qfalse;      // don't allow jump until all buttons are up
 	}
 
-	if ( pm->cmd.upmove < 10 ) {
+	sofiaInputBufferState_t *ibSt = PM_SofiaInputBuffer_GetState( pm->ps->clientNum );
+	qboolean ibJump = ( pm_sofiaInputBuffer.integer && !pm->ps->aiChar && ibSt && SofiaInputBuffer_HasActive( ibSt->jumpExpireMs, pm->cmd.serverTime ) );
+	if ( pm->cmd.upmove < 10 && !ibJump ) {
 		// not holding jump
 		return qfalse;
 	}
@@ -1021,6 +1070,10 @@ static qboolean PM_CheckJump( void ) {
 		// clear upmove so cmdscale doesn't lower running speed
 		pm->cmd.upmove = 0;
 		return qfalse;
+	}
+
+	if ( ibSt ) {
+		ibSt->jumpExpireMs = 0;
 	}
 
 	pml.groundPlane = qfalse;       // jumping away
@@ -3323,7 +3376,11 @@ void PM_CheckForReload(int weapon) {
 			break;
 	}
 
+	sofiaInputBufferState_t *ibSt = PM_SofiaInputBuffer_GetState( pm->ps->clientNum );
 	qboolean reloadRequested = (pm->cmd.wbuttons & WBUTTON_RELOAD);
+	if ( !reloadRequested && pm_sofiaInputBuffer.integer && !pm->ps->aiChar && ibSt && SofiaInputBuffer_HasActive( ibSt->reloadExpireMs, pm->cmd.serverTime ) ) {
+		reloadRequested = qtrue;
+	}
 	qboolean autoreload = pm->pmext->bAutoReload || isAutoReloadWeapon(pm->ps->weapon);
 
 	if (pm->ps->weaponstate == WEAPON_RAISING ||
@@ -3361,6 +3418,9 @@ void PM_CheckForReload(int weapon) {
 				if (reloadRequested && pm->ps->ammo[ammoWeap]) {
 					int maxclip = BG_GetMaxClip(pm->ps, weapon);
 					if (pm->ps->ammoclip[clipWeap] < maxclip) {
+						if ( ibSt ) {
+							ibSt->reloadExpireMs = 0;
+						}
 						PM_BeginWeaponChange(weapon, ammoTable[weapon].weapAlts, qtrue);
 					}
 				}
@@ -3389,6 +3449,9 @@ void PM_CheckForReload(int weapon) {
 	}
 
 	if (doReload) {
+		if ( ibSt ) {
+			ibSt->reloadExpireMs = 0;
+		}
 		PM_BeginWeaponReload(weapon);
 	}
 }
@@ -4004,9 +4067,19 @@ static void PM_Weapon( void ) {
 	// again if lowering or raising
 
 	// TTimo gcc: suggest parentheses around && within ||
+	sofiaInputBufferState_t *ibSt = PM_SofiaInputBuffer_GetState( pm->ps->clientNum );
 	if ( pm->ps->weaponTime <= 0 || ( !weaponstateFiring && pm->ps->weaponDelay <= 0 ) ) {
 		if ( pm->ps->weapon != pm->cmd.weapon ) {
+			if ( ibSt ) {
+				ibSt->switchExpireMs = 0;
+				ibSt->switchWeapon = 0;
+			}
 			PM_BeginWeaponChange( pm->ps->weapon, pm->cmd.weapon, qfalse );     //----(SA)	modified
+		} else if ( pm_sofiaInputBuffer.integer && !pm->ps->aiChar && ibSt && SofiaInputBuffer_HasActive( ibSt->switchExpireMs, pm->cmd.serverTime ) && ibSt->switchWeapon > 0 && ibSt->switchWeapon != pm->ps->weapon ) {
+			int nextWeap = ibSt->switchWeapon;
+			ibSt->switchExpireMs = 0;
+			ibSt->switchWeapon = 0;
+			PM_BeginWeaponChange( pm->ps->weapon, nextWeap, qfalse );
 		}
 	}
 
@@ -4180,8 +4253,20 @@ static void PM_Weapon( void ) {
 				return;
 			}
 		}
+	qboolean bufferedFire = qfalse;
+	qboolean bufferedAttack2 = qfalse;
+	if ( pm_sofiaInputBuffer.integer && !pm->ps->aiChar && ibSt ) {
+		if ( !( pm->cmd.buttons & BUTTON_ATTACK ) && PM_SofiaInputBuffer_ShouldBufferFire( pm->ps->weapon ) && SofiaInputBuffer_HasActive( ibSt->fireExpireMs, pm->cmd.serverTime ) ) {
+			bufferedFire = qtrue;
+		}
+		if ( !( pm->cmd.wbuttons & WBUTTON_ATTACK2 ) && pm->ps->weapon == WP_KNIFE && SofiaInputBuffer_HasActive( ibSt->attack2ExpireMs, pm->cmd.serverTime ) ) {
+			bufferedAttack2 = qtrue;
+			pm->cmd.wbuttons |= WBUTTON_ATTACK2;
+		}
+	}
+
 	// check for fire
-	if ( (!(pm->cmd.buttons & BUTTON_ATTACK) && !PM_AltFire() && !delayedFire)
+	if ( (!(pm->cmd.buttons & BUTTON_ATTACK) && !PM_AltFire() && !delayedFire && !bufferedFire)
 	    || (pm->ps->leanf != 0 && !PM_AltFiring(delayedFire) && pm->ps->weapon != WP_GRENADE_LAUNCHER && pm->ps->weapon != WP_GRENADE_PINEAPPLE ) )
 	{
 		// WP_VENOM: simple-zoom holds the barrels pre-spun instead of relaxing them
@@ -4244,6 +4329,13 @@ static void PM_Weapon( void ) {
 			PM_AddEvent( EV_NOFIRE_UNDERWATER );        // event for underwater 'click' for nofire
 			pm->ps->weaponTime  = 500;
 			return;
+		}
+	}
+
+	if ( ibSt ) {
+		ibSt->fireExpireMs = 0;
+		if ( bufferedAttack2 ) {
+			ibSt->attack2ExpireMs = 0;
 		}
 	}
 
@@ -4775,8 +4867,13 @@ static void PM_QuickGrenade( void ) {
 	    return;
 	}
 
-    if ( pm->cmd.wbuttons & WBUTTON_QUICKGREN ) 
+	sofiaInputBufferState_t *ibSt = PM_SofiaInputBuffer_GetState( pm->ps->clientNum );
+	qboolean quickGrenBuffered = ( pm_sofiaInputBuffer.integer && !pm->ps->aiChar && ibSt && SofiaInputBuffer_HasActive( ibSt->quickGrenExpireMs, pm->cmd.serverTime ) );
+    if ( ( pm->cmd.wbuttons & WBUTTON_QUICKGREN ) || quickGrenBuffered ) 
     {
+		 if ( ibSt ) {
+			 ibSt->quickGrenExpireMs = 0;
+		 }
 		 pm->ps->quickGrenTime = 2500;
            
 	     if ( PM_WeaponAmmoAvailable( WP_GRENADE_LAUNCHER ) )  // ammo check
@@ -5549,6 +5646,24 @@ void PmoveSingle( pmove_t *pmove ) {
 	if ( pm->cmd.upmove < 10 ) {
 		// not holding jump
 		pm->ps->pm_flags &= ~PMF_JUMP_HELD;
+	}
+
+	if ( !isDummy && pm_sofiaInputBuffer.integer && !pm->ps->aiChar ) {
+		sofiaInputBufferState_t *ibSt = PM_SofiaInputBuffer_GetState( pm->ps->clientNum );
+		SofiaInputBuffer_Record(
+			ibSt,
+			pm->cmd.serverTime,
+			pm->ps->stats[STAT_HEALTH],
+			( pm->ps->pm_flags & PMF_RESPAWNED ) ? 1 : 0,
+			( pm->cmd.upmove >= 10 ) ? 1 : 0,
+			( pm->cmd.buttons & BUTTON_ATTACK ) ? 1 : 0,
+			( pm->cmd.wbuttons & WBUTTON_ATTACK2 ) ? 1 : 0,
+			( pm->cmd.wbuttons & WBUTTON_RELOAD ) ? 1 : 0,
+			( pm->cmd.wbuttons & WBUTTON_QUICKGREN ) ? 1 : 0,
+			pm->cmd.weapon,
+			pm->ps->weapon,
+			PM_SofiaInputBuffer_ShouldBufferFire( pm->ps->weapon ) ? 1 : 0,
+			SOFIA_INPUT_BUFFER_WINDOW_MS );
 	}
 
 	// decide if backpedaling animations should be used

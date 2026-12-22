@@ -1338,6 +1338,7 @@ extern vmCvar_t pm_sofiaParkour;
 extern vmCvar_t pm_sofiaSprintFlow;
 extern vmCvar_t pm_sofiaVault;
 extern vmCvar_t pm_sofiaLandRoll;
+extern vmCvar_t pm_sofiaInputBuffer;
 extern vmCvar_t g_regen;
 extern vmCvar_t g_overheal;
 extern vmCvar_t	g_flushItems;

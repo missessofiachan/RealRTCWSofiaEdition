@@ -43,6 +43,7 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 | `g_sofiaAiTelemetry` | `0` | `0` / `1` | Opt-in JSONL combat analytics ring buffer written to `sofia_ai_telemetry.jsonl`. |
 | `g_sofiaSurvivalHunt` | `0` | `0` / `1` | Survival hide-and-seek: guards fan out to sweep LKP & map instead of omnisciently knowing where you are. |
 | `pm_sofiaSlide` | `1` | `0` / `1` | Balanced tactical sprint-slide (stamina/cooldown gated, downhill slope boost, jump-cancel speed clamp, ADS block). |
+| `pm_sofiaInputBuffer` | `1` | `0` / `1` | Short-window (`120ms`) input buffering for jump, semi-auto/bolt-action/melee/throw fire, weapon switch, reload, & quick grenade. |
 | `pm_sofiaParkour` | `1` | `0` / `1` | Master toggle for Mirror's Edge-inspired tactical movement suite (`0` restores vanilla RealRTCW movement). |
 | `pm_sofiaSprintFlow` | `1` | `0` / `1` | Progressive sprint momentum ramp, cornering bleed, weapon-weight scaling, and stride camera/viewmodel feel. |
 | `pm_sofiaVault` | `1` | `0` / `1` | Contextual 2-trace vault (`19–36u`) and ledge mantle (`37–56u`), stamina/cooldown gated, disabled for Heavy weapons. |
@@ -70,6 +71,7 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 /seta g_sofiaAiTelemetry 0
 /seta g_sofiaSurvivalHunt 0
 /seta pm_sofiaSlide 1
+/seta pm_sofiaInputBuffer 1
 /seta pm_sofiaParkour 1
 /seta pm_sofiaSprintFlow 1
 /seta pm_sofiaVault 1

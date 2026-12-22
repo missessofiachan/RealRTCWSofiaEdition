@@ -141,6 +141,7 @@ vmCvar_t pm_sofiaParkour;
 vmCvar_t pm_sofiaSprintFlow;
 vmCvar_t pm_sofiaVault;
 vmCvar_t pm_sofiaLandRoll;
+vmCvar_t pm_sofiaInputBuffer;
 vmCvar_t cg_drawCrosshairBinoc;
 vmCvar_t cg_drawCrosshairNames;
 vmCvar_t cg_drawCrosshairPickups;
@@ -420,6 +421,7 @@ cvarTable_t cvarTable[] = {
 	{&pm_sofiaSprintFlow, "pm_sofiaSprintFlow", "1", CVAR_ARCHIVE},
 	{&pm_sofiaVault, "pm_sofiaVault", "1", CVAR_ARCHIVE},
 	{&pm_sofiaLandRoll, "pm_sofiaLandRoll", "1", CVAR_ARCHIVE},
+	{&pm_sofiaInputBuffer, "pm_sofiaInputBuffer", "1", CVAR_ARCHIVE},
 	{&cg_drawCrosshairBinoc, "cg_drawCrosshairBinoc", "0", CVAR_ARCHIVE},
 	{&cg_drawCrosshairNames, "cg_drawCrosshairNames", "1", CVAR_ARCHIVE},
 	{&cg_drawCrosshairPickups, "cg_drawCrosshairPickups", "1", CVAR_ARCHIVE},

@@ -175,6 +175,7 @@ vmCvar_t pm_sofiaParkour;
 vmCvar_t pm_sofiaSprintFlow;
 vmCvar_t pm_sofiaVault;
 vmCvar_t pm_sofiaLandRoll;
+vmCvar_t pm_sofiaInputBuffer;
 vmCvar_t g_regen;
 vmCvar_t g_overheal;
 vmCvar_t g_flushItems;	// items land depending on the slope thy're on
@@ -254,6 +255,7 @@ cvarTable_t gameCvarTable[] = {
 	{&pm_sofiaSprintFlow, "pm_sofiaSprintFlow", "1", CVAR_ARCHIVE, 0, qfalse},
 	{&pm_sofiaVault, "pm_sofiaVault", "1", CVAR_ARCHIVE, 0, qfalse},
 	{&pm_sofiaLandRoll, "pm_sofiaLandRoll", "1", CVAR_ARCHIVE, 0, qfalse},
+	{&pm_sofiaInputBuffer, "pm_sofiaInputBuffer", "1", CVAR_ARCHIVE, 0, qfalse},
 	{&g_regen, "g_regen", "0", CVAR_ARCHIVE | CVAR_LATCH, 0, qfalse},
 	{&g_overheal, "g_overheal", "0", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_LATCH, 0, qfalse},
 	{&g_midgame, "g_midgame", "0", CVAR_ARCHIVE | CVAR_LATCH, 0, qfalse},

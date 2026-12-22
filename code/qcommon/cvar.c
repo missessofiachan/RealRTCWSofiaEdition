@@ -936,6 +936,7 @@ static const sofiaCvarEntry_t s_sofiaCvars[] = {
 	{ "Gameplay, AI, Stealth & Parkour", "g_sofiaBallistics",       "1",   "0/1: Enhanced weapon ballistics" },
 	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaParkour",         "1",   "0/1: Parkour movement (ledge/wall maneuvers)" },
 	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaSlide",           "1",   "0/1: Crouch-slide while sprinting" },
+	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaInputBuffer",     "1",   "0/1: Short-window input buffering for jump, semi-auto fire, reload, switch, melee/throw" },
 	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaSprintFlow",      "1",   "0/1: Momentum-preserving sprint transitions" },
 	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaVault",           "1",   "0/1: Obstacle vaulting" },
 	{ "Gameplay, AI, Stealth & Parkour", "pm_sofiaLandRoll",        "1",   "0/1: Fall-damage-mitigating landing roll" },

@@ -1863,6 +1863,7 @@ extern vmCvar_t pm_sofiaParkour;
 extern vmCvar_t pm_sofiaSprintFlow;
 extern vmCvar_t pm_sofiaVault;
 extern vmCvar_t pm_sofiaLandRoll;
+extern vmCvar_t pm_sofiaInputBuffer;
 
 int trap_R_LightForPoint( vec3_t point, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir );
 

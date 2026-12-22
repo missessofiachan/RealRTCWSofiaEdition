@@ -60,6 +60,7 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 | | `g_sofia_stealth_math.h`, `g_sofia_stealth.{h,c}`, `g_sofia_acoustic_path_math.h` | Lightgrid + sun-ray shadow visibility, surface-aware noise, acoustic path evaluation, & suspicion decay |
 | | `g_sofia_overlay.{h,c}` | Server-side entity scanning for treasures, secrets, exits, and objectives |
 | **Shared Movement** (`code/sofia/`) | `bg_sofia_slide_math.h` | Pure-C tactical sprint-slide physics, slope boost, stamina/cooldown gates, & camera-tilt math |
+| | `bg_sofia_input_buffer_math.h` | Pure-C `120ms` rising-edge input buffering, single-consume, & conflict cancellation math |
 | | `bg_sofia_parkour_math.h` | Pure-C sprint flow, weapon-weight tiers, vault/mantle classification, land-roll, & 180° quick-turn math |
 | **CGame** (`code/sofia/cgame/`) | `cg_sofia_anim_math.h`, `cg_sofia_anim.{h,c}` | Hermite/Perlin `backlerp` easing & `75ms` non-firing pose cross-fade |
 | | `cg_sofia_overlay.{h,c}` | World-space waypoint projection & hover-to-reveal HUD markers |
@@ -121,5 +122,6 @@ Standalone C unit test suites for all `*_sofia_*_math.h` headers (compile direct
 | `tests/test_sofia_texpool.c` | `tr_sofia_texpool_math.h` | Worker count sizing, name hashing, 64 MB cap, & pure-memory TGA decoding |
 | `tests/test_sofia_asyncio.c` | `sys_sofia_asyncio.c` | Atomic write, FIFO append, TGA screenshot encode, & `FlushAndShutdown` |
 | `tests/test_sofia_slide.c` | `bg_sofia_slide_math.h` | Trigger gating, stamina/cooldown, slope & flat speed caps, jump-cancel clamp, & camera roll/FOV |
+| `tests/test_sofia_input_buffer.c` | `bg_sofia_input_buffer_math.h` | Rising-edge recording, `120ms` expiration, single-consume, conflict cancellation, & death/respawn reset |
 | `tests/test_sofia_parkour.c` | `bg_sofia_parkour_math.h` | Sprint flow/weights, vault/mantle classification, 45% non-lethal fall reduction, & 180° quick-turn |
 | `tests/test_sofia_survival_and_squad.c` | `ai_cast_survival.c` / `g_sofia_ai.c` invariants | Special-wave Loper guard, `spawnedThisWave` cap, wave completion, AI friendly-fire block, & squad separation nudge |
