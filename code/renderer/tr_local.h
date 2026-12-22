@@ -37,7 +37,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "qgl.h"
 #include "iqm.h"
 #include "tr_fbo.h"
-#include "../sofia/renderer/tr_sofia_fbo.h"
 
 #define GLE(ret, name, ...) extern name##proc * qgl##name;
 QGL_1_1_PROCS;
@@ -1432,8 +1431,6 @@ extern cvar_t  *r_offsetFactor;
 extern cvar_t  *r_offsetUnits;
 
 extern cvar_t  *r_fullbright;                   // avoid lightmap pass
-extern cvar_t  *r_mergeLightmaps;               // pack lightmaps into larger atlases
-extern cvar_t  *r_vbo;                          // cache static BSP world geometry in VBOs
 extern cvar_t  *r_lightmap;                     // render lightmaps only
 extern cvar_t  *r_vertexLight;                  // vertex lighting mode for better performance
 extern cvar_t  *r_uiFullScreen;                 // ui is running fullscreen

@@ -29,8 +29,6 @@ If you have questions concerning this license or the applicable additional terms
 // tr_init.c -- functions that are not called every frame
 
 #include "tr_local.h"
-#include "../sofia/renderer/tr_sofia_vbo.h"
-#include "../sofia/renderer/tr_sofia_sync.h"
 
 glconfig_t  glConfig;
 qboolean    textureFilterAnisotropic = qfalse;
@@ -99,8 +97,6 @@ cvar_t  *r_drawworld;
 cvar_t  *r_drawfoliage;     // ydnar
 cvar_t  *r_speeds;
 cvar_t  *r_fullbright;
-cvar_t  *r_mergeLightmaps;
-cvar_t  *r_vbo;
 cvar_t  *r_novis;
 cvar_t  *r_nocull;
 cvar_t  *r_facePlaneCull;
@@ -400,9 +396,7 @@ vidmode_t r_vidModes[] =
 	{ "Mode 26: 1920x1080  (16:9)",    1920,    1080,    1 },
 	{ "Mode 27: 1920x1200 (16:10)",    1920,    1200,    1 },
 	{ "Mode 28: 1920x1440   (4:3)",    1920,    1440,    1 },
-	{ "Mode 29: 2560x1600 (16:10)",    2560,    1600,    1 },
-	{ "Mode 30: 2560x1440  (16:9)",    2560,    1440,    1 },
-	{ "Mode 31: 3840x2160  (16:9)",    3840,    2160,    1 }
+	{ "Mode 29: 2560x1600 (16:10)",    2560,    1600,    1 }
 };
 static int	s_numVidModes = ARRAY_LEN( r_vidModes );
 
@@ -1284,7 +1278,6 @@ void R_Register( void ) {
 	ri.Cvar_CheckRange( r_ext_multisample, 0, 4, qtrue );
 	r_fbo = ri.Cvar_Get( "r_fbo", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	ri.Cvar_CheckRange( r_fbo, 0, 1, qtrue );
-	R_SofiaFBO_RegisterCvars();
 	r_overBrightBits = ri.Cvar_Get( "r_overBrightBits", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_ignorehwgamma = ri.Cvar_Get( "r_ignorehwgamma", "0", CVAR_ARCHIVE | CVAR_LATCH );
 #ifdef USE_OPENGLES
@@ -1316,8 +1309,6 @@ void R_Register( void ) {
 	r_displayRefresh = ri.Cvar_Get( "r_displayRefresh", "0", CVAR_LATCH );
 	ri.Cvar_CheckRange( r_displayRefresh, 0, 200, qtrue );
 	r_fullbright = ri.Cvar_Get( "r_fullbright", "0", CVAR_LATCH );
-	r_mergeLightmaps = ri.Cvar_Get( "r_mergeLightmaps", "1", CVAR_ARCHIVE | CVAR_LATCH );
-	r_vbo = ri.Cvar_Get( "r_vbo", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_mapOverBrightBits = ri.Cvar_Get( "r_mapOverBrightBits", "2", CVAR_LATCH );
 	r_intensity = ri.Cvar_Get( "r_intensity", "1", CVAR_LATCH );
 	r_singleShader = ri.Cvar_Get( "r_singleShader", "0", CVAR_CHEAT | CVAR_LATCH );
@@ -1540,8 +1531,6 @@ void R_Init( void ) {
 
 	// must run before R_InitImages(): R_SetColorMappings() needs fboEnabled already set
 	FBO_Init();
-	R_SofiaFBO_Init( glConfig.vidWidth, glConfig.vidHeight );
-	R_SofiaSync_Init();
 
 	R_InitImages();
 
@@ -1586,8 +1575,6 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	ri.Cmd_RemoveCommand( "taginfo" );
 	ri.Cmd_RemoveCommand( "fbolist" );
 
-	R_SofiaSync_Shutdown();
-	R_SofiaFBO_Shutdown();
 	FBO_Shutdown();
 
 	// Ridah
@@ -1596,7 +1583,6 @@ void RE_Shutdown( qboolean destroyWindow ) {
 
 	if ( tr.registered ) {
 		R_IssuePendingRenderCommands();
-		R_SofiaVBO_Shutdown();
 		R_DeleteTextures();
 	}
 
@@ -1640,13 +1626,6 @@ GetRefAPI
 
 @@@@@@@@@@@@@@@@@@@@@
 */
-static void RE_ProjectDecal_Stub( qhandle_t hShader, int numPoints, vec3_t *points, vec4_t projection, vec4_t color, int lifeTime, int fadeTime ) {
-	(void)hShader; (void)numPoints; (void)points; (void)projection; (void)color; (void)lifeTime; (void)fadeTime;
-}
-
-static void RE_ClearDecals_Stub( void ) {
-}
-
 #ifdef USE_RENDERER_DLOPEN
 Q_EXPORT refexport_t* QDECL GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 #else
@@ -1679,17 +1658,11 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	re.RegisterShader   = RE_RegisterShader;
 	re.RegisterShaderNoMip = RE_RegisterShaderNoMip;
 	re.LoadWorld        = RE_LoadWorldMap;
-	re.LightForPoint    = R_LightForPoint;
 	re.SetWorldVisData  = RE_SetWorldVisData;
 	re.EndRegistration  = RE_EndRegistration;
 
 	re.BeginFrame       = RE_BeginFrame;
 	re.EndFrame         = RE_EndFrame;
-	re.SofiaSyncWaitQueue = R_SofiaSync_WaitQueue;
-	re.SofiaSyncGetLastGpuFrameNs = R_SofiaSync_GetLastGpuFrameNs;
-	re.SofiaSyncGetRefreshHz = R_SofiaSync_GetRefreshHz;
-	re.ProjectDecal = RE_ProjectDecal_Stub;
-	re.ClearDecals = RE_ClearDecals_Stub;
 
 	re.MarkFragments    = R_MarkFragments;
 	re.LerpTag          = R_LerpTag;

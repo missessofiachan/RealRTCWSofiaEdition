@@ -418,7 +418,7 @@ All Sofia Edition modules are grouped under `code/sofia/{client,game,cgame,rende
 
 ## 9. Dual-Renderer (`opengl2` / `rend2`), Hot-Path & Stealth Extensions
 
-* **Dual-renderer (`code/rend2/`):** `cl_renderer` defaults to `"opengl2"` (`renderer_sp_opengl2_x86_64.so`) with automatic fallback to `"opengl1"`. Both backends share `code/sofia/renderer/tr_sofia_sync.c` (`cl_sofiaLowLatency`) and `R_LightForPoint` (`g_sofiaStealth`). `rend2` adds texel-snapped CSM shadows, 4-level `RGBA16F` HDR bloom, windowed inverse-square dlights, and `r_pshadowDist` indoor shadows.
+* **Renderer (`opengl1` restored, `rend2` retired):** `code/rend2/` and `code/renderercommon/` were removed after `sofia_perf.log` isolated 1.3 s / +1.14 GB stalls to `rend2`'s `render_endframe`. Upstream `code/renderer/` (`opengl1`, `cl_renderer "opengl1"`) is restored while a Vulkan renderer is planned next.
   * **Tone Mapping & Auto-Exposure:** PBR Neutral tone mapping (replacing ACES) with `r_autoExposure` defaulting off.
   * **Detail Culling & Contact AO:** Distance-scaled detail entity culling (`SofiaVBO_ShouldCullDetailEntity`) and per-surface Contact AO (`SofiaRend2_CalcContactAO`).
   * **Omnidirectional Dynamic Point-Light Shadows:** Real-time point-light shadows for the top 1–2 dlights with wall/sconce clearance and VRR-clamped flicker stabilization (`tests/test_sofia_dlight_shadow.c`).
@@ -493,7 +493,7 @@ Pure-C, engine-independent movement math in `code/sofia/bg_sofia_slide_math.h` a
 
 ---
 
-## 14. Lessons Learned
+- **Retiring `rend2` for `opengl1` + Future Vulkan:** `sofia_perf.log` caught 1.3 s / +1.14 GB stalls inside `rend2`'s `render_endframe`; restoring upstream `code/renderer/` (`opengl1`) keeps the engine clean and stable ahead of a dedicated Vulkan backend.
 - **Profiler & PGO Hygiene:** Keep the always-on profiler (`com_sofia_profiler`) pure-math/header-tested (`com_sofia_profiler_math.h`) with a thin engine shim (`com_sofia_profiler.c`). Pass `+set sofia_profiler 0` during PGO training runs so `clock_gettime`, `getrusage`, and `sofia_perf.log` flushes do not skew branch/hot-path profile counters.
 
 1. **Zero-ABI-Break Side Tables Save You:** Putting movement and AI state in static side-tables (`s_sofiaSlideState[MAX_CLIENTS]`, `g_sofiaAIState[MAX_GENTITIES]`) keeps `playerState_t`, `gentity_t`, `cast_state_t`, and savegame layouts completely untouched — making upstream merges and save compatibility painless.

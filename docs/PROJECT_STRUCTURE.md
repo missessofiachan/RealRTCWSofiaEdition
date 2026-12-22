@@ -54,7 +54,7 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 | | `tr_sofia_fbo_math.h`, `tr_sofia_fbo.{h,c}` | Offscreen 16-bit HDR/MSAA FBO pipeline (`r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`) |
 | | `tr_sofia_sync.{h,c}` | Vendor-agnostic `GL_ARB_sync` fence ring buffer & GPU queue cap (shared by `opengl1` & `opengl2`) |
 | | `tr_sofia_texpool_math.h`, `tr_sofia_texpool.{h,c}` | Parallel map-load `TGA`/`JPG` texture decoding worker pool for `rend2` |
-| | `tr_sofia_rend2_math.h`, `tr_sofia_dlight_shadow_math.h` | Pure-C CSM texel snapping, bloom mip sizing, Fresnel, & dlight shadow slot/attenuation math |
+| | `tr_sofia_dlight_shadow_math.h` | Pure-C dlight shadow slot/attenuation math |
 | **Game** (`code/sofia/game/`) | `g_sofia_ai_math.h`, `ai_sofia_utility.h`, `ai_sofia_belief.h`, `ai_sofia_director.h`, `ai_sofia_morale.h`, `ai_sofia_planner.h`, `ai_sofia_telemetry.h`, `g_sofia_ai.{h,c}` | Tactical AI (4-tier staggering, suppression/pinning, Turing Test humanization, utility scorer, LKP belief volume, dynamic scripting, 1D director, morale, room planner, telemetry) |
 | | `g_sofia_ballistics_math.h`, `g_sofia_ballistics.{h,c}` | Full-arsenal WW2 projectile ballistics (small arms always on), exponential drag, midpoint gravity, battle-zeroing, kinetic damage drop-off, & subsonic profiles |
 | | `g_sofia_stealth_math.h`, `g_sofia_stealth.{h,c}`, `g_sofia_acoustic_path_math.h` | Lightgrid + sun-ray shadow visibility, surface-aware noise, acoustic path evaluation, & suspicion decay |
@@ -74,7 +74,7 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 * `code/server/` — Dedicated/local server, snapshot generation, and entity management
 * `code/qcommon/` — Shared engine utilities, `cm_*` collision/BSP tracing (including ET: Legacy NaN/bevel hardening in `cm_patch.c`, `cm_trace.c`), filesystem & `.pk3` cache (`files.c`), `sofia.cfg` CVar persistence (`cvar.c`), hybrid frame pacing & P-core affinity (`common.c`), and `sqrtf`/`fabsf` math fast-paths (`q_math.c`)
 * `code/renderer/` — OpenGL 1 renderer (`tr_backend.c`, `tr_bsp.c`, `tr_init.c`)
-* `code/rend2/` — Sofia-added OpenGL 2 / GLSL PBR renderer (`renderer_sp_opengl2_x86_64.so`, selectable via `cl_renderer opengl2`, not in upstream RealRTCW), including SMAA 1x + software gamma (`tr_smaa.c`, `tr_smaa_lut.h`, `tr_smaa_shader.h`)
+* `code/renderer/` — Upstream OpenGL 1 renderer (`renderer_sp_opengl1_x86_64.so`, `rend2` retired; Vulkan planned next)
 * `code/game/` — Server-side game logic (`qagame`), AI cast system (`ai_cast_*.c`), and Survival mode (`ai_cast_survival.c`, `g_survival*.{h,c}`)
 * `code/cgame/` — Client-side game logic (`cgame`), HUD rendering (`cg_draw.c`), and player/weapon animation (`cg_players.c`, `cg_weapons.c`)
 * `code/ui/` — In-game UI & menus (`ui`)
@@ -113,7 +113,6 @@ Standalone C unit test suites for all `*_sofia_*_math.h` headers (compile direct
 | `tests/test_sofia_latency.c` | `cl_sofia_latency_math.h` | Asymmetric CPU/GPU envelope tracking, VRR auto-cap, JIT pre-input sleep, p95 telemetry |
 | `tests/test_sofia_occlusion.c` | `snd_sofia_occlusion_math.h` | Material transmission weights, 5-ray probe aggregation, cache TTL/invalidation, EFX gain/gainHF |
 | `tests/test_sofia_pk3cache.c` | `fs_sofia_pk3cache_math.h`, `tr_sofia_vbo_math.h` | `pk3cache.dat` v2 header/FNV-1a round-trip, corruption rejection, VBO hash-table sizing |
-| `tests/test_sofia_rend2.c` | `tr_sofia_rend2_math.h` | CSM texel snapping, auto-exposure clamping, bloom mip dims, soft particles, Fresnel, fog inscatter |
 | `tests/test_sofia_reverb.c` | `snd_sofia_reverb_math.h` | Surface absorption, 14-ray dome reduction, stationary/teleport probe gating, EAXREVERB bounds |
 | `tests/test_sofia_stealth.c` | `g_sofia_stealth_math.h` | Visibility scaling, lightgrid + sun-ray shadow math, suspicion accumulation/decay, gunfire occlusion |
 | `tests/test_sofia_subtick.c` | `cl_sofia_subtick_math.h` | Subtick attack edge detection, rate-limiting, & clock-jump handling |

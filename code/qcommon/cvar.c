@@ -995,7 +995,7 @@ static const sofiaCvarEntry_t s_sofiaCvars[] = {
 	{ "Sound & OpenAL EFX Acoustics", "s_sofiaBlastDuck",         "1",    "0/1: Duck ambient loops on explosions & voice callouts" },
 
 	// Renderer & Visuals
-	{ "Renderer & Visuals", "cl_renderer",                   "opengl2", "opengl1 or opengl2 (rend2); requires vid_restart" },
+	{ "Renderer & Visuals", "cl_renderer",                   "opengl1", "opengl1 (rend1); requires vid_restart" },
 	{ "Renderer & Visuals", "r_ssao",                        "0",       "0/1: Screen-space ambient occlusion (rend2); requires vid_restart" },
 	{ "Renderer & Visuals", "r_sunShadows",                  "0",       "0/1: Cascaded dynamic sun shadows (rend2); requires vid_restart" },
 	{ "Renderer & Visuals", "r_shadowMapSize",               "4096",    "512-4096: Sun shadow map resolution; requires vid_restart" },

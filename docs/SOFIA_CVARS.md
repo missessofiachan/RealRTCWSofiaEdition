@@ -17,7 +17,6 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 | `cg_sofiaOverlayFocusOnly` | `1` | `0` / `1` | `1`: crosshair-focused pill only, `0`: all on-screen markers. |
 | `cg_sofiaOverlayOffscreen` | `1` | `0` / `1` | Show edge-clamped dots for off-screen markers. |
 | `cg_sofiaOverlayLOS` | `0` | `0` / `1` | Hide markers occluded by world geometry. |
-| `r_sofiaRenderScale` | `1.0` | `0.5` – `2.0` | Internal 3D render resolution scale in `rend2` (e.g. `1.5` = supersampling; requires `/vid_restart`). |
 
 ```text
 /seta cg_sofiaTreasureOverlay 1
@@ -167,33 +166,10 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 /seta s_sofiaBlastDuck 1
 ```
 
-### OpenGL 2 (`rend2`) Renderer
+### Renderer
 | CVar | Default | Values | Description |
 | :--- | :---: | :--- | :--- |
-| `cl_renderer` | `"opengl2"` | `"opengl2"` / `"opengl1"` | Selects `renderer_sp_opengl2_x86_64.so` (default) or `renderer_sp_opengl1_x86_64.so` (`vid_restart` to switch). |
-| `r_sunShadows` | `1` | `0` / `1` | Cascaded Sun Shadows (CSM) on outdoor maps with sky sun. |
-| `r_persistentMapping` | `1` | `0` / `1` | Enables synchronized persistent-mapped dynamic tessellation buffers when `GL_ARB_buffer_storage` and sync objects are supported; otherwise uses the existing streaming fallback. (`vid_restart` to toggle.) |
-| `r_shadowMapSize` | `2048` | `512` – `4096` | CSM shadow-map resolution per cascade. |
-| `r_shadowFilter` | `2` | `0` / `1` / `2` | PCF shadow filtering (`2` = 9-tap IGN-rotated Poisson). |
-| `r_shadowBlur` | `1` | `0` / `1` | Depth-aware shadow softening pass. |
-| `r_dlightMode` | `1` | `0` / `1` / `2` | Windowed inverse-square dynamic lights & bounded 2-slot point-light shadow FBOs. |
-| `r_ext_framebuffer_multisample` | `4` | `0` / `2` / `4` / `8` | MSAA sample count on the HDR FBO. |
-| `r_pshadowDist` | `512` | `0` – `512` | Grounded indoor projected entity shadow distance (skipped outdoors when CSM is active). |
-| `r_autoExposure` | `1` | `0` / `1` | Clamped eye-adaptation auto-exposure (`1.2s` smooth adaptation). |
-| `r_ssao` | `0` | `0` / `1` | Screen-space ambient occlusion (off by default; TODO). |
-
-```text
-/seta cl_renderer "opengl2"
-/seta r_sunShadows 1
-/seta r_shadowMapSize 2048
-/seta r_shadowFilter 2
-/seta r_shadowBlur 1
-/seta r_dlightMode 1
-/seta r_ext_framebuffer_multisample 4
-/seta r_pshadowDist 512
-/seta r_autoExposure 1
-/seta r_ssao 0
-```
+| `cl_renderer` | `"opengl1"` | `"opengl1"` | Selects `renderer_sp_opengl1_x86_64.so` (`rend2` was removed; Vulkan backend planned next). |
 
 ## Profiler & Stall Diagnostics
 

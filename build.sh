@@ -1097,7 +1097,6 @@ if ! in_container; then
     "${INSTALL_DIR}/launcher"
     "${INSTALL_DIR}/RealRTCW.x86_64"
     "${INSTALL_DIR}/renderer_sp_opengl1_x86_64.so"
-    "${INSTALL_DIR}/renderer_sp_opengl2_x86_64.so"
     "${INSTALL_DIR}/main/"*.sp.x86_64.so
   )
   [[ -f "${INSTALL_DIR}/lib/libopenal.so.1" ]] && CHECK_BINS+=("${INSTALL_DIR}/lib/libopenal.so.1")
@@ -1559,7 +1558,6 @@ mkdir -p "${INSTALL_DIR}/main" "${INSTALL_DIR}/lib"
 
 cp -f "${BUILD_OUT}/RealRTCW.x86_64"                  "${INSTALL_DIR}/RealRTCW.x86_64"
 cp -f "${BUILD_OUT}/renderer_sp_opengl1_x86_64.so"    "${INSTALL_DIR}/renderer_sp_opengl1_x86_64.so"
-cp -f "${BUILD_OUT}/renderer_sp_opengl2_x86_64.so"    "${INSTALL_DIR}/renderer_sp_opengl2_x86_64.so"
 cp -f "${BUILD_OUT}/main/cgame.sp.x86_64.so"          "${INSTALL_DIR}/main/cgame.sp.x86_64.so"
 cp -f "${BUILD_OUT}/main/qagame.sp.x86_64.so"         "${INSTALL_DIR}/main/qagame.sp.x86_64.so"
 cp -f "${BUILD_OUT}/main/ui.sp.x86_64.so"             "${INSTALL_DIR}/main/ui.sp.x86_64.so"
@@ -1628,7 +1626,6 @@ QUEUE=(
   "${INSTALL_DIR}/launcher"
   "${INSTALL_DIR}/RealRTCW.x86_64"
   "${INSTALL_DIR}/renderer_sp_opengl1_x86_64.so"
-  "${INSTALL_DIR}/renderer_sp_opengl2_x86_64.so"
   "${INSTALL_DIR}/main/cgame.sp.x86_64.so"
   "${INSTALL_DIR}/main/qagame.sp.x86_64.so"
   "${INSTALL_DIR}/main/ui.sp.x86_64.so"
@@ -1683,7 +1680,6 @@ PATCH_TARGETS=(
   "${INSTALL_DIR}/launcher:\$ORIGIN/lib"
   "${INSTALL_DIR}/RealRTCW.x86_64:\$ORIGIN/lib"
   "${INSTALL_DIR}/renderer_sp_opengl1_x86_64.so:\$ORIGIN/lib"
-  "${INSTALL_DIR}/renderer_sp_opengl2_x86_64.so:\$ORIGIN/lib"
 )
 for so in "${INSTALL_DIR}/main/"*.sp.x86_64.so; do
   PATCH_TARGETS+=("${so}:\$ORIGIN/../lib")

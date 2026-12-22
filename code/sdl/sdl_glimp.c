@@ -32,7 +32,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <math.h>
 
 #include "../renderer/tr_local.h"
-#include "../sofia/renderer/tr_sofia_sync.h"
 #include "../sys/sys_local.h"
 #include "sdl_icon.h"
 
@@ -894,13 +893,6 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		qglClearColor( 0, 0, 0, 1 );
 		qglClear( GL_COLOR_BUFFER_BIT );
 		SDL_GL_SwapWindow( SDL_window );
-		R_SofiaSync_InsertPostSwapFence();
-		{
-			const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode( SDL_GetDisplayForWindow( SDL_window ) );
-			if ( dm && dm->refresh_rate > 0.0f ) {
-				R_SofiaSync_SetRefreshHz( (double)dm->refresh_rate );
-			}
-		}
 
 		if( !SDL_GL_SetSwapInterval( r_swapInterval->integer ) )
 		{
@@ -1366,13 +1358,6 @@ void GLimp_EndFrame( void )
 		 !( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_MINIMIZED ) )
 	{
 		SDL_GL_SwapWindow( SDL_window );
-		R_SofiaSync_InsertPostSwapFence();
-		{
-			const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode( SDL_GetDisplayForWindow( SDL_window ) );
-			if ( dm && dm->refresh_rate > 0.0f ) {
-				R_SofiaSync_SetRefreshHz( (double)dm->refresh_rate );
-			}
-		}
 	}
 
 	if( r_fullscreen->modified )
