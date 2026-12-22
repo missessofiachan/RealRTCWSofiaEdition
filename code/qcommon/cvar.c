@@ -944,6 +944,7 @@ static const sofiaCvarEntry_t s_sofiaCvars[] = {
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaTreasureOverlay",   "0" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSecretOverlay",     "0" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaNavOverlay",        "0" },
+	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaObjectiveOverlay",  "0" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaStealthHud",        "0" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "cg_sofiaSmoothAnim",        "1" },
 	{ "World-Space Overlay, HUD & Visual Smoothing", "g_sofiaOverlayMaxDist",     "0" },

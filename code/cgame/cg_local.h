@@ -1848,6 +1848,7 @@ extern vmCvar_t cg_drawCrosshair;
 extern vmCvar_t cg_sofiaTreasureOverlay;
 extern vmCvar_t cg_sofiaSecretOverlay;
 extern vmCvar_t cg_sofiaNavOverlay;
+extern vmCvar_t cg_sofiaObjectiveOverlay;
 extern vmCvar_t cg_sofiaStealthHud;
 extern vmCvar_t cg_sofiaSmoothAnim;
 extern vmCvar_t pm_sofiaSlide;

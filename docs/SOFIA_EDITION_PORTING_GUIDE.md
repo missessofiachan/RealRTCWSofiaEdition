@@ -79,7 +79,8 @@ Each feature lives strictly in the engine layer that owns its authority, minimiz
 | `g_sofiaSurvivalHunt` | `game` | `0` / mode | Enables map-wide coordinated LKP pack search (campaign scopes search to `700` units) | 
 | `cg_sofiaTreasureOverlay` | `cgame` | `0` | Renders world-space markers for `IT_TREASURE` items (`T`) | 
 | `cg_sofiaSecretOverlay` | `cgame` | `0` | Renders world-space markers for resolved `foundsecret` triggers (`S`) | 
-| `cg_sofiaNavOverlay` | `cgame` | `0` | Renders markers for Entry (`N`), Exit (`E`), and active Objectives (`O`) | 
+| `cg_sofiaNavOverlay` | `cgame` | `0` | Renders markers for Entry (`N`) and Exit (`E`) | 
+| `cg_sofiaObjectiveOverlay` | `cgame` | `0` | Renders markers for active Objectives (`O`) | 
 | `cg_sofiaSmoothAnim` | `cgame` | `1` | `0` = vanilla linear, `1` = Hermite smoothstep, `2` or higher = Perlin smootherstep | 
 | `cl_subtickAim` | `client` | `0` | Bypasses `m_filter` smoothing and immediately flushes `BUTTON_ATTACK` rising-edge packets | 
 | `cl_sofiaDiscordRPC` | `client` | `1` | Enables the background `pthread` Discord Unix-socket Rich Presence client | 
@@ -189,7 +190,7 @@ Every player bullet ray executes `G_SofiaAI_OnBulletTrace()` inside `g_weapon.c`
 
 **Modules:** `g_sofia_overlay.{h,c}`, `cg_sofia_overlay.{h,c}`
 
-**CVars:** `cg_sofiaTreasureOverlay` (`0`), `cg_sofiaSecretOverlay` (`0`), `cg_sofiaNavOverlay` (`0`)
+**CVars:** `cg_sofiaTreasureOverlay` (`0`), `cg_sofiaSecretOverlay` (`0`), `cg_sofiaNavOverlay` (`0`), `cg_sofiaObjectiveOverlay` (`0`)
 
 ### Server-Side Entity Scanner
 

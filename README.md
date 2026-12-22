@@ -67,7 +67,7 @@ Sofia Edition modernizes the single-player *Return to Castle Wolfenstein* engine
 - **Acoustics suite:** Distance air absorption (`s_sofiaAirAbsorption`), doorway/corner diffraction (`s_sofiaDiffraction`), anti-repetition pitch/gain micro-variation (`s_sofiaMicroVar`), cached volumetric source radius (`s_sofiaSourceRadius`), output limiter (`s_sofiaLimiter`), and blast concussion + priority mix-bus ducking (`s_sofiaBlastDuck`, dipping ambient loops `3–6 dB` on nearby explosions and voice/AI callouts).
 
 ### Navigation, HUD & Social
-- **World-space waypoints:** Subtle pip-by-default, single-focus hover-to-reveal markers for Treasures (`cg_sofiaTreasureOverlay`), Secrets (`cg_sofiaSecretOverlay`), and Level Entry/Exit + Objectives (`cg_sofiaNavOverlay`).
+- **World-space waypoints:** Subtle pip-by-default, single-focus hover-to-reveal markers for Treasures (`cg_sofiaTreasureOverlay`), Secrets (`cg_sofiaSecretOverlay`), Level Entry/Exit (`cg_sofiaNavOverlay`), and Objectives (`cg_sofiaObjectiveOverlay`).
 - **Off-thread Discord Rich Presence (`cl_sofiaDiscordRPC`):** Lock-free / `trylock` background `pthread` Unix-socket IPC client with main-thread `fs_game`/`description.txt` mod detection, `g_gameskill`/`g_realism` difficulty badges, full historical WW2 weapon-name formatting across the RealRTCW arsenal, themed UTF-8 emojis, `assets` tooltips, UTF-8-safe JSON escaping, immediate `"activity":null` clear on disable, and map/wave formatting across Base, *Cursed Sands*, ET SP, *The Dark Army*, and Survival.
 
 ### Linux Build & Steam Integration

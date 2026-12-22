@@ -8,12 +8,14 @@ Open the in-game console (`~`) and use `/seta` so settings are saved permanently
 | :--- | :--- | :--- | :--- |
 | `cg_sofiaTreasureOverlay` | `0` | `0` / `1` | Shows **GOLD** waypoints (`<dist>m`) for uncollected treasures (`IT_TREASURE`). |
 | `cg_sofiaSecretOverlay` | `0` | `0` / `1` | Shows **SECRET** waypoints (`<dist>m`) for unfound secrets; disappears when triggered. |
-| `cg_sofiaNavOverlay` | `0` | `0` / `1` | Shows **ENTRY** (green), **EXIT** (orange), and **OBJECTIVE** (violet) waypoints. |
+| `cg_sofiaNavOverlay` | `0` | `0` / `1` | Shows **ENTRY** (green) and **EXIT** (orange) waypoints. |
+| `cg_sofiaObjectiveOverlay` | `0` | `0` / `1` | Shows **OBJECTIVE** (violet) waypoints. |
 
 ```text
 /seta cg_sofiaTreasureOverlay 1
 /seta cg_sofiaSecretOverlay 1
 /seta cg_sofiaNavOverlay 1
+/seta cg_sofiaObjectiveOverlay 1
 ```
 
 ## Input & Aim
@@ -87,6 +89,8 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 | :--- | :---: | :--- | :--- |
 | `cg_sofiaSmoothAnim` | `1` | `0` = vanilla linear<br>`1` = smoothstep + 75ms pose cross-fade<br>`2` = smootherstep | Purely client-side keyframe easing & pose transition blending (zero combat/hitbox impact). |
 | `com_sofiaFramePacing` | `1` | `0` = vanilla ms pacing, `1` = microsecond hybrid sleep+spin | Eliminates 1ms timer jitter on `com_maxfps` on Linux. |
+| `com_maxfpsUnfocused` | `60` | `0` = disabled, `> 0` = FPS cap | Lower FPS cap when the window is unfocused / alt-tabbed. |
+| `com_maxfpsMinimized` | `15` | `0` = disabled, `> 0` = FPS cap | Lower FPS cap when the window is minimized. |
 | `com_affinityMask` | `0` | `0` = OS default, `auto` = auto-pin to P-cores, bitmask = manual CPU mask | Pins the main engine thread to P-cores (`auto`) or specific CPU cores on Linux (`sched_setaffinity`). |
 
 > **Tip:** Pairing `com_affinityMask` (pinning to P-cores / a single CCD) with `com_sofiaFramePacing 1` prevents the Linux scheduler from migrating the `1.5ms` `CLOCK_MONOTONIC` spin-wait tail onto E-cores mid-frame.
@@ -104,6 +108,8 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 ```text
 /seta cg_sofiaSmoothAnim 1
 /seta com_sofiaFramePacing 1
+/seta com_maxfpsUnfocused 60
+/seta com_maxfpsMinimized 15
 /seta com_affinityMask 0
 /seta r_mergeLightmaps 1
 /seta r_vbo 1

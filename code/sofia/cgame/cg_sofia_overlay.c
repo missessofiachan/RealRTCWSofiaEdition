@@ -41,7 +41,7 @@ void CG_DrawSofiaOverlay( void ) {
 	float bestDist = 24.0f;
 	float tanHalfFovX, tanHalfFovY;
 
-	if ( !cg_sofiaTreasureOverlay.integer && !cg_sofiaSecretOverlay.integer && !cg_sofiaNavOverlay.integer ) {
+	if ( !cg_sofiaTreasureOverlay.integer && !cg_sofiaSecretOverlay.integer && !cg_sofiaNavOverlay.integer && !cg_sofiaObjectiveOverlay.integer ) {
 		return;
 	}
 	if ( cg_numSofiaMarkers <= 0 ) {
@@ -60,7 +60,8 @@ void CG_DrawSofiaOverlay( void ) {
 		float fwd, right, up, sx, sy, cdist;
 		if ( m->type == 'T' && !cg_sofiaTreasureOverlay.integer ) continue;
 		if ( m->type == 'S' && !cg_sofiaSecretOverlay.integer ) continue;
-		if ( ( m->type == 'N' || m->type == 'E' || m->type == 'O' ) && !cg_sofiaNavOverlay.integer ) continue;
+		if ( ( m->type == 'N' || m->type == 'E' ) && !cg_sofiaNavOverlay.integer ) continue;
+		if ( m->type == 'O' && !cg_sofiaObjectiveOverlay.integer ) continue;
 		VectorSubtract( m->origin, cg.refdef.vieworg, delta );
 		fwd = DotProduct( delta, cg.refdef.viewaxis[0] );
 		if ( fwd <= 1.0f ) continue;
@@ -91,7 +92,10 @@ void CG_DrawSofiaOverlay( void ) {
 		if ( m->type == 'S' && !cg_sofiaSecretOverlay.integer ) {
 			continue;
 		}
-		if ( ( m->type == 'N' || m->type == 'E' || m->type == 'O' ) && !cg_sofiaNavOverlay.integer ) {
+		if ( ( m->type == 'N' || m->type == 'E' ) && !cg_sofiaNavOverlay.integer ) {
+			continue;
+		}
+		if ( m->type == 'O' && !cg_sofiaObjectiveOverlay.integer ) {
 			continue;
 		}
 

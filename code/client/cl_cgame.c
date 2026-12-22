@@ -876,7 +876,9 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 
 	case CG_INGAME_POPUP:
 		if ( VMA( 1 ) && !Q_stricmp( VMA( 1 ), "briefing" ) ) {  //----(SA) added
-			VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_BRIEFING );
+			if ( !Cvar_VariableIntegerValue( "cl_skipBriefing" ) ) {
+				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_BRIEFING );
+			}
 			return 0;
 		}
 

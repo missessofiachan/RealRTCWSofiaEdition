@@ -24,6 +24,12 @@ GEN_COMPILE_DB=0
 RUN_TIDY=0
 CHECK_FORMAT=0
 NO_STAGE=0
+USE_PGO="${REALRTCW_PGO:-1}"
+PGO_EXPLICIT=0
+PGO_PHASE=""
+PGO_DURATION="${REALRTCW_PGO_DURATION:-20}"
+PGO_MAP="${REALRTCW_PGO_MAP:-escape1}"
+PGO_DIR="${SCRIPT_DIR}/.deps/pgo-data"
 FORWARD_ARGS=()
 
 # ------------------------------------------------------------------------------
@@ -96,6 +102,8 @@ Build Options:
   --portable      Build with -march=x86-64-v3 instead of -march=native
   --clean         Run 'make clean' before compiling
   --no-stage      Skip Steam staging, library bundling, and host ldd checks
+  --pgo           Build with 2-pass PGO (default: enabled; loads first level for 20s to collect profile, then recompiles)
+  --no-pgo        Disable 2-pass PGO for faster incremental builds
 
 Testing & Clang Tooling:
   --test          Compile & run standalone tests/test_sofia_*.c unit tests
@@ -111,6 +119,9 @@ Environment Variables:
   REALRTCW_PORTABLE       Set to 1 for portable x86-64-v3 builds
   REALRTCW_CLANG          Set to 1 to build with clang/clang++
   REALRTCW_STEAM_API_SRC  Fallback path to libsteam_api.so
+  REALRTCW_PGO            Set to 0 to disable 2-pass PGO build (default: 1)
+  REALRTCW_PGO_DURATION   Seconds to run the PGO training map (default: 20)
+  REALRTCW_PGO_MAP        Map to load for PGO training (default: escape1)
   NO_COLOR                Disable ANSI terminal colors
 EOF
 }
@@ -160,6 +171,19 @@ while [[ $# -gt 0 ]]; do
       NO_STAGE=1
       FORWARD_ARGS+=("--no-stage")
       ;;
+    --pgo)
+      USE_PGO=1
+      PGO_EXPLICIT=1
+      ;;
+    --no-pgo)
+      USE_PGO=0
+      ;;
+    --pgo-gen)
+      PGO_PHASE="gen"
+      ;;
+    --pgo-use)
+      PGO_PHASE="use"
+      ;;
     -h|--help)
       usage
       exit 0
@@ -172,6 +196,15 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+
+if [[ "${NO_STAGE}" -eq 1 && "${PGO_EXPLICIT}" -eq 0 ]]; then
+  USE_PGO=0
+fi
+
+if [[ "${USE_PGO}" -eq 1 && "${NO_STAGE}" -eq 1 ]]; then
+  log_err "--pgo cannot be combined with --no-stage (PGO needs staged binaries for the training run)"
+  exit 2
+fi
 
 in_container() {
   [[ "${INSIDE_CONTAINER}" -eq 1 || -f /run/.containerenv || -n "${CONTAINER_ID:-}" ]]
@@ -196,18 +229,94 @@ if ! in_container; then
   print_kv "Toolchain:"   "${TOOLCHAIN}"
   print_kv "Build mode:"  "${BUILD_MODE}"
   print_kv "Install dir:" "$([[ "${NO_STAGE}" -eq 1 ]] && echo "Skipped (--no-stage)" || echo "${INSTALL_DIR}")"
+  [[ "${USE_PGO}" -eq 1 ]] && print_kv "PGO:" "2-pass (map=${PGO_MAP}, duration=${PGO_DURATION}s)"
   print_kv "Tooling:"     "$([[ ${#TOOLS_SUMMARY[@]} -gt 0 ]] && echo "${TOOLS_SUMMARY[*]}" || echo "Standard build")"
 
-  step_header "Entering Distrobox (${DISTROBOX_NAME})"
-  distrobox enter "${DISTROBOX_NAME}" -- \
-    env \
-      REALRTCW_INSTALL_DIR="${INSTALL_DIR}" \
-      REALRTCW_PORTABLE="${PORTABLE}" \
-      REALRTCW_CLANG="${USE_CLANG}" \
-      REALRTCW_STEAM_API_SRC="${STEAM_API_SRC}" \
-      NO_COLOR="${NO_COLOR:-}" \
-    bash -lc 'cd "$1" && shift && exec ./build.sh --inside-container "$@"' \
-    -- "${SCRIPT_DIR}" ${FORWARD_ARGS[@]+"${FORWARD_ARGS[@]}"}
+  if [[ "${USE_PGO}" -eq 1 ]]; then
+    rm -rf "${PGO_DIR}"
+    mkdir -p "${PGO_DIR}"
+
+    step_header "PGO Pass 1/2: Instrumented Build (--pgo-gen)"
+    distrobox enter "${DISTROBOX_NAME}" -- \
+      env \
+        REALRTCW_INSTALL_DIR="${INSTALL_DIR}" \
+        REALRTCW_PORTABLE="${PORTABLE}" \
+        REALRTCW_CLANG="${USE_CLANG}" \
+        REALRTCW_STEAM_API_SRC="${STEAM_API_SRC}" \
+        NO_COLOR="${NO_COLOR:-}" \
+      bash -lc 'cd "$1" && shift && exec ./build.sh --inside-container --pgo-gen --clean "$@"' \
+      -- "${SCRIPT_DIR}" ${FORWARD_ARGS[@]+"${FORWARD_ARGS[@]}"}
+
+    step_header "PGO Training Run (${PGO_MAP} for ${PGO_DURATION}s)"
+    mkdir -p "${PGO_DIR}/home"
+    log_info "Launching ${INSTALL_DIR}/RealRTCW.x86_64 (+map ${PGO_MAP})..."
+    (
+      cd "${INSTALL_DIR}"
+      LLVM_PROFILE_FILE="${PGO_DIR}/default_%p_%m.profraw" \
+        ./RealRTCW.x86_64 \
+          +set fs_homepath "${PGO_DIR}/home" \
+          +set cl_skipBriefing 1 \
+          +set sv_pure 0 \
+          +set r_fullscreen 0 \
+          +set r_mode 4 \
+          +set in_nograb 1 \
+          +set s_muteWhenUnfocused 1 \
+          +set cl_yawspeed 60 \
+          +map "${PGO_MAP}" \
+          +wait 200 \
+          +right \
+          >/dev/null 2>&1
+    ) &
+    GAME_PID=$!
+
+    for ((sec = 0; sec < PGO_DURATION; sec++)); do
+      if ! kill -0 "${GAME_PID}" 2>/dev/null; then
+        log_err "RealRTCW.x86_64 exited unexpectedly during PGO training run (after ${sec}s)"
+        exit 1
+      fi
+      sleep 1
+    done
+
+    log_info "Stopping training run (SIGTERM) to flush profile data..."
+    kill -TERM "${GAME_PID}" 2>/dev/null || true
+    wait "${GAME_PID}" 2>/dev/null || true
+
+    PGO_FILES=()
+    if [[ "${USE_CLANG}" -eq 1 ]]; then
+      PGO_FILES=("${PGO_DIR}"/*.profraw)
+    else
+      while IFS= read -r -d '' f; do
+        PGO_FILES+=("$f")
+      done < <(find "${PGO_DIR}" -name '*.gcda' -print0 2>/dev/null || true)
+    fi
+    if [[ ${#PGO_FILES[@]} -eq 0 ]]; then
+      log_err "No PGO profile data generated in ${PGO_DIR}"
+      exit 1
+    fi
+    log_ok "Collected ${#PGO_FILES[@]} PGO profile file(s)"
+
+    step_header "PGO Pass 2/2: Profile-Guided Rebuild (--pgo-use)"
+    distrobox enter "${DISTROBOX_NAME}" -- \
+      env \
+        REALRTCW_INSTALL_DIR="${INSTALL_DIR}" \
+        REALRTCW_PORTABLE="${PORTABLE}" \
+        REALRTCW_CLANG="${USE_CLANG}" \
+        REALRTCW_STEAM_API_SRC="${STEAM_API_SRC}" \
+        NO_COLOR="${NO_COLOR:-}" \
+      bash -lc 'cd "$1" && shift && exec ./build.sh --inside-container --pgo-use --clean "$@"' \
+      -- "${SCRIPT_DIR}" ${FORWARD_ARGS[@]+"${FORWARD_ARGS[@]}"}
+  else
+    step_header "Entering Distrobox (${DISTROBOX_NAME})"
+    distrobox enter "${DISTROBOX_NAME}" -- \
+      env \
+        REALRTCW_INSTALL_DIR="${INSTALL_DIR}" \
+        REALRTCW_PORTABLE="${PORTABLE}" \
+        REALRTCW_CLANG="${USE_CLANG}" \
+        REALRTCW_STEAM_API_SRC="${STEAM_API_SRC}" \
+        NO_COLOR="${NO_COLOR:-}" \
+      bash -lc 'cd "$1" && shift && exec ./build.sh --inside-container "$@"' \
+      -- "${SCRIPT_DIR}" ${FORWARD_ARGS[@]+"${FORWARD_ARGS[@]}"}
+  fi
 
   if [[ "${NO_STAGE}" -eq 1 ]]; then
     ELAPSED="$(fmt_time $((SECONDS - HOST_START)))"
@@ -303,6 +412,7 @@ EXTRA_DNF_PKGS=()
 
 if [[ "${USE_CLANG}" -eq 1 ]]; then
   REQUIRED_TOOLS+=(clang clang++)
+  [[ "${PGO_PHASE}" == "use" ]] && REQUIRED_TOOLS+=(llvm-profdata)
   EXTRA_DNF_PKGS+=(clang llvm)
 fi
 if [[ "${GEN_COMPILE_DB}" -eq 1 ]]; then
@@ -361,7 +471,9 @@ fi
 # Compiler cache setup (bypassed during --compile-db so bear intercepts clean commands)
 CC_CMD=("${BASE_CC}")
 CXX_CMD=("${BASE_CXX}")
-if [[ "${GEN_COMPILE_DB}" -eq 1 ]]; then
+if [[ -n "${PGO_PHASE}" ]]; then
+  log_info "Compiler cache: bypassed during PGO (${PGO_PHASE})"
+elif [[ "${GEN_COMPILE_DB}" -eq 1 ]]; then
   log_info "Compiler cache: bypassed during --compile-db for clean bear capture"
 elif command -v sccache >/dev/null 2>&1; then
   CC_CMD=(sccache "${BASE_CC}")
@@ -415,7 +527,7 @@ if [[ ! -f "${MIMALLOC_LIB}" ]]; then
   cmake -S "${MIMALLOC_DIR}" -B "${MIMALLOC_BUILD}" -G Ninja \
     ${CMAKE_COMPILER_ARGS[@]+"${CMAKE_COMPILER_ARGS[@]}"} \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_FLAGS="-O3 ${CPU_FLAGS[*]}" \
+    -DCMAKE_C_FLAGS="-O3 ${CPU_FLAGS[*]} -fno-semantic-interposition -fno-plt" \
     -DMI_BUILD_STATIC=ON \
     -DMI_BUILD_SHARED=OFF \
     -DMI_BUILD_OBJECT=OFF \
@@ -440,7 +552,21 @@ fi
 
 if [[ "${CLEAN_BUILD}" -eq 1 ]]; then
   log_info "Cleaning previous build artifacts..."
-  make clean >/dev/null
+  make STEAM=1 clean >/dev/null
+fi
+
+PGO_FLAGS=""
+if [[ "${PGO_PHASE}" == "gen" ]]; then
+  PGO_FLAGS="-fprofile-generate=${PGO_DIR}"
+  log_info "PGO phase: generate (${PGO_DIR})"
+elif [[ "${PGO_PHASE}" == "use" ]]; then
+  if [[ "${USE_CLANG}" -eq 1 ]]; then
+    llvm-profdata merge -output="${PGO_DIR}/default.profdata" "${PGO_DIR}"/*.profraw
+    PGO_FLAGS="-fprofile-use=${PGO_DIR}/default.profdata"
+  else
+    PGO_FLAGS="-fprofile-use=${PGO_DIR} -fprofile-correction"
+  fi
+  log_info "PGO phase: use (${PGO_FLAGS})"
 fi
 
 # Note: -fno-math-errno -fno-trapping-math replaces -ffast-math so isfinite()
@@ -456,9 +582,9 @@ MAKE_CMD=(
   USE_INTERNAL_FREETYPE=0
   CC="${CC_CMD[*]}"
   CXX="${CXX_CMD[*]}"
-  OPTIMIZE="-O3 ${CPU_FLAGS[*]} ${LTO_FLAG} -fno-math-errno -fno-trapping-math"
-  OPTIMIZEVM="-O3 ${CPU_FLAGS[*]} ${LTO_FLAG}"
-  LDFLAGS="-fuse-ld=mold ${LTO_FLAG} -Wl,--disable-new-dtags -Wl,-rpath,'\$ORIGIN/lib'"
+  OPTIMIZE="-O3 ${CPU_FLAGS[*]} ${LTO_FLAG} ${PGO_FLAGS} -fno-semantic-interposition -fno-plt -fno-math-errno -fno-trapping-math"
+  OPTIMIZEVM="-O3 ${CPU_FLAGS[*]} ${LTO_FLAG} ${PGO_FLAGS} -fno-semantic-interposition -fno-plt"
+  LDFLAGS="-fuse-ld=mold ${LTO_FLAG} ${PGO_FLAGS} -Wl,--disable-new-dtags -Wl,-rpath,'\$ORIGIN/lib'"
   CLIENT_LDFLAGS="-Wl,--whole-archive ${MIMALLOC_LIB} -Wl,--no-whole-archive"
 )
 
@@ -592,7 +718,7 @@ chmod +x "${INSTALL_DIR}/RealRTCW.x86_64"
 log_ok "Staged RealRTCW.x86_64, renderer, cgame, qagame, ui"
 
 LAUNCHER_CMD=(
-  "${CC_CMD[@]}" -O3 "${CPU_FLAGS[@]}" -fuse-ld=mold
+  "${CC_CMD[@]}" -O3 "${CPU_FLAGS[@]}" -fno-semantic-interposition -fno-plt -fuse-ld=mold
   -Wl,--disable-new-dtags -Wl,-rpath,'$ORIGIN/lib'
   "${SCRIPT_DIR}/code/steamshim/launcher/steamshim_parent_linux.c"
   -o "${INSTALL_DIR}/launcher" -ldl
