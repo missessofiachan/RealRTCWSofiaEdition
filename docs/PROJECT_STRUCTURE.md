@@ -49,7 +49,7 @@ All Sofia Edition subsystems are isolated under `code/sofia/<layer>/` and wired 
 | | `snd_sofia_worker_math.h`, `snd_sofia_worker.{h,c}` | Background acoustics worker thread, read-only raycast jobs, & door AABB intersection |
 | | `cl_sofia_subtick_math.h` | Pure-C subtick edge detection & rate-limited flush helpers |
 | | `cl_sofia_discord_math.h` | UTF-8-safe Discord RPC card formatting, `g_sofiaWeaponNames[]` / `SofiaDiscord_FormatWeaponName()`, mod/difficulty badges, & JSON builders |
-| `code/sofia/qcommon/` | `sys_sofia_asyncio.{h,c}`, `fs_sofia_pk3cache_math.h` | Single-writer 32-slot async disk I/O worker thread, shutdown flush, & `pk3cache.dat` v2 FNV-1a integrity |
+| `code/sofia/qcommon/` | `sys_sofia_asyncio.{h,c}`, `fs_sofia_pk3cache_math.h`, `com_sofia_profiler_math.h`, `com_sofia_profiler.{h,c}` | Single-writer 32-slot async disk I/O worker thread, shutdown flush, `pk3cache.dat` v2 FNV-1a integrity, & default-on CPU/GPU/memory/storage profiler with stall classification, `sofia_perf.log`, and Perfetto trace export |
 | **Renderer** (`code/sofia/renderer/`) | `tr_sofia_vbo_math.h`, `tr_sofia_vbo.{h,c}` | `O(1)` hash-indexed static BSP `SF_FACE` VBO caching (`r_vbo`) & merged lightmap atlases (`r_mergeLightmaps`) |
 | | `tr_sofia_fbo_math.h`, `tr_sofia_fbo.{h,c}` | Offscreen 16-bit HDR/MSAA FBO pipeline (`r_sofiaFbo`, `r_hdr`, `r_sofiaBloom`) |
 | | `tr_sofia_sync.{h,c}` | Vendor-agnostic `GL_ARB_sync` fence ring buffer & GPU queue cap (shared by `opengl1` & `opengl2`) |
@@ -121,6 +121,7 @@ Standalone C unit test suites for all `*_sofia_*_math.h` headers (compile direct
 | `tests/test_sofia_worker.c` | `snd_sofia_worker_math.h` | Ray-vs-AABB door intersection, map-generation currency, & worker lifecycle |
 | `tests/test_sofia_texpool.c` | `tr_sofia_texpool_math.h` | Worker count sizing, name hashing, 64 MB cap, & pure-memory TGA decoding |
 | `tests/test_sofia_asyncio.c` | `sys_sofia_asyncio.c` | Atomic write, FIFO append, TGA screenshot encode, & `FlushAndShutdown` |
+| `tests/test_sofia_profiler.c` | `com_sofia_profiler_math.h` | Rolling frame/FPS percentiles, stall detection & classification, ring wraparound, GPU/memory/storage stats, & slow file event ring |
 | `tests/test_sofia_slide.c` | `bg_sofia_slide_math.h` | Trigger gating, stamina/cooldown, slope & flat speed caps, jump-cancel clamp, & camera roll/FOV |
 | `tests/test_sofia_input_buffer.c` | `bg_sofia_input_buffer_math.h` | Rising-edge recording, `120ms` expiration, single-consume, conflict cancellation, & death/respawn reset |
 | `tests/test_sofia_parkour.c` | `bg_sofia_parkour_math.h` | Sprint flow/weights, vault/mantle classification, 45% non-lethal fall reduction, & 180° quick-turn |

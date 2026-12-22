@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "server.h"
+#include "../sofia/qcommon/com_sofia_profiler.h"
 
 #ifdef USE_VOIP
 cvar_t *sv_voip;
@@ -1035,6 +1036,7 @@ void SV_Frame( int msec ) {
 	}
 
 	// run the game simulation in chunks
+	SOFIA_PROF_BEGIN( SOFIA_PROF_SV_GAME );
 	while ( sv.timeResidual >= frameMsec ) {
 		sv.timeResidual -= frameMsec;
 		svs.time += frameMsec;
@@ -1043,6 +1045,7 @@ void SV_Frame( int msec ) {
 		// let everything in the world think and move
 		VM_Call( gvm, GAME_RUN_FRAME, sv.time );
 	}
+	SOFIA_PROF_END( SOFIA_PROF_SV_GAME );
 
 	if ( com_speeds->integer ) {
 		time_game = Sys_Milliseconds() - startTime;
@@ -1052,7 +1055,9 @@ void SV_Frame( int msec ) {
 	SV_CheckTimeouts();
 
 	// send messages back to the clients
+	SOFIA_PROF_BEGIN( SOFIA_PROF_SV_NET );
 	SV_SendClientMessages();
+	SOFIA_PROF_END( SOFIA_PROF_SV_NET );
 
 	// send a heartbeat to the master if needed
 	SV_MasterHeartbeat(HEARTBEAT_FOR_MASTER);

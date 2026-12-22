@@ -38,6 +38,7 @@ By default (`USE_PGO=1`), `./build.sh` performs a full 2-pass PGO build:
      - `+set cl_skipBriefing 1` — skips the level-load `UIMENU_BRIEFING` ("Press Enter") screen in `code/client/cl_cgame.c` so the engine immediately renders the level.
      - `+set sv_pure 0 +set r_fullscreen 0 +set r_mode 4 +set in_nograb 1 +set s_muteWhenUnfocused 1 +set cl_yawspeed 60 +map escape1 +wait 200 +right` — runs a small windowed session without grabbing your mouse or playing audio in the background, and continuously sweeps the camera 360° so BSP PVS, frustum culling, shaders, and lighting are actively profiled.
    - Waits `PGO_DURATION` seconds (default `20`), then sends `SIGTERM` so `Sys_SigHandler` runs `CL_Shutdown` / `SV_Shutdown` / `Sys_Exit` and flushes `.gcda` (GCC) or `.profraw` (Clang) profile data to `.deps/pgo-data/`.
+   - Passes `+set sofia_profiler 0` during the training launch so profiler timing/logging overhead does not pollute PGO counters or `sofia_perf.log`.
 
 3. **Pass 2 — Profile-Guided Rebuild (`--pgo-use`)**
    - Forces `make STEAM=1 clean` and recompiles with the collected profile:

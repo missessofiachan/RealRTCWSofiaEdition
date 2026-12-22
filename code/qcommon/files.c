@@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "q_shared.h"
 #include "qcommon.h"
 #include "../sofia/qcommon/sys_sofia_asyncio.h"
+#include "../sofia/qcommon/com_sofia_profiler.h"
 #include "../zlib-1.2.11/unzip.h"
 
 /*
@@ -2439,6 +2440,7 @@ int FS_Read( void *buffer, int len, fileHandle_t f ) {
 	fs_readCount += len;
 
 	if ( fsh[f].zipFile == qfalse ) {
+		int64_t startNs = Com_SofiaProfiler_IsEnabled() ? Com_SofiaProfiler_NowNs() : 0;
 		remaining = len;
 		tries = 0;
 		while ( remaining ) {
@@ -2450,7 +2452,13 @@ int FS_Read( void *buffer, int len, fileHandle_t f ) {
 				if ( !tries ) {
 					tries = 1;
 				} else {
-					return len - remaining;   //Com_Error (ERR_FATAL, "FS_Read: 0 bytes read");
+					int totalRead = len - remaining;
+					if ( startNs > 0 ) {
+						Com_SofiaProfiler_RecordStorageRead(
+							(uint32_t)( ( Com_SofiaProfiler_NowNs() - startNs ) / 1000LL ),
+							(uint32_t)totalRead, qfalse, fsh[f].name );
+					}
+					return totalRead;   //Com_Error (ERR_FATAL, "FS_Read: 0 bytes read");
 				}
 			}
 
@@ -2461,9 +2469,21 @@ int FS_Read( void *buffer, int len, fileHandle_t f ) {
 			remaining -= read;
 			buf += read;
 		}
+		if ( startNs > 0 ) {
+			Com_SofiaProfiler_RecordStorageRead(
+				(uint32_t)( ( Com_SofiaProfiler_NowNs() - startNs ) / 1000LL ),
+				(uint32_t)len, qfalse, fsh[f].name );
+		}
 		return len;
 	} else {
-		return unzReadCurrentFile( fsh[f].handleFiles.file.z, buffer, len );
+		int64_t startNs = Com_SofiaProfiler_IsEnabled() ? Com_SofiaProfiler_NowNs() : 0;
+		int zread = unzReadCurrentFile( fsh[f].handleFiles.file.z, buffer, len );
+		if ( startNs > 0 ) {
+			Com_SofiaProfiler_RecordStorageRead(
+				(uint32_t)( ( Com_SofiaProfiler_NowNs() - startNs ) / 1000LL ),
+				zread > 0 ? (uint32_t)zread : 0, qtrue, fsh[f].name );
+		}
+		return zread;
 	}
 }
 

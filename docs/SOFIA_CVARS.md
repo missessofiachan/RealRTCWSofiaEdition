@@ -187,3 +187,14 @@ Set in **Steam → Properties → General → Launch Options** for native Linux 
 /seta r_autoExposure 1
 /seta r_ssao 0
 ```
+
+## Profiler & Stall Diagnostics
+
+| CVar | Default | Flags | Description |
+| :--- | :---: | :---: | :--- |
+| `sofia_profiler` | `1` | `CVAR_ARCHIVE` | Enable default-on CPU, GPU, memory, and storage profiling. Set to `0` during PGO training (`build.sh` does this automatically). |
+| `sofia_profiler_stall_ms` | `16.6` | `CVAR_ARCHIVE` | Frame CPU time threshold (ms) above which a stall record is captured and classified. |
+| `sofia_profiler_stall_log` | `0` | `CVAR_ARCHIVE` | Print immediate `SOFIA_STALL` alerts to the console when a stall occurs. |
+| `sofia_profiler_log` | `1` | `CVAR_ARCHIVE` | Auto-append `SESSION`, `STALL`, and 10s `SUMMARY` lines to `sofia_perf.log` in the writable homepath. |
+
+**Console commands:** `sofia_prof` (context + FPS/1%low/0.1%low + CPU/GPU/memory/storage table), `sofia_stalls` (16 most recent classified stalls), `sofia_prof_files` (32 most recent slow/large `FS_Read` loads), `sofia_prof_dump` (export `sofia_trace.json` for Perfetto / Chrome Tracing), `sofia_prof_reset` (clear history and stall buffers).

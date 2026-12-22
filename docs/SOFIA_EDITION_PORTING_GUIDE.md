@@ -494,6 +494,7 @@ Pure-C, engine-independent movement math in `code/sofia/bg_sofia_slide_math.h` a
 ---
 
 ## 14. Lessons Learned
+- **Profiler & PGO Hygiene:** Keep the always-on profiler (`com_sofia_profiler`) pure-math/header-tested (`com_sofia_profiler_math.h`) with a thin engine shim (`com_sofia_profiler.c`). Pass `+set sofia_profiler 0` during PGO training runs so `clock_gettime`, `getrusage`, and `sofia_perf.log` flushes do not skew branch/hot-path profile counters.
 
 1. **Zero-ABI-Break Side Tables Save You:** Putting movement and AI state in static side-tables (`s_sofiaSlideState[MAX_CLIENTS]`, `g_sofiaAIState[MAX_GENTITIES]`) keeps `playerState_t`, `gentity_t`, `cast_state_t`, and savegame layouts completely untouched — making upstream merges and save compatibility painless.
 2. **Thread-Safety Needs Hard Boundaries:** Background workers (acoustics, texture decode pool, async disk I/O) must never touch main-thread engine state (`ri.FS_ReadFile`, `ri.Z_Malloc`, `qgl*`, or shared `checkcount` arrays). Drain/pause workers around map transitions (`CM_ClearMap` / `CM_LoadMap`) and flush async disk queues on `Com_Error()` / `Com_Shutdown()`.

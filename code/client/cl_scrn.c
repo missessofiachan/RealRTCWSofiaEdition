@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 // cl_scrn.c -- master for refresh, status bar, console, chat, notify, etc
 
 #include "client.h"
+#include "../sofia/qcommon/com_sofia_profiler.h"
 
 qboolean scr_initialized;           // ready to draw
 
@@ -753,11 +754,13 @@ void SCR_UpdateScreen( void ) {
 			SCR_DrawScreenField( STEREO_CENTER );
 		}
 
+		SOFIA_PROF_BEGIN( SOFIA_PROF_RENDER_ENDFRAME );
 		if ( com_speeds->integer ) {
 			re.EndFrame( &time_frontend, &time_backend );
 		} else {
 			re.EndFrame( NULL, NULL );
 		}
+		SOFIA_PROF_END( SOFIA_PROF_RENDER_ENDFRAME );
 	}
 
 	recursive = 0;

@@ -1946,6 +1946,7 @@ Q3OBJ = \
   $(B)/client/cl_avi.o \
   \
   $(B)/client/cm_load.o \
+  $(B)/client/com_sofia_profiler.o \
   $(B)/client/sys_sofia_asyncio.o \
   $(B)/client/cm_patch.o \
   $(B)/client/cm_polylib.o \
@@ -2590,6 +2591,7 @@ Q3DOBJ = \
   $(B)/ded/sv_world.o \
   \
   $(B)/ded/cm_load.o \
+  $(B)/ded/com_sofia_profiler.o \
   $(B)/ded/sys_sofia_asyncio.o \
   $(B)/ded/cm_patch.o \
   $(B)/ded/cm_polylib.o \

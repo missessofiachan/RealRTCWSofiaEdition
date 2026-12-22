@@ -986,6 +986,7 @@ if ! in_container; then
           +set r_mode 4 \
           +set in_nograb 1 \
           +set s_muteWhenUnfocused 1 \
+          +set sofia_profiler 0 \
           +set cl_yawspeed 60 \
           +map "${PGO_MAP}" \
           +wait 200 \

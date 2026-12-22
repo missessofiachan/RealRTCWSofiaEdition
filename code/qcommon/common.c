@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #define _GNU_SOURCE
 #endif
 #include <sched.h>
+#include "../sofia/qcommon/com_sofia_profiler.h"
 #endif
 
 #include "q_shared.h"
@@ -2429,6 +2430,7 @@ void Com_Init( char *commandLine ) {
 	com_fixedtime = Cvar_Get( "fixedtime", "0", CVAR_CHEAT );
 	com_showtrace = Cvar_Get( "com_showtrace", "0", CVAR_CHEAT );
 	com_speeds = Cvar_Get( "com_speeds", "0", 0 );
+	Com_SofiaProfiler_Init();
 	com_timedemo = Cvar_Get( "timedemo", "0", CVAR_CHEAT );
 	com_cameraMode = Cvar_Get( "com_cameraMode", "0", CVAR_CHEAT );
 
@@ -3081,6 +3083,8 @@ void Com_Frame( void ) {
 	//
 	// server side
 	//
+	Com_SofiaProfiler_BeginFrame();
+
 	if ( com_speeds->integer ) {
 		timeBeforeServer = Sys_Milliseconds();
 	}
@@ -3090,7 +3094,9 @@ void Com_Frame( void ) {
 		CL_SofiaPumpSpCmd();
 	}
 #endif
+	SOFIA_PROF_BEGIN( SOFIA_PROF_SV_FRAME );
 	SV_Frame( msec );
+	SOFIA_PROF_END( SOFIA_PROF_SV_FRAME );
 
 	// if "dedicated" has been modified, start up
 	// or shut down the client system.
@@ -3118,8 +3124,10 @@ void Com_Frame( void ) {
 	if ( com_speeds->integer ) {
 		timeBeforeEvents = Sys_Milliseconds ();
 	}
+	SOFIA_PROF_BEGIN( SOFIA_PROF_EVENTS );
 	Com_EventLoop();
 	Cbuf_Execute ();
+	SOFIA_PROF_END( SOFIA_PROF_EVENTS );
 
 	//
 	// client side
@@ -3128,9 +3136,15 @@ void Com_Frame( void ) {
 		timeBeforeClient = Sys_Milliseconds ();
 	}
 
+	SOFIA_PROF_BEGIN( SOFIA_PROF_CL_FRAME );
 	CL_Frame( msec );
+	SOFIA_PROF_END( SOFIA_PROF_CL_FRAME );
 #ifndef DEDICATED
-	CL_SofiaLatency_MarkPostSwap( CL_SofiaLatency_GetRendererGpuFrameNs() );
+	{
+		int64_t gpuNs = CL_SofiaLatency_GetRendererGpuFrameNs();
+		CL_SofiaLatency_MarkPostSwap( gpuNs );
+		Com_SofiaProfiler_RecordGpuNs( gpuNs );
+	}
 #endif
 
 	if ( com_speeds->integer ) {
@@ -3144,7 +3158,11 @@ void Com_Frame( void ) {
 	}
 #endif
 
+	SOFIA_PROF_BEGIN( SOFIA_PROF_NET_FLUSH );
 	NET_FlushPacketQueue();
+	SOFIA_PROF_END( SOFIA_PROF_NET_FLUSH );
+
+	Com_SofiaProfiler_EndFrame( com_frameNumber );
 
 	//
 	// report timing information
@@ -3190,6 +3208,7 @@ Com_Shutdown
 =================
 */
 void Com_Shutdown( void ) {
+	Com_SofiaProfiler_Shutdown();
 	Sys_SofiaAsyncIO_FlushAndShutdown();
 
 	// write config file if anything changed

@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "client.h"
 #include "../sofia/client/cl_sofia_discord.h"
 #include "../sofia/client/cl_sofia_latency.h"
+#include "../sofia/qcommon/com_sofia_profiler.h"
 #include <limits.h>
 
 #include "../sys/sys_local.h"
@@ -3075,8 +3076,10 @@ void CL_Frame( int msec ) {
 	CL_CheckTimeout();
 
 	// send intentions now
+	SOFIA_PROF_BEGIN( SOFIA_PROF_CL_SENDCMD );
 	CL_SendCmd();
 	CL_SofiaDiscordTick();
+	SOFIA_PROF_END( SOFIA_PROF_CL_SENDCMD );
 
 	CL_GamepadUIMouseMove();
 
@@ -3089,10 +3092,14 @@ void CL_Frame( int msec ) {
 	SCR_RunLevelCinematic();
 
 	// update the screen
+	SOFIA_PROF_BEGIN( SOFIA_PROF_SCR_UPDATE );
 	SCR_UpdateScreen();
+	SOFIA_PROF_END( SOFIA_PROF_SCR_UPDATE );
 
 	// update audio
+	SOFIA_PROF_BEGIN( SOFIA_PROF_AUDIO );
 	S_Update();
+	SOFIA_PROF_END( SOFIA_PROF_AUDIO );
 
 #ifdef USE_VOIP
 	CL_CaptureVoip();
