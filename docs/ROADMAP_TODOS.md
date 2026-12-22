@@ -8,19 +8,19 @@
 
 | Tier | Category | Completed | Open | Total |
 | :--- | :--- | :---: | :---: | :---: |
-| **Tier 0** | Reverted Fixes Ready to Re-Apply | `5` | `8` | `13` |
+| **Tier 0** | Reverted Fixes Ready to Re-Apply | `6` | `7` | `13` |
 | **Tier 1** | Quick, High-Impact Engine & QoL Chores | `4` | `2` | `6` |
 | **Tier 2** | `rend2` Visual Polish, MSAA & Stability | `1` | `4` | `5` |
-| **Tier 3** | Audio, Immersion & AAA Gameplay Feel | `0` | `5` | `5` |
+| **Tier 3** | Audio, Immersion & AAA Gameplay Feel | `1` | `4` | `5` |
 | **Tier 4** | Long-Term Architecture Projects | `0` | `3` | `3` |
 | **Tier 5** | AAA Sound & Tactical Gameplay Polish | `0` | `12` | `12` |
 | **Tier 6** | Quake3e Engine Polish | `0` | `4` | `4` |
 | **Tier 7** | Codebase TODOs & Discovered Bugs | `0` | `6` | `6` |
 | **Tier 8** | Stealth & Next-Gen AI Immersion | `0` | `5` | `5` |
 | **Tier 9** | ET: Legacy `renderer2` Audit Improvements | `0` | `11` | `11` |
-| **Tier 10** | Build, CI, Testing & Handheld / Steam Deck UX | `0` | `5` | `5` |
+| **Tier 10** | Build, CI, Testing & Handheld / Steam Deck UX | `1` | `4` | `5` |
 | **Tier 11** | Performance & Optimization Sweep *(New)* | `0` | `20` | `20` |
-| **Total** | | **`10`** | **`85`** | **`95`** |
+| **Total** | | **`13`** | **`82`** | **`95`** |
 
 ### Legend & Conventions
 - `[x]` — Completed and integrated in `main`.
@@ -33,7 +33,7 @@
 
 ## Tier 0 — Reverted Fixes Ready to Re-Apply (Tested & Pinpointed)
 
-These were implemented and verified before reverting to `347b2c0a` — ready to cherry-pick cleanly whenever you want them:
+These earlier fixes were tracked after reverting to `347b2c0a`. Checked items have since been re-applied; unchecked items may be partial.
 
 - [ ] **R1. `r_sunShadows 3` (CSM-Only) + FBO / Sky / Exposure Root-Cause Fixes**
   - **Files:** `code/rend2/tr_fbo.c`, `code/rend2/tr_backend.c`, `code/rend2/tr_scene.c`, `code/rend2/tr_main.c`, `code/rend2/tr_image.c`, `code/rend2/tr_init.c`
@@ -56,7 +56,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
   - **Files:** `code/client/snd_openal.c`
   - **Details:** `ALC_EXT_disconnect` (`0x313`) 500ms poll → `snd_restart`, plus `S_AL_SanitiseVelocity` clamping velocities to `2000.0f` and zeroing non-finite components.
 
-- [ ] **R5. Console `Ctrl+V` / `Ctrl+L` & SDL3 Focus-Loss Release** *(ET: Legacy)*
+- [x] **R5. Console `Ctrl+V` / `Ctrl+L` & SDL3 Focus-Loss Release** *(ET: Legacy)*
   - **Files:** `code/client/cl_keys.c`, `code/sdl/sdl_input.c`
   - **Details:** `Ctrl+V` paste and `Ctrl+L` clear in `Field_KeyDownEvent`; `Key_ClearStates()` + `IN_DeactivateMouse(qfalse)` on `SDL_EVENT_WINDOW_FOCUS_LOST`.
 
@@ -116,7 +116,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
   - **Files:** `tests/test_sofia_*.c`, `code/client/cl_main.c`, `code/client/client.h`, `code/rend2/tr_main.c`
   - **Goal:**
     - Done: fixed `test_sofia_ai`, `test_sofia_asyncio`, and `test_sofia_discord`; all 23 standalone suites pass in the instrumented container build.
-    - Fix the `-Wlto-type-mismatch` warning on `extern refexport_t re;` / `refimport_t ri;` (`renderer` vs `rend2` header mismatch).
+    - The client and `rend2` use the shared renderer interface header; a clean build without the reported LTO warnings still needs verification.
 
 - [ ] **6. Reconcile `docs/SOFIA_CVARS.md` Defaults with Code & `sofia.cfg`** *(New)*
   - **Files:** `docs/SOFIA_CVARS.md`, `code/qcommon/cvar.c`, `README.md`
@@ -141,8 +141,9 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
     - Fade cascade 3 smoothly to `1.0` over the last `15%` of `r_shadowCascadeZFar` instead of a hard shadow cutoff line.
 
 - [ ] **10. Projected Decal System Upgrade** *(ET: Legacy `tr_decals.c`)*
-  - **Files:** `code/rend2/tr_marks.c` *(ref: `etlegacy/src/renderer2/tr_decals.c`)*
+  - **Files:** `code/rend2/tr_decals.c`, `code/rend2/tr_world.c` *(ref: `etlegacy/src/renderer2/tr_decals.c`)*
   - **Goal:** Port ET: Legacy's bounding-box decal projector + age-based fade-out ring buffer so bullet holes, blood splatters, and scorch marks wrap cleanly around corners/steps and scale to heavy Survival firefights.
+  - **Status:** The renderer has a bounded projector ring, clipping, and fade handling. Gameplay integration and in-game verification remain.
 
 - [ ] **11. Opt-In ET: Legacy Shaders** *(Default `0` / Off, Tested Per-Map)*
   - **Files:** `code/rend2/tr_image.c`, `code/rend2/glsl/lightall_fp.glsl`, `code/rend2/glsl/generic_fp.glsl`
@@ -219,6 +220,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **24. Priority-Based Mix Ducking (Sidechain Compression)**
   - **Files:** `code/client/snd_openal.c`, `code/sofia/client/snd_sofia_acoustics.c`
   - **Goal:** Expand `s_sofiaBlastDuck` into a lightweight mix-bus ducker that briefly ducks ambient wind/machinery by `3–6 dB` when a nearby officer shouts an AI callout (`g_sofiaAiCallouts`), a grenade lands nearby, or a suppressed headshot confirms.
+  - **Status:** Nearby explosions and spatialized voice trigger ambient ducking; suppressed-headshot handling and in-game verification remain.
 
 ### AAA Gameplay & Tactical Feel
 
@@ -269,6 +271,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **35. Auto-Sized Hunk / Zone Memory (`com_hunkMegs` / `com_zoneMegs`)**
   - **Files:** `code/qcommon/common.c`
   - **Goal:** Raise/auto-size default hunk & zone pools based on system RAM so large custom Survival/SP maps and high-res texture packs never hit `Hunk_Alloc` limits.
+  - **Status:** `com_hunkMegs 0` auto-sizes the hunk from system RAM; zone auto-sizing remains.
 
 ---
 
@@ -305,14 +308,17 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **42. Pre-Combat Body Discovery & Open-Door Suspicion**
   - **Files:** `code/sofia/game/g_sofia_ai.c`, `code/sofia/game/g_sofia_ai_callouts.c`
   - **Goal:** Extend `g_sofiaAI`'s post-combat fallen-ally checks and `func_door` state transition monitoring to pre-combat stealth so a patrolling guard who spots a body or an unexpectedly opened door triggers a `g_sofiaAiCallouts` radio check-in and flips nearby guards to `wasAlerted` (`1.5x` vigilance) without revealing the player's position, with zero struct changes.
+  - **Status:** Body and door checks can trigger barks and query-state transitions; the requested `wasAlerted` propagation and in-game verification remain.
 
 - [ ] **43. Acoustic Lures & Distractions**
   - **Files:** `code/sofia/game/g_sofia_acoustic_path_math.h`, `code/sofia/game/g_sofia_ai.c`
   - **Goal:** Hook knife-clanks on `SURF_METAL`/`SURF_STONE` or suppressed wall-impacts into `g_sofia_acoustic_path_math.h`'s clear/diffracted/occluded doorway routing as a lightweight "distraction lure" event so stealth players can pull a single guard off a patrol route to investigate a corner.
+  - **Status:** Impact hooks and acoustic path selection exist. The guard scan starts at `MAX_CLIENTS`; verify and correct acquisition of client-slot AI before treating the feature as complete.
 
 - [ ] **44. Dynamic Light-Aware Stealth**
   - **Files:** `code/sofia/game/g_sofia_stealth.c`, `code/sofia/game/g_sofia_stealth_math.h`
   - **Goal:** Feed nearby active dynamic lights (wall sconces, fires, explosions) into `SofiaStealth_LightFactor()` alongside static BSP lightgrids (`R_LightForPoint`) and sky sun-rays so guard visibility aligns with the omnidirectional point-light shadows rendered in `rend2`.
+  - **Status:** Entity light fields are sampled with distance falloff and occlusion; coverage of transient renderer lights and in-game verification remain.
 
 - [ ] **45. Offline AI Telemetry Analyzer Script (`sofia_ai_telemetry.jsonl`)** *(New)*
   - **Files:** `tests/` or `media/scripts/analyze_ai_telemetry.py`
@@ -374,9 +380,10 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 
 ## Tier 10 — Build, CI, Testing & Handheld / Steam Deck UX *(New)*
 
-- [ ] **58. ASan + UBSan Sanitizer Pass in `build.sh`**
+- [x] **58. ASan + UBSan Sanitizer Pass in `build.sh`**
   - **Files:** `build.sh`
-  - **Goal:** Add a `--test-san` flag running all `tests/test_sofia_*.c` with `-O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined` to catch UB, NaN/float edge cases, and out-of-bounds reads before staging.
+  - **Goal:** Add a sanitizer flag running all `tests/test_sofia_*.c` with `-O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined` to catch UB, NaN/float edge cases, and out-of-bounds reads before staging.
+  - **Status:** Implemented as `--sanitizers` / `--asan`; a fresh sanitizer run remains to be verified.
 
 - [ ] **59. GitHub Actions CI for Standalone Sofia Unit Tests & Portable Build**
   - **Files:** `.github/workflows/ci.yml`
@@ -465,6 +472,7 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **75. Uniform-Grid Spatial Hash for AI Neighbor Queries**
   - **Files:** `code/sofia/game/g_sofia_ai.c`, `code/sofia/game/ai_sofia_squad_math.h`
   - **Goal:** Replace $O(N^2)$ pairwise loops (squad separation steering, friendly-fire line-of-fire checks, role-slot assignment, ally/fallen-body checks) with a per-frame uniform grid keyed by `origin >> 7`, rebuilt once per `G_RunFrame`.
+  - **Status:** Not implemented. Preserve live positions and unlinked actors; entity movement and lifecycle changes need reliable index invalidation.
 
 - [ ] **76. Frame-Level Visibility / Trace Cache for AI & Stealth**
   - **Files:** `code/sofia/game/g_sofia_stealth.c`, `code/sofia/game/g_sofia_ai.c`
@@ -475,22 +483,26 @@ These were implemented and verified before reverting to `347b2c0a` — ready to 
 - [ ] **77. OpenAL Source Pool, Priority Scoring & Async Sound Decode**
   - **Files:** `code/client/snd_openal.c`, `code/client/snd_codec_*.c`
   - **Goal:** Pre-allocate/reuse `alGenSources` handles (no per-sound create/delete churn), apply ET: Legacy channel-stealing priority scoring (Item 12), and decode `.ogg`/`.opus`/`.wav` on a worker thread during map load/streaming so `S_RegisterSound` never hitches gameplay.
+  - **Status:** Source pooling and priority/audibility-based selection are present; asynchronous sound decoding remains.
 
 ### Loading, Memory & Filesystem
 
 - [ ] **78. Parallel Map-Load Pipeline (Threaded Image Decode)**
   - **Files:** `code/rend2/tr_image.c`, `code/renderercommon/tr_image_*.c`, `code/sofia/renderer/tr_sofia_texpool.c`
   - **Goal:** Decode JPG/PNG/TGA/DDS on a worker pool (decode-only, upload on GL thread) while the BSP/shader scripts parse, cutting map-load time (`CL_InitCGame` ~15 s on `escape2`) several-fold.
+  - **Status:** Worker decoding covers JPG and TGA with main-thread upload; PNG/DDS worker decoding and performance measurements remain.
 
 - [ ] **79. Filesystem Hash Index & Huge-Page Hunk (`FS_FOpenFileRead`, `MAP_HUGETLB`/`madvise`)**
   - **Files:** `code/qcommon/files.c`, `code/qcommon/common.c`
   - **Goal:** Ensure pk3 lookups use an open-addressing hash of lowercase paths (no linear directory scans on shader/model registration) and back the hunk/zone with `madvise(MADV_HUGEPAGE)` / `MAP_HUGETLB` to cut TLB misses on large maps (pairs with Item 35).
+  - **Status:** PK3 lookup already uses a hash table with chained buckets; open addressing and huge-page allocation remain.
 
 ### Build, PGO & Profiling
 
 - [ ] **80. PGO Hardening & Broader Training Workload**
   - **Files:** `build.sh`, `docs/BUILD_AND_PGO.md`
   - **Goal:** (a) Add `-fprofile-update=atomic` (acoustics worker/discord threads corrupt non-atomic `.gcda` counters); (b) train on multiple scenarios (`escape1` + menu + a combat/Survival map + a cinematic) and merge profiles; (c) add `-ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-O2 -Wl,--hash-style=gnu` and evaluate `-fprofile-partial-training`; (d) optional `--bolt` post-link layout pass when `llvm-bolt` is present.
+  - **Status:** The OpenGL 2 renderer links with Linux `-z defs`, and the default training duration is 60 seconds. An offscreen run initialized OpenGL 2 but crashed while quitting during map startup; full PGO training/use and the broader hardening above remain to be verified or implemented.
 
 - [ ] **81. Link-Time Size & Startup Trim**
   - **Files:** `build.sh`, `Makefile`
